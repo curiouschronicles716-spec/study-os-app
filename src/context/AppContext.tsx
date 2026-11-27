@@ -1,0 +1,1035 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { signOut, type User } from 'firebase/auth';
+import { BookOpen } from 'lucide-react';
+import { auth } from '../firebase';
+import { translate } from '../i18n/translations';
+import {
+  getNativeCapabilities,
+  getTodayNativeAppUsage,
+  isNativeAndroid,
+  pushFocusLockToNative,
+  type NativeCapabilities,
+} from '../native/studyOsNative';
+import { FirestoreStore } from '../services/firestoreStore';
+import type { ActiveFocusState, AppLanguage, AppTheme, NavTab, NotificationItem, UserSettings } from '../types/study';
+import { apiFetch, setActiveFirestoreStore } from '../utils/apiClient';
+
+const DEFAULT_SETTINGS: UserSettings = {
+  id: 1,
+  language: 'bn',
+  theme: 'system',
+  date_format: 'DD/MM/YYYY',
+  time_format: '12h',
+  default_focus_mins: 50,
+  default_break_mins: 10,
+  long_break_mins: 25,
+  focus_enforcement_level: 2,
+  allowed_apps_json: '["Phone","Clock","Calculator","Dictionary"]',
+  default_revision_intervals_json: '[3,7,30]',
+  nightly_plan_reminder_time: '21:30',
+  ai_model: 'gemini-4-hydrogen',
+  ai_daily_limit: 60,
+  ai_share_syllabus: 1,
+  ai_share_timeline: 1,
+  ai_share_plans: 1,
+  ai_share_revisions: 1,
+  ai_share_mistakes: 1,
+  ai_share_analytics: 1,
+  wellbeing_breaks_enabled: 1,
+  wellbeing_interval_mins: 60,
+  blocked_apps_json: '["YouTube","Facebook","Instagram","TikTok","Games","Netflix"]',
+  strict_focus_lock: 1,
+  unlock_during_breaks: 1,
+  notification_sound_enabled: 1,
+};
+
+interface StartFocusParams {
+  taskId?: number | null;
+  subjectId?: number | null;
+  topicId?: number | null;
+  taskTitle: string;
+  subjectName?: string;
+  topicName?: string;
+  plannedMinutes?: number;
+  enforcementLevel?: number;
+}
+
+interface FinishFocusOpts {
+  outcome: 'completed' | 'partial' | 'cancelled';
+  notes?: string;
+  markTaskCompleted?: boolean;
+  markTaskPartial?: boolean;
+}
+
+interface TriggerCustomNotifParams {
+  category?: string;
+  title: string;
+  body: string;
+  actionTab?: NavTab;
+  bypassQuiet?: boolean;
+  soundType?: 'reminder' | 'warning' | 'complete';
+}
+
+interface AppContextValue {
+  user: User;
+  signOutUser: () => Promise<void>;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
+  settings: UserSettings;
+  language: AppLanguage;
+  t: (key: string) => string;
+  updateSettings: (patch: Partial<UserSettings>) => Promise<void>;
+  dataVersion: number;
+  bumpDataVersion: () => void;
+  activeFocus: ActiveFocusState | null;
+  focusOverlayOpen: boolean;
+  setFocusOverlayOpen: (open: boolean) => void;
+  wellbeingPromptVisible: boolean;
+  dismissWellbeingPrompt: () => void;
+  startFocusSession: (params: StartFocusParams) => Promise<void>;
+  togglePauseFocus: () => void;
+  startBreakFocus: (isLong?: boolean) => void;
+  endBreakFocus: () => void;
+  finishFocusSession: (opts: FinishFocusOpts) => Promise<void>;
+  notifications: NotificationItem[];
+  unreadNotifCount: number;
+  activeToast: NotificationItem | null;
+  dismissToast: () => void;
+  notifPermission: NotificationPermission | 'unsupported';
+  requestNotificationPermission: () => Promise<NotificationPermission | 'unsupported'>;
+  evaluateNotifications: () => Promise<void>;
+  triggerCustomNotification: (params: TriggerCustomNotifParams) => Promise<void>;
+  markNotificationRead: (id: number) => Promise<void>;
+  markAllNotificationsRead: () => Promise<void>;
+  deleteNotification: (id: number) => Promise<void>;
+  nativeCaps: NativeCapabilities;
+  refreshNativeCaps: () => Promise<NativeCapabilities>;
+  syncNativeAppUsage: () => Promise<{ granted: boolean; imported: number }>;
+  actionFeedback: { id: number; message: string; type: 'success' | 'error' | 'info' } | null;
+  showActionFeedback: (message: string, type?: 'success' | 'error' | 'info') => void;
+  dismissActionFeedback: () => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+function playWebAudioChime(type: 'reminder' | 'warning' | 'complete') {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes =
+      type === 'complete'
+        ? [523.25, 659.25, 783.99]
+        : type === 'warning'
+        ? [392, 311.13]
+        : [587.33, 783.99];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type === 'warning' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.26);
+    });
+    window.setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1000);
+  } catch {
+    // ignore audio restrictions
+  }
+}
+
+function classifyAndroidAppCategory(appName: string, packageName: string): string {
+  const s = `${appName} ${packageName}`.toLowerCase();
+  if (/youtube|netflix|twitch|hotstar|primevideo|vimeo|mxplayer|spotify/.test(s)) return 'Entertainment';
+  if (/facebook|instagram|tiktok|musically|trill|snapchat|twitter|reddit|threads|pinterest/.test(s)) return 'Social Media';
+  if (/whatsapp|telegram|messenger|discord|viber|imo|signal/.test(s)) return 'Communication';
+  if (/game|pubg|freefire|cod|clash|roblox|minecraft|ludo|mobilelegends/.test(s)) return 'Gaming';
+  if (/study|khan|coursera|udemy|duolingo|anki|notion|docs|drive|classroom|acrobat|pdf/.test(s)) return 'Study';
+  return 'Other';
+}
+
+function parseJsonStringArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = ({ user, children }) => {
+  const [storeReady, setStoreReady] = useState(false);
+  const [storeError, setStoreError] = useState('');
+  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const [settings, setSettings] = useState<UserSettings>(DEFAULT_SETTINGS);
+  const [dataVersion, setDataVersion] = useState(0);
+  const [activeFocus, setActiveFocus] = useState<ActiveFocusState | null>(null);
+  const [focusOverlayOpen, setFocusOverlayOpen] = useState(false);
+  const [wellbeingPromptVisible, setWellbeingPromptVisible] = useState(false);
+
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [activeToast, setActiveToast] = useState<NotificationItem | null>(null);
+  const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(() =>
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  );
+  const [nativeCaps, setNativeCaps] = useState<NativeCapabilities>(() => ({
+    isNativeAndroid: isNativeAndroid(),
+    usageAccessGranted: false,
+    accessibilityEnabled: false,
+  }));
+  const [actionFeedback, setActionFeedback] = useState<{
+    id: number;
+    message: string;
+    type: 'success' | 'error' | 'info';
+  } | null>(null);
+
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
+  const targetNotifiedSessionRef = useRef<number | null>(null);
+  const breakDoneNotifiedRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const actionFeedbackTimerRef = useRef<number | null>(null);
+
+  const bumpDataVersion = useCallback(() => setDataVersion((v) => v + 1), []);
+
+  const dismissActionFeedback = useCallback(() => {
+    if (actionFeedbackTimerRef.current) {
+      window.clearTimeout(actionFeedbackTimerRef.current);
+      actionFeedbackTimerRef.current = null;
+    }
+    setActionFeedback(null);
+  }, []);
+
+  const showActionFeedback = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
+    if (actionFeedbackTimerRef.current) {
+      window.clearTimeout(actionFeedbackTimerRef.current);
+    }
+    setActionFeedback({ id: Date.now(), message, type });
+    actionFeedbackTimerRef.current = window.setTimeout(() => {
+      setActionFeedback(null);
+      actionFeedbackTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    await signOut(auth);
+  }, []);
+
+  // Hydrate FirestoreStore for authenticated user
+  useEffect(() => {
+    let cancelled = false;
+    setStoreReady(false);
+    setStoreError('');
+    const store = new FirestoreStore(user);
+    setActiveFirestoreStore(store);
+
+    store
+      .init()
+      .then(() => {
+        if (cancelled) return;
+        setSettings({ ...DEFAULT_SETTINGS, ...store.getSettingsDto() });
+        setStoreReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setStoreError((err as Error)?.message || 'Failed to sync cloud study database.');
+      });
+
+    return () => {
+      cancelled = true;
+      setActiveFirestoreStore(null);
+    };
+  }, [user]);
+
+  const refreshNativeCaps = useCallback(async (): Promise<NativeCapabilities> => {
+    const caps = await getNativeCapabilities();
+    setNativeCaps(caps);
+    return caps;
+  }, []);
+
+  useEffect(() => {
+    refreshNativeCaps();
+    const onFocusOrVisible = () => {
+      if (!document.hidden) {
+        refreshNativeCaps();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [refreshNativeCaps]);
+
+  // Apply theme cleanly
+  useEffect(() => {
+    const applyTheme = (theme: AppTheme) => {
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const shouldDark = theme === 'dark' || (theme === 'system' && prefersDark);
+      document.documentElement.classList.toggle('dark', shouldDark);
+    };
+    applyTheme(settings.theme);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyTheme(settings.theme);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [settings.theme]);
+
+  // Sync HTML lang attribute
+  useEffect(() => {
+    document.documentElement.lang = settings.language;
+  }, [settings.language]);
+
+  const updateSettings = useCallback(async (patch: Partial<UserSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    try {
+      const res = await apiFetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.settings) setSettings({ ...DEFAULT_SETTINGS, ...data.settings });
+      }
+    } catch {
+      // ignore if offline
+    }
+  }, []);
+
+  const t = useCallback((key: string) => translate(settings.language, key), [settings.language]);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setActiveToast(null);
+  }, []);
+
+  const dispatchLocalNotification = useCallback(
+    async (item: NotificationItem, soundType: 'reminder' | 'warning' | 'complete' = 'reminder') => {
+      setActiveToast(item);
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = window.setTimeout(() => {
+        setActiveToast(null);
+      }, 6500);
+
+      if (settings.notification_sound_enabled === 1) {
+        playWebAudioChime(soundType);
+      }
+
+      if (!isNativeAndroid() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.getRegistration();
+            if (reg?.showNotification) {
+              await reg.showNotification(item.title, {
+                body: item.body,
+                icon: '/pwa-192x192.png',
+                badge: '/pwa-192x192.png',
+                tag: item.dedup_key || `study-os-${item.id}`,
+                data: { actionTab: item.action_tab },
+              });
+              return;
+            }
+          }
+          new Notification(item.title, {
+            body: item.body,
+            icon: '/pwa-192x192.png',
+            tag: item.dedup_key || `study-os-${item.id}`,
+          });
+        } catch {
+          // ignore browser notification block
+        }
+      }
+    },
+    [settings.notification_sound_enabled]
+  );
+
+  const requestNotificationPermission = useCallback(async (): Promise<NotificationPermission | 'unsupported'> => {
+    if (typeof Notification === 'undefined') {
+      setNotifPermission('unsupported');
+      showActionFeedback(
+        settings.language === 'bn' ? 'এই ডিভাইসে ব্রাউজার নোটিফিকেশন সমর্থিত নয়।' : 'Browser notifications are not supported here.',
+        'info'
+      );
+      return 'unsupported';
+    }
+    try {
+      const perm = await Notification.requestPermission();
+      setNotifPermission(perm);
+      showActionFeedback(
+        perm === 'granted'
+          ? settings.language === 'bn'
+            ? 'ডিভাইস নোটিফিকেশন চালু হয়েছে।'
+            : 'Device notifications enabled.'
+          : settings.language === 'bn'
+          ? 'ডিভাইস নোটিফিকেশন অনুমতি দেওয়া হয়নি।'
+          : 'Device notification permission was not granted.',
+        perm === 'granted' ? 'success' : 'info'
+      );
+      return perm;
+    } catch {
+      return Notification.permission;
+    }
+  }, [settings.language, showActionFeedback]);
+
+  const loadNotificationFeed = useCallback(async () => {
+    if (!storeReady) return;
+    try {
+      const res = await apiFetch('/api/notifications/feed');
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadNotifCount(Number(data.unreadCount || 0));
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [storeReady]);
+
+  const evaluateNotifications = useCallback(async () => {
+    if (!storeReady) return;
+    try {
+      const now = new Date();
+      const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const res = await apiFetch('/api/notifications/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ localDate, localTime }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data.notifications || []);
+        setUnreadNotifCount(Number(data.unreadCount || 0));
+        const createdList = Array.isArray(data.newlyCreated) ? (data.newlyCreated as NotificationItem[]) : [];
+        if (createdList.length > 0) {
+          dispatchLocalNotification(createdList[0], 'reminder');
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [dispatchLocalNotification, storeReady]);
+
+  const triggerCustomNotification = useCallback(
+    async (params: TriggerCustomNotifParams) => {
+      const now = new Date();
+      const localTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      try {
+        const res = await apiFetch('/api/notifications/custom', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            category: params.category || 'focus_session',
+            title: params.title,
+            body: params.body,
+            actionTab: params.actionTab || 'home',
+            bypassQuiet: Boolean(params.bypassQuiet),
+            localTime,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.created) {
+            setNotifications((prev) => [data.created as NotificationItem, ...prev].slice(0, 40));
+            setUnreadNotifCount(Number(data.unreadCount || 0));
+            dispatchLocalNotification(data.created as NotificationItem, params.soundType || 'reminder');
+          }
+        }
+      } catch {
+        const fallback: NotificationItem = {
+          id: Date.now(),
+          category: params.category || 'focus_session',
+          title: params.title,
+          body: params.body,
+          action_tab: params.actionTab || 'home',
+          dedup_key: null,
+          is_read: 0,
+          created_at: new Date().toISOString(),
+        };
+        dispatchLocalNotification(fallback, params.soundType || 'reminder');
+      }
+    },
+    [dispatchLocalNotification]
+  );
+
+  const markNotificationRead = useCallback(async (id: number) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: 1 } : n)));
+    try {
+      const res = await apiFetch(`/api/notifications/${id}/read`, { method: 'PUT' });
+      if (res.ok) {
+        const data = await res.json();
+        setUnreadNotifCount(Number(data.unreadCount || 0));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    setUnreadNotifCount(0);
+    try {
+      await apiFetch('/api/notifications/read-all', { method: 'PUT' });
+      showActionFeedback(settings.language === 'bn' ? 'সব নোটিফিকেশন পঠিত হয়েছে।' : 'All notifications marked read.');
+    } catch {
+      // ignore
+    }
+  }, [settings.language, showActionFeedback]);
+
+  const deleteNotification = useCallback(
+    async (id: number) => {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      try {
+        const res = await apiFetch(`/api/notifications/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          const data = await res.json();
+          setUnreadNotifCount(Number(data.unreadCount || 0));
+          showActionFeedback(settings.language === 'bn' ? 'নোটিফিকেশন মুছে ফেলা হয়েছে।' : 'Notification deleted.', 'info');
+        }
+      } catch {
+        // ignore
+      }
+    },
+    [settings.language, showActionFeedback]
+  );
+
+  useEffect(() => {
+    if (!storeReady) return;
+    loadNotificationFeed();
+    evaluateNotifications();
+    const interval = window.setInterval(() => {
+      evaluateNotifications();
+    }, 60000);
+    return () => window.clearInterval(interval);
+  }, [storeReady, loadNotificationFeed, evaluateNotifications]);
+
+  // Keep native Android Focus Blocker AccessibilityService synced with live Focus State & blocked apps
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const isEffectivelyLocked = Boolean(
+      activeFocus &&
+        activeFocus.isRunning &&
+        !(activeFocus.isBreak && settings.unlock_during_breaks === 1) &&
+        (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
+    );
+    pushFocusLockToNative({
+      active: isEffectivelyLocked,
+      blockedApps: parseJsonStringArray(settings.blocked_apps_json),
+      allowedApps: parseJsonStringArray(settings.allowed_apps_json),
+      taskTitle: activeFocus?.taskTitle || '',
+    });
+  }, [
+    activeFocus?.sessionId,
+    activeFocus?.isRunning,
+    activeFocus?.isBreak,
+    activeFocus?.enforcementLevel,
+    activeFocus?.taskTitle,
+    settings.unlock_during_breaks,
+    settings.strict_focus_lock,
+    settings.blocked_apps_json,
+    settings.allowed_apps_json,
+  ]);
+
+  const syncNativeAppUsage = useCallback(async (): Promise<{ granted: boolean; imported: number }> => {
+    if (!isNativeAndroid()) {
+      showActionFeedback(
+        settings.language === 'bn'
+          ? 'অটোমেটিক UsageStatsManager সিঙ্ক শুধু Android APK অ্যাপে কাজ করে।'
+          : 'Automatic UsageStatsManager sync works inside the Android APK.',
+        'info'
+      );
+      return { granted: false, imported: 0 };
+    }
+
+    const caps = await refreshNativeCaps();
+    const res = await getTodayNativeAppUsage();
+    if (!res.granted && !caps.usageAccessGranted) {
+      showActionFeedback(
+        settings.language === 'bn'
+          ? 'অ্যাপ ব্যবহার দেখতে সেটিংস থেকে Usage Access অনুমতি চালু করুন।'
+          : 'Please enable Usage Access permission in Android Settings first.',
+        'error'
+      );
+      return { granted: false, imported: 0 };
+    }
+
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const items = (res.apps || [])
+      .filter((a) => a.minutes > 0)
+      .map((a) => ({
+        app_name: a.appName || a.packageName,
+        package_name: a.packageName,
+        category: classifyAndroidAppCategory(a.appName, a.packageName),
+        duration_minutes: Math.max(1, Math.round(a.minutes)),
+        record_date: todayStr,
+        open_count: 1,
+      }));
+
+    if (items.length === 0) {
+      showActionFeedback(
+        settings.language === 'bn' ? 'আজকের কোনো অ্যাপ ব্যবহার পাওয়া যায়নি।' : 'No app usage recorded yet today.',
+        'info'
+      );
+      return { granted: true, imported: 0 };
+    }
+
+    try {
+      const apiRes = await apiFetch('/api/usage/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, source: 'android_native' }),
+      });
+      if (!apiRes.ok) throw new Error('Import failed');
+      const out = await apiRes.json();
+      bumpDataVersion();
+      showActionFeedback(
+        settings.language === 'bn'
+          ? `ফোনের ${out.imported}টি অ্যাপের আজকের স্ক্রিন টাইম সিঙ্ক হয়েছে।`
+          : `Synced today's screen time for ${out.imported} Android app(s).`
+      );
+      return { granted: true, imported: Number(out.imported || items.length) };
+    } catch {
+      showActionFeedback(
+        settings.language === 'bn' ? 'স্ক্রিন টাইম সেভ করা যায়নি।' : 'Failed to save synced app usage.',
+        'error'
+      );
+      return { granted: true, imported: 0 };
+    }
+  }, [bumpDataVersion, refreshNativeCaps, settings.language, showActionFeedback]);
+
+  // Focus Timer Tick + Well-Being + Completion Notification
+  useEffect(() => {
+    if (!activeFocus) return;
+    const timer = window.setInterval(() => {
+      setActiveFocus((prev) => {
+        if (!prev) return null;
+        if (prev.isBreak) {
+          const nextRem = Math.max(0, prev.breakRemainingSeconds - 1);
+          if (nextRem === 0 && !breakDoneNotifiedRef.current) {
+            breakDoneNotifiedRef.current = true;
+            triggerCustomNotification({
+              category: 'focus_session',
+              title: settings.language === 'bn' ? 'বিরতির সময় শেষ!' : 'Break Time Over!',
+              body:
+                settings.language === 'bn'
+                  ? 'এখন আবার ফোকাস সেশনে ফিরে আসুন।'
+                  : 'Time to resume your focus session.',
+              actionTab: 'home',
+              bypassQuiet: true,
+              soundType: 'complete',
+            });
+          }
+          return { ...prev, breakRemainingSeconds: nextRem };
+        }
+        if (!prev.isRunning) {
+          return { ...prev, pausedSeconds: prev.pausedSeconds + 1 };
+        }
+        const nextElapsed = prev.elapsedSeconds + 1;
+        if (
+          settings.wellbeing_breaks_enabled === 1 &&
+          nextElapsed > 0 &&
+          nextElapsed % (settings.wellbeing_interval_mins * 60) === 0
+        ) {
+          setWellbeingPromptVisible(true);
+          triggerCustomNotification({
+            category: 'wellbeing',
+            title: settings.language === 'bn' ? 'চোখ ও পানির বিরতির সময়' : 'Well-Being Break Reminder',
+            body:
+              settings.language === 'bn'
+                ? 'একটু পানি পান করুন এবং ২০ ফুট দূরে তাকিয়ে চোখ বিশ্রাম দিন।'
+                : 'Drink water and rest your eyes (20-20-20 rule).',
+            actionTab: 'home',
+            soundType: 'reminder',
+          });
+        }
+        if (nextElapsed >= prev.plannedSeconds && targetNotifiedSessionRef.current !== prev.sessionId) {
+          targetNotifiedSessionRef.current = prev.sessionId;
+          triggerCustomNotification({
+            category: 'focus_session',
+            title: settings.language === 'bn' ? 'ফোকাস লক্ষ্য সম্পন্ন!' : 'Focus Target Reached!',
+            body:
+              settings.language === 'bn'
+                ? `${prev.taskTitle} সেশনের নির্ধারিত সময় পূর্ণ হয়েছে।`
+                : `Planned focus duration completed for ${prev.taskTitle}.`,
+            actionTab: 'home',
+            bypassQuiet: true,
+            soundType: 'complete',
+          });
+        }
+        return { ...prev, elapsedSeconds: nextElapsed };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [
+    activeFocus !== null,
+    settings.wellbeing_breaks_enabled,
+    settings.wellbeing_interval_mins,
+    settings.language,
+    triggerCustomNotification,
+  ]);
+
+  // Page Visibility distraction guard + automatic away-time logging
+  useEffect(() => {
+    if (!activeFocus || !activeFocus.isRunning || activeFocus.isBreak || activeFocus.enforcementLevel < 2) return;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+        setActiveFocus((prev) => (prev ? { ...prev, distractionCount: prev.distractionCount + 1 } : null));
+        if (settings.notification_sound_enabled === 1) {
+          playWebAudioChime('warning');
+        }
+      } else if (hiddenAtRef.current) {
+        const awaySec = Math.round((Date.now() - hiddenAtRef.current) / 1000);
+        hiddenAtRef.current = null;
+        if (awaySec >= 3) {
+          const mins = Math.max(1, Math.round(awaySec / 60));
+          apiFetch('/api/usage', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              app_name: 'External App / Tab Switch',
+              category: 'Other',
+              duration_minutes: mins,
+              during_focus: true,
+              open_count: 1,
+              source: 'browser_guard',
+            }),
+          })
+            .then(() => bumpDataVersion())
+            .catch(() => {});
+
+          triggerCustomNotification({
+            category: 'focus_session',
+            title: settings.language === 'bn' ? 'ফোকাস বিচ্যুতি রেকর্ড হয়েছে' : 'Focus Switch Logged',
+            body:
+              settings.language === 'bn'
+                ? `আপনি ${awaySec} সেকেন্ড ফোকাস স্ক্রিনের বাইরে ছিলেন। সেশন এখনো চলমান।`
+                : `You left the focus screen for ${awaySec}s. Focus lock remains active.`,
+            actionTab: 'analytics',
+            bypassQuiet: true,
+            soundType: 'warning',
+          });
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [
+    activeFocus?.sessionId,
+    activeFocus?.isRunning,
+    activeFocus?.isBreak,
+    activeFocus?.enforcementLevel,
+    settings.notification_sound_enabled,
+    settings.language,
+    bumpDataVersion,
+    triggerCustomNotification,
+  ]);
+
+  const syncFocusLockServerState = useCallback(
+    (sessionId: number, patch: { is_paused?: boolean; is_break?: boolean; remaining_seconds?: number }) => {
+      apiFetch(`/api/focus/${sessionId}/state`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }).catch(() => {});
+    },
+    []
+  );
+
+  const startFocusSession = useCallback(
+    async (params: StartFocusParams) => {
+      const plannedSeconds = (params.plannedMinutes || settings.default_focus_mins) * 60;
+      const enforcementLevel = params.enforcementLevel || settings.focus_enforcement_level;
+      let sessionId = Date.now();
+      targetNotifiedSessionRef.current = null;
+      breakDoneNotifiedRef.current = false;
+
+      try {
+        const res = await apiFetch('/api/focus/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            study_task_id: params.taskId ?? null,
+            subject_id: params.subjectId ?? null,
+            topic_id: params.topicId ?? null,
+            task_title: params.taskTitle,
+            planned_seconds: plannedSeconds,
+            enforcement_level: enforcementLevel,
+            strict_mode: settings.strict_focus_lock === 1,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          sessionId = data.id;
+        }
+      } catch {
+        // offline resilience
+      }
+
+      if (!isNativeAndroid() && (enforcementLevel >= 2 || settings.strict_focus_lock === 1)) {
+        try {
+          if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            await document.documentElement.requestFullscreen().catch(() => {});
+          }
+          const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } };
+          if (nav.wakeLock?.request) {
+            wakeLockRef.current = await nav.wakeLock.request('screen').catch(() => null);
+          }
+        } catch {
+          // ignore fullscreen/wakelock restrictions
+        }
+      }
+
+      setActiveFocus({
+        sessionId,
+        taskId: params.taskId ?? null,
+        subjectId: params.subjectId ?? null,
+        topicId: params.topicId ?? null,
+        taskTitle: params.taskTitle,
+        subjectName: params.subjectName || '',
+        topicName: params.topicName || '',
+        plannedSeconds,
+        elapsedSeconds: 0,
+        pausedSeconds: 0,
+        isRunning: true,
+        isBreak: false,
+        breakRemainingSeconds: 0,
+        distractionCount: 0,
+        enforcementLevel,
+        startedAtMs: Date.now(),
+      });
+      setFocusOverlayOpen(true);
+      showActionFeedback(
+        settings.language === 'bn'
+          ? `ফোকাস সেশন শুরু হয়েছে: ${params.taskTitle}`
+          : `Focus session started: ${params.taskTitle}`
+      );
+    },
+    [
+      settings.default_focus_mins,
+      settings.focus_enforcement_level,
+      settings.language,
+      settings.strict_focus_lock,
+      showActionFeedback,
+    ]
+  );
+
+  const togglePauseFocus = useCallback(() => {
+    if (!activeFocus) return;
+    const nextRunning = !activeFocus.isRunning;
+    syncFocusLockServerState(activeFocus.sessionId, {
+      is_paused: !nextRunning,
+      remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
+    });
+    setActiveFocus((prev) => (prev ? { ...prev, isRunning: nextRunning } : null));
+    showActionFeedback(
+      nextRunning
+        ? settings.language === 'bn'
+          ? 'ফোকাস সেশন পুনরায় চালু হয়েছে।'
+          : 'Focus session resumed.'
+        : settings.language === 'bn'
+        ? 'ফোকাস সেশন বিরতিতে রাখা হয়েছে।'
+        : 'Focus session paused.',
+      'info'
+    );
+  }, [activeFocus, settings.language, showActionFeedback, syncFocusLockServerState]);
+
+  const startBreakFocus = useCallback(
+    (isLong = false) => {
+      if (!activeFocus) return;
+      const mins = isLong ? settings.long_break_mins : settings.default_break_mins;
+      breakDoneNotifiedRef.current = false;
+      syncFocusLockServerState(activeFocus.sessionId, {
+        is_break: true,
+        is_paused: false,
+        remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
+      });
+      setActiveFocus((prev) => (prev ? { ...prev, isBreak: true, breakRemainingSeconds: mins * 60 } : null));
+      setWellbeingPromptVisible(false);
+      showActionFeedback(
+        settings.language === 'bn' ? `${mins} মিনিটের বিরতি শুরু হয়েছে।` : `${mins}-minute break started.`,
+        'info'
+      );
+    },
+    [
+      activeFocus,
+      settings.default_break_mins,
+      settings.language,
+      settings.long_break_mins,
+      showActionFeedback,
+      syncFocusLockServerState,
+    ]
+  );
+
+  const endBreakFocus = useCallback(() => {
+    if (!activeFocus) return;
+    breakDoneNotifiedRef.current = false;
+    syncFocusLockServerState(activeFocus.sessionId, {
+      is_break: false,
+      is_paused: !activeFocus.isRunning,
+      remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
+    });
+    setActiveFocus((prev) => (prev ? { ...prev, isBreak: false, breakRemainingSeconds: 0 } : null));
+    showActionFeedback(
+      settings.language === 'bn' ? 'বিরতি শেষ, ফোকাস আবার চালু হয়েছে।' : 'Break ended, focus resumed.'
+    );
+  }, [activeFocus, settings.language, showActionFeedback, syncFocusLockServerState]);
+
+  const finishFocusSession = useCallback(
+    async (opts: FinishFocusOpts) => {
+      if (!activeFocus) return;
+      try {
+        await apiFetch(`/api/focus/${activeFocus.sessionId}/finish`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actual_seconds: activeFocus.elapsedSeconds,
+            paused_seconds: activeFocus.pausedSeconds,
+            distraction_count: activeFocus.distractionCount,
+            outcome: opts.outcome,
+            notes: opts.notes || '',
+            markTaskCompleted: Boolean(opts.markTaskCompleted),
+            markTaskPartial: Boolean(opts.markTaskPartial),
+          }),
+        });
+      } catch {
+        // ignore network error
+      }
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      if (wakeLockRef.current) {
+        wakeLockRef.current.release().catch(() => {});
+        wakeLockRef.current = null;
+      }
+      hiddenAtRef.current = null;
+      setActiveFocus(null);
+      setFocusOverlayOpen(false);
+      setWellbeingPromptVisible(false);
+      bumpDataVersion();
+      showActionFeedback(
+        opts.outcome === 'completed'
+          ? settings.language === 'bn'
+            ? 'ফোকাস সেশন সফলভাবে সম্পন্ন ও সেভ হয়েছে!'
+            : 'Focus session completed and saved!'
+          : opts.outcome === 'partial'
+          ? settings.language === 'bn'
+            ? 'আংশিক ফোকাস সেশন সংরক্ষিত হয়েছে।'
+            : 'Partial focus session saved.'
+          : settings.language === 'bn'
+          ? 'ফোকাস সেশন বাতিল করা হয়েছে।'
+          : 'Focus session cancelled.',
+        opts.outcome === 'cancelled' ? 'info' : 'success'
+      );
+    },
+    [activeFocus, bumpDataVersion, settings.language, showActionFeedback]
+  );
+
+  if (storeError) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6">
+        <div className="max-w-md w-full rounded-2xl border border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-900 p-6 space-y-4">
+          <h2 className="text-base font-bold text-rose-600">Cloud Sync Error</h2>
+          <p className="text-xs text-slate-600 dark:text-slate-300 break-words">{storeError}</p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="flex-1 min-h-[42px] rounded-xl bg-teal-600 text-white text-xs font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={signOutUser}
+              className="min-h-[42px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!storeReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-6">
+        <div className="text-center space-y-3">
+          <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center mx-auto animate-pulse">
+            <BookOpen className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+            {settings.language === 'bn' ? 'ক্লাউড সিলেবাস ও ডেটা লোড হচ্ছে...' : 'Syncing your cloud workspace...'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <AppContext.Provider
+      value={{
+        user,
+        signOutUser,
+        activeTab,
+        setActiveTab,
+        settings,
+        language: settings.language,
+        t,
+        updateSettings,
+        dataVersion,
+        bumpDataVersion,
+        activeFocus,
+        focusOverlayOpen,
+        setFocusOverlayOpen,
+        wellbeingPromptVisible,
+        dismissWellbeingPrompt: () => setWellbeingPromptVisible(false),
+        startFocusSession,
+        togglePauseFocus,
+        startBreakFocus,
+        endBreakFocus,
+        finishFocusSession,
+        notifications,
+        unreadNotifCount,
+        activeToast,
+        dismissToast,
+        notifPermission,
+        requestNotificationPermission,
+        evaluateNotifications,
+        triggerCustomNotification,
+        markNotificationRead,
+        markAllNotificationsRead,
+        deleteNotification,
+        nativeCaps,
+        refreshNativeCaps,
+        syncNativeAppUsage,
+        actionFeedback,
+        showActionFeedback,
+        dismissActionFeedback,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

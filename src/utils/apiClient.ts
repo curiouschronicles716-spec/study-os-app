@@ -1,0 +1,138 @@
+import type { FirestoreStore } from '../services/firestoreStore';
+
+let activeStore: FirestoreStore | null = null;
+
+export function setActiveFirestoreStore(store: FirestoreStore | null): void {
+  activeStore = store;
+}
+
+export function getActiveFirestoreStore(): FirestoreStore | null {
+  return activeStore;
+}
+
+function getApiBaseUrl(): string {
+  const raw = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || '';
+  return String(raw).trim().replace(/\/$/, '');
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+const LOCAL_AI_ROUTES = new Set(['/api/ai/status', '/api/ai/conversations', '/api/ai/apply-audit-action']);
+
+function isLocalAiManagementPath(pathname: string): boolean {
+  if (LOCAL_AI_ROUTES.has(pathname)) return true;
+  return /^\/api\/ai\/conversations\/\d+(\/messages)?$/.test(pathname);
+}
+
+export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+  if (!urlStr.startsWith('/api/') && !urlStr.startsWith('/api?')) {
+    return fetch(input, init);
+  }
+
+  const parsed = new URL(urlStr, 'https://studyos.local');
+  const pathname = parsed.pathname;
+  const store = activeStore;
+
+  // Handle client-side file/photo upload via canvas compression so APK works offline & writes safely to Firestore
+  if (pathname === '/api/upload' && (init?.method || 'GET').toUpperCase() === 'POST' && init?.body instanceof FormData) {
+    if (!store) return jsonResponse({ error: 'Not authenticated' }, 401);
+    try {
+      const result = await store.handleUpload(init.body);
+      return jsonResponse(result, 200);
+    } catch (err) {
+      return jsonResponse({ error: (err as Error).message }, 400);
+    }
+  }
+
+  // Handle AI status by merging local settings + optional server key check
+  if (pathname === '/api/ai/status') {
+    const s = store?.getSettingsDto();
+    const baseUrl = getApiBaseUrl();
+    let keyConfigured = Boolean(baseUrl) || typeof window !== 'undefined';
+    try {
+      const remote = await fetch(`${baseUrl}/api/ai/status`);
+      if (remote.ok) {
+        const d = await remote.json();
+        keyConfigured = Boolean(d.keyConfigured);
+      }
+    } catch {
+      keyConfigured = false;
+    }
+    return jsonResponse({
+      keyConfigured,
+      model: s?.ai_model || 'gemini-4-hydrogen',
+      dailyLimit: s?.ai_daily_limit || 60,
+      usedToday: 0,
+      logs: [],
+    });
+  }
+
+  // Stateless Gemini AI Proxy endpoints -> Backend server (with clientSettings, clientContext, history injected)
+  if (pathname.startsWith('/api/ai/') && !isLocalAiManagementPath(pathname)) {
+    const baseUrl = getApiBaseUrl();
+    const targetUrl = `${baseUrl}${urlStr}`;
+    let parsedReqBody: Record<string, unknown> = {};
+    let nextInit: RequestInit = { ...(init || {}) };
+
+    if (store) {
+      await store.init();
+      const clientSettings = store.getAiClientSettings();
+
+      if (init?.body instanceof FormData) {
+        init.body.set('clientSettings', JSON.stringify(clientSettings));
+        nextInit = { ...init, body: init.body };
+      } else {
+        if (typeof init?.body === 'string' && init.body.trim()) {
+          try {
+            parsedReqBody = JSON.parse(init.body) as Record<string, unknown>;
+          } catch {
+            parsedReqBody = {};
+          }
+        }
+        const ctxPayload = store.buildAiContextForEndpoint(pathname, parsedReqBody);
+        const enrichedBody = {
+          ...parsedReqBody,
+          clientSettings,
+          ...(ctxPayload.clientContext ? { clientContext: ctxPayload.clientContext } : {}),
+          ...(ctxPayload.history ? { history: ctxPayload.history } : {}),
+        };
+        nextInit = {
+          ...init,
+          headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+          body: JSON.stringify(enrichedBody),
+        };
+      }
+    }
+
+    const res = await fetch(targetUrl, nextInit);
+    if (res.ok && store) {
+      const cloned = res.clone();
+      try {
+        const data = await cloned.json();
+        await store.persistAiResult(pathname, parsedReqBody, data);
+      } catch {
+        // ignore persistence error on non-JSON
+      }
+    }
+    return res;
+  }
+
+  // All regular Study OS data endpoints -> FirestoreStore
+  if (!store) {
+    return jsonResponse({ error: 'Authentication required' }, 401);
+  }
+
+  try {
+    const { status, body } = await store.routeApiRequest(urlStr, init);
+    return jsonResponse(body, status);
+  } catch (err) {
+    return jsonResponse({ error: (err as Error).message || 'Firestore operation failed' }, 500);
+  }
+}

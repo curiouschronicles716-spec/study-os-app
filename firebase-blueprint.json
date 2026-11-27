@@ -1,0 +1,660 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student account profile isolated to the verified owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User preferences, focus discipline lock configuration, and AI privacy toggles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "language": { "type": "string", "enum": ["bn", "en"], "maxLength": 8 },
+        "theme": { "type": "string", "enum": ["light", "dark", "system"], "maxLength": 16 },
+        "dateFormat": { "type": "string", "maxLength": 24 },
+        "timeFormat": { "type": "string", "enum": ["12h", "24h"], "maxLength": 8 },
+        "defaultFocusMins": { "type": "number" },
+        "defaultBreakMins": { "type": "number" },
+        "longBreakMins": { "type": "number" },
+        "focusEnforcementLevel": { "type": "number" },
+        "allowedApps": { "type": "array", "description": "Always allowed emergency/utility apps (max 40)" },
+        "blockedApps": { "type": "array", "description": "Distracting apps blocked during Focus Mode (max 60)" },
+        "defaultRevisionIntervals": { "type": "array", "description": "Spaced repetition intervals in days (max 10)" },
+        "nightlyPlanReminderTime": { "type": "string", "maxLength": 10 },
+        "aiModel": { "type": "string", "enum": ["gemini-4-hydrogen", "gemini-3.1-flash-lite"], "maxLength": 64 },
+        "aiDailyLimit": { "type": "number" },
+        "aiShareSyllabus": { "type": "boolean" },
+        "aiShareTimeline": { "type": "boolean" },
+        "aiSharePlans": { "type": "boolean" },
+        "aiShareRevisions": { "type": "boolean" },
+        "aiShareMistakes": { "type": "boolean" },
+        "aiShareAnalytics": { "type": "boolean" },
+        "wellbeingBreaksEnabled": { "type": "boolean" },
+        "wellbeingIntervalMins": { "type": "number" },
+        "strictFocusLock": { "type": "boolean" },
+        "unlockDuringBreaks": { "type": "boolean" },
+        "notificationSoundEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "language", "theme", "aiModel", "createdAt", "updatedAt"]
+    },
+    "NotificationPref": {
+      "title": "NotificationPref",
+      "description": "Category-level notification schedule and quiet hours preference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 48 },
+        "enabled": { "type": "boolean" },
+        "customTime": { "type": "string", "maxLength": 10 },
+        "priority": { "type": "string", "maxLength": 16 },
+        "quietStart": { "type": "string", "maxLength": 10 },
+        "quietEnd": { "type": "string", "maxLength": 10 },
+        "frequency": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "category", "enabled", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "In-app notification inbox record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 48 },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 1000 },
+        "actionTab": { "type": "string", "maxLength": 32 },
+        "dedupKey": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "category", "title", "body", "actionTab", "isRead", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Canonical academic subject in Master Syllabus.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "code": { "type": "string", "maxLength": 24 },
+        "color": { "type": "string", "maxLength": 24 },
+        "sortOrder": { "type": "number" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "color", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Subject chapter with size, difficulty, and 5-step syllabus progression tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "sortOrder": { "type": "number" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "sizeLevel": { "type": "string", "enum": ["small", "medium", "large"], "maxLength": 16 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"], "maxLength": 16 },
+        "progClass": { "type": "boolean" },
+        "progNote": { "type": "boolean" },
+        "progBook1": { "type": "boolean" },
+        "progBook2": { "type": "boolean" },
+        "progPractice": { "type": "boolean" },
+        "progRevCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "subjectId", "name", "sortOrder", "sizeLevel", "difficulty", "createdAt", "updatedAt"]
+    },
+    "Topic": {
+      "title": "Topic",
+      "description": "Canonical syllabus topic under a chapter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chapterId": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "estimatedMinutes": { "type": "number" },
+        "actualMinutes": { "type": "number" },
+        "difficulty": { "type": "string", "maxLength": 16 },
+        "importance": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed", "needs_revision"], "maxLength": 24 },
+        "completionPercent": { "type": "number" },
+        "masteryLevel": { "type": "number" },
+        "lastStudiedAt": { "type": "string", "maxLength": 40 },
+        "lastRevisedAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 8000 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "chapterId", "name", "status", "completionPercent", "masteryLevel", "createdAt", "updatedAt"]
+    },
+    "Subtopic": {
+      "title": "Subtopic",
+      "description": "Granular checklist subtopic under a topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "isCompleted": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "topicId", "name", "isCompleted", "createdAt", "updatedAt"]
+    },
+    "AcademicJourney": {
+      "title": "AcademicJourney",
+      "description": "Multi-year academic journey timeline container.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "startDate": { "type": "string", "maxLength": 24 },
+        "expectedEndDate": { "type": "string", "maxLength": 24 },
+        "goals": { "type": "string", "maxLength": 4000 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "startDate", "expectedEndDate", "isActive", "createdAt", "updatedAt"]
+    },
+    "AcademicPhase": {
+      "title": "AcademicPhase",
+      "description": "Academic phase within a journey.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "journeyId": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "startDate": { "type": "string", "maxLength": 24 },
+        "endDate": { "type": "string", "maxLength": 24 },
+        "sortOrder": { "type": "number" },
+        "description": { "type": "string", "maxLength": 2000 },
+        "isAdmission": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "journeyId", "name", "startDate", "endDate", "createdAt", "updatedAt"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "Scheduled exam milestone mapped to canonical syllabus topics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phaseId": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "category": { "type": "string", "maxLength": 64 },
+        "examDate": { "type": "string", "maxLength": 24 },
+        "examEndDate": { "type": "string", "maxLength": 24 },
+        "prepStartDate": { "type": "string", "maxLength": 24 },
+        "syllabusDeadline": { "type": "string", "maxLength": 24 },
+        "revisionDeadline": { "type": "string", "maxLength": 24 },
+        "priority": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "isFrozen": { "type": "boolean" },
+        "syllabusSnapshotAt": { "type": "string", "maxLength": 40 },
+        "needsSyncReview": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "category", "examDate", "status", "createdAt", "updatedAt"]
+    },
+    "ExamSyllabusItem": {
+      "title": "ExamSyllabusItem",
+      "description": "Relational mapping between an Examination and a canonical Master Syllabus topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examinationId": { "type": "number" },
+        "subjectId": { "type": "number" },
+        "chapterId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "examReadinessPercent": { "type": "number" },
+        "isPrepared": { "type": "boolean" },
+        "snapshotTopicName": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "examinationId", "subjectId", "chapterId", "topicId", "createdAt", "updatedAt"]
+    },
+    "StudyPlan": {
+      "title": "StudyPlan",
+      "description": "Manual daily, weekly, or monthly study plan with goals and version snapshots.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planType": { "type": "string", "enum": ["daily", "weekly", "monthly"], "maxLength": 16 },
+        "periodKey": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 240 },
+        "goals": { "type": "array", "description": "Goals list (max 40)" },
+        "targetHours": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 6000 },
+        "isConfirmed": { "type": "boolean" },
+        "currentVersion": { "type": "number" },
+        "versions": { "type": "array", "description": "Plan revision snapshots (max 25)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "planType", "periodKey", "isConfirmed", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "Scheduled study task block.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planId": { "type": "number" },
+        "taskDate": { "type": "string", "maxLength": 24 },
+        "timeBlock": { "type": "string", "maxLength": 24 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "subjectId": { "type": "number" },
+        "chapterId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "examinationId": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "endTime": { "type": "string", "maxLength": 16 },
+        "estimatedMinutes": { "type": "number" },
+        "actualMinutes": { "type": "number" },
+        "priority": { "type": "string", "maxLength": 24 },
+        "taskType": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "maxLength": 24 },
+        "subtasks": { "type": "array", "description": "Checklist subtasks (max 30)" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "unfinishedReason": { "type": "string", "maxLength": 1000 },
+        "isDebt": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "taskDate", "timeBlock", "title", "status", "createdAt", "updatedAt"]
+    },
+    "CustomTargetPlan": {
+      "title": "CustomTargetPlan",
+      "description": "User-defined custom target syllabus completion plan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "targetDate": { "type": "string", "maxLength": 24 },
+        "durationLabel": { "type": "string", "maxLength": 100 },
+        "selectedChapterIds": { "type": "array", "description": "Selected chapter IDs (max 300)" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "targetDate", "selectedChapterIds", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Recorded study focus session with actual duration and distraction count.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studyTaskId": { "type": "number" },
+        "subjectId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "taskTitle": { "type": "string", "maxLength": 280 },
+        "plannedSeconds": { "type": "number" },
+        "actualSeconds": { "type": "number" },
+        "pausedSeconds": { "type": "number" },
+        "startedAt": { "type": "string", "maxLength": 40 },
+        "endedAt": { "type": "string", "maxLength": 40 },
+        "distractionCount": { "type": "number" },
+        "enforcementLevel": { "type": "number" },
+        "outcome": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "plannedSeconds", "actualSeconds", "startedAt", "outcome", "createdAt", "updatedAt"]
+    },
+    "AppUsageRecord": {
+      "title": "AppUsageRecord",
+      "description": "Android native UsageStatsManager or manual screen-time record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordDate": { "type": "string", "maxLength": 24 },
+        "appName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "packageName": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 64 },
+        "durationMinutes": { "type": "number" },
+        "duringFocus": { "type": "boolean" },
+        "openCount": { "type": "number" },
+        "source": { "type": "string", "maxLength": 40 },
+        "lastSyncedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "recordDate", "appName", "category", "durationMinutes", "source", "createdAt", "updatedAt"]
+    },
+    "RevisionItem": {
+      "title": "RevisionItem",
+      "description": "Spaced repetition revision queue item.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "number" },
+        "scheduledDate": { "type": "string", "maxLength": 24 },
+        "intervalDays": { "type": "number" },
+        "status": { "type": "string", "maxLength": 24 },
+        "recallRating": { "type": "string", "maxLength": 24 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "sourceType": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "topicId", "scheduledDate", "intervalDays", "status", "createdAt", "updatedAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Active recall flashcard categorized by subject and chapter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "number" },
+        "chapterId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "difficulty": { "type": "string", "maxLength": 24 },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "source": { "type": "string", "maxLength": 40 },
+        "reviewCount": { "type": "number" },
+        "lastReviewedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "question", "answer", "difficulty", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "RecallSession": {
+      "title": "RecallSession",
+      "description": "Saved active recall, brain dump, or teach-back feedback log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicId": { "type": "number" },
+        "mode": { "type": "string", "maxLength": 40 },
+        "promptOrNotes": { "type": "string", "maxLength": 6000 },
+        "userResponse": { "type": "string", "maxLength": 8000 },
+        "aiFeedback": { "type": "object" },
+        "scoreNotes": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "mode", "createdAt", "updatedAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Mistake notebook record with optional compressed note image.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "number" },
+        "chapterId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "questionText": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "imageDataUrl": { "type": "string", "maxLength": 400000 },
+        "attemptedSolution": { "type": "string", "maxLength": 4000 },
+        "correctSolution": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 48 },
+        "personalExplanation": { "type": "string", "maxLength": 4000 },
+        "mistakeDate": { "type": "string", "maxLength": 24 },
+        "repracticeScheduledDate": { "type": "string", "maxLength": 24 },
+        "isCorrected": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "questionText", "category", "mistakeDate", "isCorrected", "createdAt", "updatedAt"]
+    },
+    "ResourceItem": {
+      "title": "ResourceItem",
+      "description": "Study resource vault item categorized by subject and chapter.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "resourceType": { "type": "string", "maxLength": 32 },
+        "urlOrPath": { "type": "string", "maxLength": 400000 },
+        "contentText": { "type": "string", "maxLength": 12000 },
+        "subjectId": { "type": "number" },
+        "chapterId": { "type": "number" },
+        "topicId": { "type": "number" },
+        "examinationId": { "type": "number" },
+        "mistakeId": { "type": "number" },
+        "revisionId": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "resourceType", "createdAt", "updatedAt"]
+    },
+    "AiConversation": {
+      "title": "AiConversation",
+      "description": "AI Study Assistant conversation metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "contextScopes": { "type": "array", "description": "Selected context scopes (max 10)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "contextScopes", "createdAt", "updatedAt"]
+    },
+    "AiMessage": {
+      "title": "AiMessage",
+      "description": "AI Study Assistant message record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "number" },
+        "role": { "type": "string", "enum": ["user", "assistant"], "maxLength": 16 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "proposedActions": { "type": "array", "description": "Proposed actions (max 20)" },
+        "tokensUsed": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "conversationId", "role", "content", "createdAt", "updatedAt"]
+    },
+    "AiReport": {
+      "title": "AiReport",
+      "description": "Saved AI audit or performance report.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportType": { "type": "string", "maxLength": 48 },
+        "targetKey": { "type": "string", "maxLength": 48 },
+        "riskLevel": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "object" },
+        "metrics": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "reportType", "targetKey", "riskLevel", "summary", "createdAt", "updatedAt"]
+    },
+    "MotivationEvent": {
+      "title": "MotivationEvent",
+      "description": "XP and consistency streak event.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "maxLength": 48 },
+        "xp": { "type": "number" },
+        "title": { "type": "string", "maxLength": 240 },
+        "detail": { "type": "string", "maxLength": 600 },
+        "eventDate": { "type": "string", "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "eventType", "xp", "title", "eventDate", "createdAt", "updatedAt"]
+    },
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Connectivity probe document.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student account profile isolated to owner."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User settings document."
+    },
+    "/users/{userId}/notificationPrefs/{prefId}": {
+      "schema": { "$ref": "#/entities/NotificationPref" },
+      "description": "Notification preferences per category."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "In-app notification items."
+    },
+    "/users/{userId}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Master syllabus subjects."
+    },
+    "/users/{userId}/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Master syllabus chapters with progression."
+    },
+    "/users/{userId}/topics/{topicId}": {
+      "schema": { "$ref": "#/entities/Topic" },
+      "description": "Master syllabus topics."
+    },
+    "/users/{userId}/subtopics/{subtopicId}": {
+      "schema": { "$ref": "#/entities/Subtopic" },
+      "description": "Master syllabus subtopics."
+    },
+    "/users/{userId}/journeys/{journeyId}": {
+      "schema": { "$ref": "#/entities/AcademicJourney" },
+      "description": "Academic journeys."
+    },
+    "/users/{userId}/phases/{phaseId}": {
+      "schema": { "$ref": "#/entities/AcademicPhase" },
+      "description": "Academic phases."
+    },
+    "/users/{userId}/examinations/{examId}": {
+      "schema": { "$ref": "#/entities/Examination" },
+      "description": "Examination milestones."
+    },
+    "/users/{userId}/examSyllabusItems/{itemId}": {
+      "schema": { "$ref": "#/entities/ExamSyllabusItem" },
+      "description": "Examination syllabus topic mappings."
+    },
+    "/users/{userId}/studyPlans/{planId}": {
+      "schema": { "$ref": "#/entities/StudyPlan" },
+      "description": "Daily, weekly, and monthly study plans."
+    },
+    "/users/{userId}/studyTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StudyTask" },
+      "description": "Scheduled study tasks."
+    },
+    "/users/{userId}/customTargetPlans/{planId}": {
+      "schema": { "$ref": "#/entities/CustomTargetPlan" },
+      "description": "Custom syllabus completion plans."
+    },
+    "/users/{userId}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Focus timer session logs."
+    },
+    "/users/{userId}/appUsageRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/AppUsageRecord" },
+      "description": "Native Android UsageStatsManager and manual app usage logs."
+    },
+    "/users/{userId}/revisionItems/{revisionId}": {
+      "schema": { "$ref": "#/entities/RevisionItem" },
+      "description": "Spaced repetition revision queue."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Active recall flashcards."
+    },
+    "/users/{userId}/recallSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/RecallSession" },
+      "description": "Active recall session history."
+    },
+    "/users/{userId}/mistakeRecords/{mistakeId}": {
+      "schema": { "$ref": "#/entities/MistakeRecord" },
+      "description": "Mistake notebook records."
+    },
+    "/users/{userId}/resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/ResourceItem" },
+      "description": "Resource vault items."
+    },
+    "/users/{userId}/aiConversations/{convId}": {
+      "schema": { "$ref": "#/entities/AiConversation" },
+      "description": "AI Study Assistant conversations."
+    },
+    "/users/{userId}/aiMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/AiMessage" },
+      "description": "AI Study Assistant messages."
+    },
+    "/users/{userId}/aiReports/{reportId}": {
+      "schema": { "$ref": "#/entities/AiReport" },
+      "description": "AI plan audit and performance reports."
+    },
+    "/users/{userId}/motivationEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/MotivationEvent" },
+      "description": "XP and consistency events."
+    },
+    "/test/connection": {
+      "schema": { "$ref": "#/entities/TestConnection" },
+      "description": "Server connection verification document."
+    }
+  }
+}

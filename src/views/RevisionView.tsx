@@ -1,0 +1,1854 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  AlertOctagon,
+  BookMarked,
+  Brain,
+  Calendar,
+  Check,
+  FlipHorizontal,
+  GitBranch,
+  ImagePlus,
+  MessageSquare,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import type { SubjectItem } from '../types/study';
+import { apiFetch } from '../utils/apiClient';
+import { safeFetch } from '../utils/safeFetch';
+
+interface RevisionItem {
+  id: number;
+  topic_id: number;
+  topic_name: string;
+  chapter_name: string;
+  subject_name: string;
+  subject_color: string;
+  mastery_level: number;
+  scheduled_date: string;
+  interval_days: number;
+  status: string;
+  recall_rating: string | null;
+  source_type: string;
+  notes?: string;
+}
+
+interface Flashcard {
+  id: number;
+  subject_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  subject_name?: string;
+  chapter_name?: string;
+  topic_name?: string;
+  question: string;
+  answer: string;
+  difficulty: string;
+  review_count: number;
+}
+
+interface MistakeRecord {
+  id: number;
+  subject_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  subject_name?: string;
+  chapter_name?: string;
+  topic_name?: string;
+  question_text: string;
+  image_path: string | null;
+  attempted_solution: string;
+  correct_solution: string;
+  category: string;
+  personal_explanation: string;
+  mistake_date: string;
+  is_corrected: number;
+}
+
+export const RevisionView: React.FC = () => {
+  const { language, t, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
+  const isBn = language === 'bn';
+
+  const [subTab, setSubTab] = useState<'inbox' | 'recall' | 'mistakes'>('inbox');
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [revisions, setRevisions] = useState<RevisionItem[]>([]);
+  const [inboxFilter, setInboxFilter] = useState<'due' | 'overdue' | 'upcoming' | 'completed'>('due');
+  const [evaluatingRevId, setEvaluatingRevId] = useState<number | null>(null);
+  const [overrideDate, setOverrideDate] = useState('');
+  const [showSchedForm, setShowSchedForm] = useState(true);
+  const [schedSubjectId, setSchedSubjectId] = useState('');
+  const [schedTopicId, setSchedTopicId] = useState('');
+  const [schedDate, setSchedDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [schedNotes, setSchedNotes] = useState('');
+  const [schedNotice, setSchedNotice] = useState('');
+
+  // Active Recall sub-mode
+  const [recallMode, setRecallMode] = useState<'flashcards' | 'topic_recall' | 'brain_dump' | 'teach_back' | 'concept_map'>('flashcards');
+  const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
+  const [flippedCard, setFlippedCard] = useState<Record<number, boolean>>({});
+  const [fcQuestion, setFcQuestion] = useState('');
+  const [fcAnswer, setFcAnswer] = useState('');
+  const [fcSubjectId, setFcSubjectId] = useState('');
+  const [fcChapterId, setFcChapterId] = useState('');
+  const [fcTopicId, setFcTopicId] = useState('');
+  const [fcFilterSubjectId, setFcFilterSubjectId] = useState('');
+  const [fcFilterChapterId, setFcFilterChapterId] = useState('');
+  const [fcSourceMaterial, setFcSourceMaterial] = useState('');
+  const [suggestedCards, setSuggestedCards] = useState<Array<{ question: string; answer: string; difficulty: string }>>([]);
+
+  // AI Topic Recall
+  const [recallTopicId, setRecallTopicId] = useState('');
+  const [recallNotes, setRecallNotes] = useState('');
+  const [recallNoteImages, setRecallNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
+  const [recallCurQ, setRecallCurQ] = useState('');
+  const [recallUserAns, setRecallUserAns] = useState('');
+  const [recallFeedback, setRecallFeedback] = useState<{
+    evaluation: string;
+    missingConcepts: string[];
+    correction: string;
+    weakConceptSummary: string;
+    nextQuestion: string;
+  } | null>(null);
+  const [recallLoading, setRecallLoading] = useState(false);
+
+  // Brain Dump & Teach-Back
+  const [dumpReference, setDumpReference] = useState('');
+  const [dumpNoteImages, setDumpNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
+  const [dumpText, setDumpText] = useState('');
+  const [dumpEval, setDumpEval] = useState<{
+    correctlyRecalled: string[];
+    missingConcepts: string[];
+    incorrectStatements: string[];
+    needsFurtherReview: string[];
+    summaryFeedback: string;
+  } | null>(null);
+
+  // Concept Map (lightweight node + edge pairs)
+  const [cmNodeA, setCmNodeA] = useState('');
+  const [cmRelation, setCmRelation] = useState('leads to');
+  const [cmNodeB, setCmNodeB] = useState('');
+  const [cmLinks, setCmLinks] = useState<Array<{ from: string; rel: string; to: string }>>([]);
+
+  // Mistake Notebook
+  const [mistakes, setMistakes] = useState<MistakeRecord[]>([]);
+  const [mistakeCats, setMistakeCats] = useState<Array<{ category: string; count: number }>>([]);
+  const [mQuestion, setMQuestion] = useState('');
+  const [mAttempted, setMAttempted] = useState('');
+  const [mCorrect, setMCorrect] = useState('');
+  const [mCategory, setMCategory] = useState('conceptual');
+  const [mExplain, setMExplain] = useState('');
+  const [mSubjectId, setMSubjectId] = useState('');
+  const [mChapterId, setMChapterId] = useState('');
+  const [mTopicId, setMTopicId] = useState('');
+  const [mFilterSubjectId, setMFilterSubjectId] = useState('');
+  const [mFilterChapterId, setMFilterChapterId] = useState('');
+  const [mImage, setMImage] = useState<File | null>(null);
+  const [aiError, setAiError] = useState('');
+
+  const loadAll = useCallback(async () => {
+    try {
+      const [syl, rev, fc, mis] = await Promise.all([
+        safeFetch('/api/syllabus'),
+        safeFetch('/api/revisions'),
+        safeFetch('/api/flashcards'),
+        safeFetch('/api/mistakes'),
+      ]);
+      if (syl?.ok) setSubjects((await syl.json()).tree || []);
+      if (rev?.ok) setRevisions((await rev.json()).items || []);
+      if (fc?.ok) setFlashcards((await fc.json()).cards || []);
+      if (mis?.ok) {
+        const mData = await mis.json();
+        setMistakes(mData.mistakes || []);
+        setMistakeCats(mData.byCategory || []);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll, dataVersion]);
+
+  const allChapters = subjects.flatMap((s) =>
+    s.chapters.map((c) => ({ id: c.id, name: c.name, subjectId: s.id, subjectName: s.name }))
+  );
+  const allTopics = subjects.flatMap((s) =>
+    s.chapters.flatMap((c) =>
+      c.topics.map((tp) => ({
+        ...tp,
+        subjectName: s.name,
+        subjectId: s.id,
+        chapterId: c.id,
+        chapterName: c.name,
+      }))
+    )
+  );
+  const today = new Date().toISOString().slice(0, 10);
+
+  const filteredRevisions = revisions.filter((r) => {
+    if (inboxFilter === 'completed') return r.status === 'completed';
+    if (r.status !== 'pending') return false;
+    if (inboxFilter === 'overdue') return r.scheduled_date < today;
+    if (inboxFilter === 'due') return r.scheduled_date === today;
+    return r.scheduled_date > today;
+  });
+
+  const completeRevision = async (id: number, rating: string) => {
+    try {
+      const res = await apiFetch(`/api/revisions/${id}/complete`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recall_rating: rating,
+          override_next_date: overrideDate || undefined,
+          schedule_next: true,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed');
+      const out = await res.json();
+      setEvaluatingRevId(null);
+      setOverrideDate('');
+      bumpDataVersion();
+      showActionFeedback(
+        isBn
+          ? `রিভিশন সম্পন্ন! পরবর্তী রিভিশন +${out.recommendedDays ?? 7} দিন পর নির্ধারিত হয়েছে।`
+          : `Revision completed! Next review scheduled (+${out.recommendedDays ?? 7}d).`
+      );
+    } catch {
+      showActionFeedback(isBn ? 'রিভিশন সম্পন্ন করা যায়নি।' : 'Could not complete revision.', 'error');
+    }
+  };
+
+  const addOffsetDays = (days: number) => {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + days);
+    return dt.toISOString().slice(0, 10);
+  };
+
+  const handleScheduleRevision = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedTopicId || !schedDate) return;
+    try {
+      const res = await apiFetch('/api/revisions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic_id: Number(schedTopicId),
+          scheduled_date: schedDate,
+          notes: schedNotes.trim(),
+        }),
+      });
+      if (res.ok) {
+        const topicObj = allTopics.find((tp) => tp.id === Number(schedTopicId));
+        const msg = isBn
+          ? `রিভিশন যোগ করা হয়েছে: ${topicObj?.name || 'টপিক'} (${schedDate})`
+          : `Scheduled revision: ${topicObj?.name || 'Topic'} (${schedDate})`;
+        setSchedNotice(msg);
+        showActionFeedback(msg);
+        setSchedTopicId('');
+        setSchedNotes('');
+        if (schedDate < today) setInboxFilter('overdue');
+        else if (schedDate === today) setInboxFilter('due');
+        else setInboxFilter('upcoming');
+        bumpDataVersion();
+      } else {
+        showActionFeedback(isBn ? 'রিভিশন যোগ করা যায়নি।' : 'Failed to schedule revision.', 'error');
+      }
+    } catch {
+      showActionFeedback(isBn ? 'নেটওয়ার্ক ত্রুটি, আবার চেষ্টা করুন।' : 'Network error, please retry.', 'error');
+    }
+  };
+
+  const handleSuggestFlashcards = async () => {
+    if (!fcSourceMaterial.trim()) return;
+    setRecallLoading(true);
+    setAiError('');
+    try {
+      const topicObj = allTopics.find((tp) => tp.id === Number(fcTopicId));
+      const res = await apiFetch('/api/ai/suggest-flashcards', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ topicName: topicObj?.name || 'Study Topic', material: fcSourceMaterial }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      const cardsList = data.cards || [];
+      setSuggestedCards(cardsList);
+      showActionFeedback(
+        isBn
+          ? `${cardsList.length}টি ফ্ল্যাশকার্ড প্রস্তাব করা হয়েছে — অনুমোদন করে সেভ করুন।`
+          : `Suggested ${cardsList.length} flashcards — review and save.`
+      );
+    } catch (err) {
+      const msg = (err as Error).message;
+      setAiError(msg);
+      showActionFeedback(msg, 'error');
+    } finally {
+      setRecallLoading(false);
+    }
+  };
+
+  const prepareNoteImage = async (file: File): Promise<File> => {
+    if (!file.type.startsWith('image/') || file.size <= 1.5 * 1024 * 1024) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(1, Math.round(bitmap.width * scale));
+      const h = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        bitmap.close();
+        return file;
+      }
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+      if (!blob) return file;
+      const cleanName = file.name.replace(/\.[^.]+$/, '') + '.jpg';
+      return new File([blob], cleanName, { type: 'image/jpeg' });
+    } catch {
+      return file;
+    }
+  };
+
+  const handleAttachNoteImages = async (
+    files: FileList | null,
+    target: 'recall' | 'dump'
+  ) => {
+    if (!files || files.length === 0) return;
+    const current = target === 'recall' ? recallNoteImages : dumpNoteImages;
+    const remainingSlots = Math.max(0, 4 - current.length);
+    if (remainingSlots === 0) {
+      showActionFeedback(
+        isBn ? 'সর্বোচ্চ ৪টি নোটের ছবি যুক্ত করা যাবে।' : 'Maximum 4 note images can be attached.',
+        'info'
+      );
+      return;
+    }
+    const picked = Array.from(files)
+      .filter((f) => f.type.startsWith('image/'))
+      .slice(0, remainingSlots);
+    const prepared = await Promise.all(
+      picked.map(async (f) => {
+        const processed = await prepareNoteImage(f);
+        return { file: processed, previewUrl: URL.createObjectURL(processed) };
+      })
+    );
+    if (target === 'recall') {
+      setRecallNoteImages((prev) => [...prev, ...prepared].slice(0, 4));
+    } else {
+      setDumpNoteImages((prev) => [...prev, ...prepared].slice(0, 4));
+    }
+    if (prepared.length > 0) {
+      showActionFeedback(
+        isBn
+          ? `${prepared.length}টি নোটের ছবি যুক্ত হয়েছে — AI সরাসরি ছবি পড়ে বিশ্লেষণ করবে।`
+          : `Attached ${prepared.length} note photo(s) for Gemini Vision.`
+      );
+    }
+  };
+
+  const removeAttachedNoteImage = (index: number, target: 'recall' | 'dump') => {
+    if (target === 'recall') {
+      setRecallNoteImages((prev) => {
+        const item = prev[index];
+        if (item) URL.revokeObjectURL(item.previewUrl);
+        return prev.filter((_, i) => i !== index);
+      });
+    } else {
+      setDumpNoteImages((prev) => {
+        const item = prev[index];
+        if (item) URL.revokeObjectURL(item.previewUrl);
+        return prev.filter((_, i) => i !== index);
+      });
+    }
+  };
+
+  const handleTopicRecall = async (isAnswer: boolean) => {
+    const topicObj = allTopics.find((tp) => tp.id === Number(recallTopicId));
+    if (!topicObj) return;
+    setRecallLoading(true);
+    setAiError('');
+    try {
+      let res: Response;
+      if (recallNoteImages.length > 0) {
+        const fd = new FormData();
+        fd.append('topicName', topicObj.name);
+        fd.append('subjectName', topicObj.subjectName);
+        fd.append('notes', recallNotes);
+        if (isAnswer && recallCurQ) fd.append('previousQuestion', recallCurQ);
+        if (isAnswer && recallUserAns) fd.append('userAnswer', recallUserAns);
+        for (const img of recallNoteImages) {
+          fd.append('images', img.file);
+        }
+        res = await apiFetch('/api/ai/topic-recall', { method: 'POST', body: fd });
+      } else {
+        res = await apiFetch('/api/ai/topic-recall', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topicName: topicObj.name,
+            subjectName: topicObj.subjectName,
+            notes: recallNotes,
+            previousQuestion: isAnswer ? recallCurQ : undefined,
+            userAnswer: isAnswer ? recallUserAns : undefined,
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setRecallFeedback(data);
+      setRecallCurQ(data.nextQuestion || '');
+      setRecallUserAns('');
+      showActionFeedback(
+        isAnswer
+          ? isBn ? 'উত্তর মূল্যায়ন সম্পন্ন এবং নতুন প্রশ্ন তৈরি হয়েছে।' : 'Answer evaluated & next question ready.'
+          : isBn ? 'প্রথম রিকল প্রশ্ন তৈরি হয়েছে।' : 'First recall question generated.'
+      );
+    } catch (err) {
+      const msg = (err as Error).message;
+      setAiError(msg);
+      showActionFeedback(msg, 'error');
+    } finally {
+      setRecallLoading(false);
+    }
+  };
+
+  const handleEvaluateDumpOrTeach = async (mode: 'brain_dump' | 'teach_back') => {
+    if (!dumpText.trim()) return;
+    setRecallLoading(true);
+    setAiError('');
+    try {
+      const topicObj = allTopics.find((tp) => tp.id === Number(recallTopicId));
+      let res: Response;
+      if (dumpNoteImages.length > 0) {
+        const fd = new FormData();
+        fd.append('mode', mode);
+        fd.append('topicName', topicObj?.name || 'Selected Topic');
+        fd.append('referenceNotes', dumpReference);
+        fd.append('userText', dumpText);
+        for (const img of dumpNoteImages) {
+          fd.append('images', img.file);
+        }
+        res = await apiFetch('/api/ai/evaluate-recall', { method: 'POST', body: fd });
+      } else {
+        res = await apiFetch('/api/ai/evaluate-recall', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode,
+            topicName: topicObj?.name || 'Selected Topic',
+            referenceNotes: dumpReference,
+            userText: dumpText,
+          }),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed');
+      setDumpEval(data);
+      await apiFetch('/api/recall/sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic_id: topicObj?.id || null,
+          mode,
+          prompt_or_notes: [
+            dumpReference.trim(),
+            dumpNoteImages.length > 0 ? `[${dumpNoteImages.length} note photo(s) attached]` : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+          user_response: dumpText,
+          ai_feedback: data,
+        }),
+      });
+      bumpDataVersion();
+      showActionFeedback(
+        isBn ? 'রিকল বিশ্লেষণ সম্পন্ন ও সেশন সেভ হয়েছে (+১৫ XP)।' : 'Recall analyzed & session saved (+15 XP).'
+      );
+    } catch (err) {
+      const msg = (err as Error).message;
+      setAiError(msg);
+      showActionFeedback(msg, 'error');
+    } finally {
+      setRecallLoading(false);
+    }
+  };
+
+  const addMistake = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mQuestion.trim()) {
+      showActionFeedback(isBn ? 'অনুগ্রহ করে প্রশ্ন বা সমস্যা লিখুন।' : 'Please enter the question or mistake.', 'error');
+      return;
+    }
+    try {
+      let imagePath: string | null = null;
+      if (mImage) {
+        const fd = new FormData();
+        fd.append('file', mImage);
+        const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
+        if (up.ok) imagePath = (await up.json()).url;
+      }
+      const res = await apiFetch('/api/mistakes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject_id: mSubjectId ? Number(mSubjectId) : null,
+          chapter_id: mChapterId ? Number(mChapterId) : null,
+          topic_id: mTopicId ? Number(mTopicId) : null,
+          question_text: mQuestion,
+          image_path: imagePath,
+          attempted_solution: mAttempted,
+          correct_solution: mCorrect,
+          category: mCategory,
+          personal_explanation: mExplain,
+        }),
+      });
+      if (!res.ok) throw new Error('Failed');
+      setMQuestion('');
+      setMAttempted('');
+      setMCorrect('');
+      setMExplain('');
+      setMImage(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'ভুলের খাতায় রেকর্ড সংরক্ষিত হয়েছে।' : 'Mistake recorded in notebook.');
+    } catch {
+      showActionFeedback(isBn ? 'ভুলের রেকর্ড সংরক্ষণ করা যায়নি।' : 'Could not save mistake record.', 'error');
+    }
+  };
+
+  const MISTAKE_CATEGORIES = [
+    ['conceptual', isBn ? 'ধারণাগত ভুল (Conceptual)' : 'Conceptual Misunderstanding'],
+    ['formula', isBn ? 'সূত্র নির্বাচনে ভুল (Formula)' : 'Formula Selection Error'],
+    ['calculation', isBn ? 'হিসাবে ভুল (Calculation)' : 'Calculation Error'],
+    ['reading', isBn ? 'প্রশ্ন পড়ায় ভুল (Reading)' : 'Reading Error'],
+    ['logical', isBn ? 'যুক্তিতে ভুল (Logical)' : 'Logical Reasoning Error'],
+    ['recall', isBn ? 'স্মৃতিভ্রংশ (Recall)' : 'Memory / Recall Error'],
+    ['careless', isBn ? 'অসতর্কতা (Careless)' : 'Careless Mistake'],
+    ['time_management', isBn ? 'সময় ব্যবস্থাপনা (Time)' : 'Time Management'],
+  ];
+
+  return (
+    <div className="space-y-6 min-w-0 w-full">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4 min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold">{t('navRevision')}</h1>
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 overflow-x-auto max-w-full">
+          {(['inbox', 'recall', 'mistakes'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setSubTab(tab)}
+              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap cursor-pointer ${
+                subTab === tab ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm' : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {tab === 'inbox' ? t('tabRevisionInbox') : tab === 'recall' ? t('tabActiveRecall') : t('tabMistakes')}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {aiError && (
+        <div className="p-3 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 text-xs text-rose-700 dark:text-rose-300">
+          {aiError}
+        </div>
+      )}
+
+      {/* TAB 1: REVISION INBOX */}
+      {subTab === 'inbox' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              {(['due', 'overdue', 'upcoming', 'completed'] as const).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setInboxFilter(f)}
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                    inboxFilter === f ? 'bg-teal-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {f === 'due' ? t('dueToday') : f === 'overdue' ? t('overdue') : f === 'upcoming' ? t('upcoming') : t('completed')}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowSchedForm((v) => !v)}
+              className="min-h-[40px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{isBn ? 'তারিখসহ রিভিশন যোগ করুন' : 'Schedule Topic & Date'}</span>
+            </button>
+          </div>
+
+          {showSchedForm && (
+            <form
+              onSubmit={handleScheduleRevision}
+              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">
+                  {isBn ? 'নতুন রিভিশন বিষয় ও তারিখ নির্ধারণ করুন' : 'Schedule Revision Topic & Date'}
+                </h2>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {[
+                    [0, isBn ? 'আজ' : 'Today'],
+                    [3, isBn ? '+৩ দিন' : '+3d'],
+                    [7, isBn ? '+৭ দিন' : '+7d'],
+                    [14, isBn ? '+১৪ দিন' : '+14d'],
+                    [30, isBn ? '+৩০ দিন' : '+30d'],
+                  ].map(([days, label]) => (
+                    <button
+                      key={String(days)}
+                      type="button"
+                      onClick={() => setSchedDate(addOffsetDays(Number(days)))}
+                      className={`min-h-[30px] px-2.5 rounded-lg border text-xs font-medium cursor-pointer ${
+                        schedDate === addOffsetDays(Number(days))
+                          ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
+                          : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {allTopics.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {isBn
+                    ? 'প্রথমে অ্যাকাডেমিক্স (সিলেবাস) থেকে অন্তত একটি বিষয় ও টপিক যোগ করুন।'
+                    : 'Add at least one subject and topic in Academics first.'}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 min-w-0">
+                  <select
+                    value={schedSubjectId}
+                    onChange={(e) => {
+                      setSchedSubjectId(e.target.value);
+                      setSchedTopicId('');
+                    }}
+                    className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'সব বিষয় (ফিল্টার)' : 'All Subjects (Filter)'}</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    required
+                    value={schedTopicId}
+                    onChange={(e) => setSchedTopicId(e.target.value)}
+                    className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'টপিক নির্বাচন করুন *' : 'Select Topic *'}</option>
+                    {allTopics
+                      .filter((tp) => !schedSubjectId || tp.subjectId === Number(schedSubjectId))
+                      .map((tp) => (
+                        <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>
+                      ))}
+                  </select>
+
+                  <input
+                    type="date"
+                    required
+                    value={schedDate}
+                    onChange={(e) => setSchedDate(e.target.value)}
+                    className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono"
+                  />
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={schedNotes}
+                      onChange={(e) => setSchedNotes(e.target.value)}
+                      placeholder={isBn ? 'নোট (ঐচ্ছিক)' : 'Note (optional)'}
+                      className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!schedTopicId || !schedDate}
+                      className="min-h-[42px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{t('save')}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {schedNotice && (
+                <p className="text-xs text-teal-600 dark:text-teal-400 font-medium">{schedNotice}</p>
+              )}
+            </form>
+          )}
+
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
+            {filteredRevisions.length === 0 ? (
+              <p className="text-sm text-slate-500 py-10 text-center">{t('noData')}</p>
+            ) : (
+              filteredRevisions.map((item) => (
+                <div key={item.id} className="p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold">{item.topic_name}</h3>
+                      <p className="text-xs text-slate-500 font-mono tabular-nums">
+                        {item.subject_name} · {item.chapter_name} · {item.scheduled_date} · {t('mastery')} {item.mastery_level}%
+                      </p>
+                      {item.notes && (
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{item.notes}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 self-start">
+                      {item.status === 'pending' && (
+                        <button
+                          type="button"
+                          onClick={() => setEvaluatingRevId(evaluatingRevId === item.id ? null : item.id)}
+                          className="min-h-[38px] px-3.5 rounded-xl bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>{isBn ? 'রিভিশন মূল্যায়ন' : 'Complete & Rate Recall'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await apiFetch(`/api/revisions/${item.id}`, { method: 'DELETE' });
+                          bumpDataVersion();
+                          showActionFeedback(isBn ? 'রিভিশনটি মুছে ফেলা হয়েছে।' : 'Revision item deleted.', 'info');
+                        }}
+                        title={t('delete')}
+                        className="min-h-[38px] min-w-[38px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {evaluatingRevId === item.id && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+                      <p className="text-xs font-medium">
+                        {isBn ? 'স্মরণ করার অভিজ্ঞতা কেমন ছিল? (পরবর্তী ব্যবধান নির্ধারিত হবে):' : 'How was your recall? (Adaptive next interval):'}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {[
+                          ['very_easy', isBn ? 'খুব সহজ (+14d)' : 'Very Easy'],
+                          ['easy', isBn ? 'সহজ (+7d)' : 'Easy'],
+                          ['moderate', isBn ? 'মাঝারি (+7d)' : 'Moderate'],
+                          ['difficult', isBn ? 'কঠিন (+3d)' : 'Difficult'],
+                          ['could_not_recall', isBn ? 'মনে আসেনি (+1d)' : 'Could Not Recall'],
+                        ].map(([val, label]) => (
+                          <button
+                            key={val}
+                            type="button"
+                            onClick={() => completeRevision(item.id, val)}
+                            className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium hover:border-teal-500 cursor-pointer"
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="block text-xs text-slate-500 pt-1">
+                        {isBn ? 'ইচ্ছে করলে পরবর্তী তারিখ পরিবর্তন করুন (ঐচ্ছিক):' : 'Override next date (optional):'}
+                        <input
+                          type="date"
+                          value={overrideDate}
+                          onChange={(e) => setOverrideDate(e.target.value)}
+                          className="ml-2 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ACTIVE RECALL TOOLKIT */}
+      {subTab === 'recall' && (
+        <div className="space-y-5">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              ['flashcards', isBn ? 'ফ্ল্যাশকার্ড' : 'Flashcards', FlipHorizontal],
+              ['topic_recall', isBn ? 'AI টপিক রিকল' : 'AI Topic Recall', MessageSquare],
+              ['brain_dump', isBn ? 'ব্রেইন ডাম্প / ব্লার্টিং' : 'Brain Dump / Blurting', Brain],
+              ['teach_back', isBn ? 'টিচ-ব্যাক (ব্যাখ্যা)' : 'Teach-Back Recall', BookMarked],
+              ['concept_map', isBn ? 'কনসেপ্ট ম্যাপ' : 'Concept Map', GitBranch],
+            ].map(([id, label, Icon]) => {
+              const IconComp = Icon as React.ComponentType<{ className?: string }>;
+              return (
+                <button
+                  key={String(id)}
+                  type="button"
+                  onClick={() => setRecallMode(id as typeof recallMode)}
+                  className={`min-h-[40px] px-3.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                    recallMode === id
+                      ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
+                  }`}
+                >
+                  <IconComp className="w-3.5 h-3.5" />
+                  <span>{String(label)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {recallMode === 'flashcards' && (() => {
+            const fcFormChapters = allChapters.filter((c) => !fcSubjectId || c.subjectId === Number(fcSubjectId));
+            const fcFormTopics = allTopics.filter(
+              (tp) =>
+                (!fcSubjectId || tp.subjectId === Number(fcSubjectId)) &&
+                (!fcChapterId || tp.chapterId === Number(fcChapterId))
+            );
+            const fcFilterChapters = allChapters.filter((c) => !fcFilterSubjectId || c.subjectId === Number(fcFilterSubjectId));
+
+            const filteredFlashcards = flashcards.filter((fc) => {
+              if (fcFilterSubjectId === '__unassigned__') return !fc.subject_id;
+              if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) return false;
+              if (fcFilterChapterId === '__unassigned__') return !fc.chapter_id;
+              if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) return false;
+              return true;
+            });
+
+            // Group filteredFlashcards by Subject -> Chapter
+            const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
+            const fcSubjectGroupsMap = new Map<
+              string,
+              {
+                key: string;
+                subjectId: number | null;
+                subjectName: string;
+                subjectColor: string;
+                chapters: Map<string, { key: string; chapterName: string; items: Flashcard[] }>;
+              }
+            >();
+
+            for (const fc of filteredFlashcards) {
+              const sKey = fc.subject_id ? String(fc.subject_id) : '__none__';
+              const sName = fc.subject_name || (isBn ? 'সাধারণ / অনির্ধারিত বিষয়' : 'General / Unassigned Subject');
+              const sColor = fc.subject_id ? subjectColorLookup.get(fc.subject_id) || '#0d9488' : '#64748b';
+              if (!fcSubjectGroupsMap.has(sKey)) {
+                fcSubjectGroupsMap.set(sKey, {
+                  key: sKey,
+                  subjectId: fc.subject_id,
+                  subjectName: sName,
+                  subjectColor: sColor,
+                  chapters: new Map(),
+                });
+              }
+              const sGroup = fcSubjectGroupsMap.get(sKey)!;
+              const cKey = fc.chapter_id ? String(fc.chapter_id) : '__none__';
+              const cName = fc.chapter_name || (isBn ? 'অনির্ধারিত অধ্যায়' : 'General / Unassigned Chapter');
+              if (!sGroup.chapters.has(cKey)) {
+                sGroup.chapters.set(cKey, { key: cKey, chapterName: cName, items: [] });
+              }
+              sGroup.chapters.get(cKey)!.items.push(fc);
+            }
+
+            const fcSubjectGroups = Array.from(fcSubjectGroupsMap.values());
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
+                <div className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3 h-fit">
+                  <h3 className="text-sm font-semibold">{isBn ? 'ফ্ল্যাশকার্ড তৈরি করুন' : 'Create Flashcard'}</h3>
+
+                  <select
+                    value={fcSubjectId}
+                    onChange={(e) => {
+                      setFcSubjectId(e.target.value);
+                      setFcChapterId('');
+                      setFcTopicId('');
+                    }}
+                    className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'বিষয় নির্বাচন করুন' : 'Select Subject'}</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={fcChapterId}
+                    onChange={(e) => {
+                      const cid = e.target.value;
+                      setFcChapterId(cid);
+                      setFcTopicId('');
+                      if (cid && !fcSubjectId) {
+                        const found = allChapters.find((c) => c.id === Number(cid));
+                        if (found) setFcSubjectId(String(found.subjectId));
+                      }
+                    }}
+                    className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'অধ্যায় নির্বাচন করুন' : 'Select Chapter'}</option>
+                    {fcFormChapters.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {!fcSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={fcTopicId}
+                    onChange={(e) => {
+                      const tid = e.target.value;
+                      setFcTopicId(tid);
+                      if (tid) {
+                        const found = allTopics.find((tp) => tp.id === Number(tid));
+                        if (found) {
+                          setFcSubjectId(String(found.subjectId));
+                          setFcChapterId(String(found.chapterId));
+                        }
+                      }
+                    }}
+                    className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'টপিক নির্বাচন (ঐচ্ছিক)' : 'Select Topic (Optional)'}</option>
+                    {fcFormTopics.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {!fcChapterId ? `${tp.subjectName} · ${tp.chapterName} — ${tp.name}` : tp.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    value={fcQuestion}
+                    onChange={(e) => setFcQuestion(e.target.value)}
+                    placeholder={isBn ? 'প্রশ্ন বা প্রম্পট...' : 'Question or prompt...'}
+                    className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                  />
+                  <textarea
+                    rows={2}
+                    value={fcAnswer}
+                    onChange={(e) => setFcAnswer(e.target.value)}
+                    placeholder={isBn ? 'উত্তর...' : 'Answer...'}
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!fcQuestion.trim() || !fcAnswer.trim()) {
+                        showActionFeedback(isBn ? 'প্রশ্ন এবং উত্তর দুটোই লিখুন।' : 'Enter both question and answer.', 'error');
+                        return;
+                      }
+                      try {
+                        const res = await apiFetch('/api/flashcards', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            subject_id: fcSubjectId ? Number(fcSubjectId) : null,
+                            chapter_id: fcChapterId ? Number(fcChapterId) : null,
+                            topic_id: fcTopicId ? Number(fcTopicId) : null,
+                            question: fcQuestion,
+                            answer: fcAnswer,
+                          }),
+                        });
+                        if (!res.ok) throw new Error('Failed');
+                        setFcQuestion('');
+                        setFcAnswer('');
+                        bumpDataVersion();
+                        showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষিত হয়েছে।' : 'Flashcard saved.');
+                      } catch {
+                        showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষণ করা যায়নি।' : 'Could not save flashcard.', 'error');
+                      }
+                    }}
+                    className="w-full min-h-[40px] rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                  >
+                    {t('save')}
+                  </button>
+
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                    <p className="text-xs font-medium text-teal-600 dark:text-teal-400">
+                      {isBn ? 'নোট থেকে Gemini ফ্ল্যাশকার্ড প্রস্তাব (সেভ করার আগে যাচাই)' : 'Suggest Flashcards from Notes (Review First)'}
+                    </p>
+                    <textarea
+                      rows={2}
+                      value={fcSourceMaterial}
+                      onChange={(e) => setFcSourceMaterial(e.target.value)}
+                      placeholder={isBn ? 'আপনার নোট পেস্ট করুন...' : 'Paste your study notes...'}
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={recallLoading || !fcSourceMaterial.trim()}
+                      onClick={handleSuggestFlashcards}
+                      className="w-full min-h-[38px] rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{recallLoading ? t('loading') : isBn ? 'কার্ড প্রস্তাব করুন' : 'Suggest Cards'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-2 min-w-0 space-y-4">
+                  {suggestedCards.length > 0 && (
+                    <div className="rounded-2xl border border-teal-300 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold">{isBn ? 'প্রস্তাবিত ফ্ল্যাশকার্ড (অনুমোদন করুন)' : 'Proposed Cards — Review Before Saving'}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const res = await apiFetch('/api/flashcards/batch', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  cards: suggestedCards.map((c) => ({
+                                    ...c,
+                                    subject_id: fcSubjectId ? Number(fcSubjectId) : null,
+                                    chapter_id: fcChapterId ? Number(fcChapterId) : null,
+                                    topic_id: fcTopicId ? Number(fcTopicId) : null,
+                                  })),
+                                }),
+                              });
+                              if (!res.ok) throw new Error('Failed');
+                              const count = suggestedCards.length;
+                              setSuggestedCards([]);
+                              bumpDataVersion();
+                              showActionFeedback(
+                                isBn ? `${count}টি ফ্ল্যাশকার্ড সংরক্ষিত হয়েছে।` : `Saved ${count} flashcards.`
+                              );
+                            } catch {
+                              showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষণ ব্যর্থ হয়েছে।' : 'Failed to save batch.', 'error');
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                        >
+                          {isBn ? 'সব সংরক্ষণ করুন' : 'Approve & Save All'}
+                        </button>
+                      </div>
+                      {suggestedCards.map((sc, i) => (
+                        <div key={i} className="text-xs p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                          <p className="font-semibold">Q: {sc.question}</p>
+                          <p className="text-slate-600 dark:text-slate-300 mt-0.5">A: {sc.answer}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Subject & Chapter Filter Bar */}
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
+                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+                      <select
+                        value={fcFilterSubjectId}
+                        onChange={(e) => {
+                          setFcFilterSubjectId(e.target.value);
+                          setFcFilterChapterId('');
+                        }}
+                        className="w-full sm:w-auto sm:max-w-[200px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                      >
+                        <option value="">{isBn ? 'সব বিষয়' : 'All Subjects'}</option>
+                        {subjects.map((s) => (
+                          <option key={s.id} value={String(s.id)}>{s.name}</option>
+                        ))}
+                        {flashcards.some((f) => !f.subject_id) && (
+                          <option value="__unassigned__">{isBn ? 'সাধারণ / অনির্ধারিত' : 'General / Unassigned'}</option>
+                        )}
+                      </select>
+
+                      <select
+                        value={fcFilterChapterId}
+                        onChange={(e) => setFcFilterChapterId(e.target.value)}
+                        className="w-full sm:w-auto sm:max-w-[220px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                      >
+                        <option value="">{isBn ? 'সব অধ্যায়' : 'All Chapters'}</option>
+                        {fcFilterChapters.map((c) => (
+                          <option key={c.id} value={String(c.id)}>
+                            {!fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                          </option>
+                        ))}
+                        {flashcards.some((f) => !f.chapter_id) && (
+                          <option value="__unassigned__">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
+                        )}
+                      </select>
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                      {(fcFilterSubjectId || fcFilterChapterId) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFcFilterSubjectId('');
+                            setFcFilterChapterId('');
+                          }}
+                          className="text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1"
+                        >
+                          {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
+                        </button>
+                      )}
+                      <span className="text-xs font-mono tabular-nums text-slate-500 ml-auto">
+                        {filteredFlashcards.length} {isBn ? 'টি কার্ড' : 'cards'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Grouped by Subject -> Chapter */}
+                  {fcSubjectGroups.length === 0 ? (
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+                      {t('noData')}
+                    </div>
+                  ) : (
+                    <div className="space-y-4 min-w-0">
+                      {fcSubjectGroups.map((sGroup) => {
+                        const chapterGroups = Array.from(sGroup.chapters.values());
+                        const totalInSubject = chapterGroups.reduce((acc, c) => acc + c.items.length, 0);
+                        return (
+                          <div
+                            key={sGroup.key}
+                            className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden"
+                          >
+                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: sGroup.subjectColor }}
+                                />
+                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                  {sGroup.subjectName}
+                                </h3>
+                              </div>
+                              <span className="text-xs font-mono tabular-nums text-slate-500 shrink-0 whitespace-nowrap">
+                                {chapterGroups.length} {isBn ? 'অধ্যায়' : 'ch'} · {totalInSubject} {isBn ? 'কার্ড' : 'cards'}
+                              </span>
+                            </div>
+
+                            <div className="space-y-4 min-w-0">
+                              {chapterGroups.map((cGroup) => (
+                                <div key={cGroup.key} className="space-y-2.5 min-w-0">
+                                  <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
+                                    <span className="font-semibold truncate">{cGroup.chapterName}</span>
+                                    <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
+                                      {cGroup.items.length} {isBn ? 'টি' : 'cards'}
+                                    </span>
+                                  </div>
+
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                                    {cGroup.items.map((fc) => {
+                                      const flipped = !!flippedCard[fc.id];
+                                      return (
+                                        <div
+                                          key={fc.id}
+                                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 flex flex-col justify-between gap-2.5 min-w-0 break-words"
+                                        >
+                                          <div
+                                            onClick={async () => {
+                                              setFlippedCard((p) => ({ ...p, [fc.id]: !flipped }));
+                                              if (!flipped) {
+                                                await apiFetch(`/api/flashcards/${fc.id}/review`, { method: 'PUT' });
+                                              }
+                                            }}
+                                            className="cursor-pointer min-h-[78px] min-w-0"
+                                          >
+                                            <span className="text-[11px] font-mono text-slate-400 block truncate">
+                                              {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
+                                              {fc.topic_name && ` · ${fc.topic_name}`}
+                                            </span>
+                                            <p className="text-sm font-medium mt-1.5 leading-relaxed break-words">
+                                              {flipped ? fc.answer : fc.question}
+                                            </p>
+                                          </div>
+                                          <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
+                                            <span className="font-mono tabular-nums">Reviewed {fc.review_count}x</span>
+                                            <button
+                                              type="button"
+                                              onClick={async () => {
+                                                await apiFetch(`/api/flashcards/${fc.id}`, { method: 'DELETE' });
+                                                bumpDataVersion();
+                                                showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড মুছে ফেলা হয়েছে।' : 'Flashcard deleted.', 'info');
+                                              }}
+                                              aria-label={t('delete')}
+                                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {recallMode === 'topic_recall' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
+              <h3 className="text-base font-semibold">{isBn ? 'AI টপিক রিকল (একবারে একটি প্রশ্ন)' : 'AI Topic Recall (One Question at a Time)'}</h3>
+              <select
+                value={recallTopicId}
+                onChange={(e) => setRecallTopicId(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+              >
+                <option value="">{isBn ? 'একটি টপিক নির্বাচন করুন...' : 'Select a Master Syllabus topic...'}</option>
+                {allTopics.map((tp) => <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>)}
+              </select>
+              <div className="space-y-2.5">
+                <textarea
+                  rows={2}
+                  value={recallNotes}
+                  onChange={(e) => setRecallNotes(e.target.value)}
+                  placeholder={isBn ? 'ঐচ্ছিক: আপনার নোট/মূল পয়েন্ট দিন...' : 'Optional: supply notes for grounded questioning...'}
+                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <div className="space-y-2">
+                  <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                    <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
+                      <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
+                      <span className="truncate">
+                        {isBn
+                          ? 'নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
+                          : 'Attach Note Photos (Optional · read by Gemini)'}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                      {recallNoteImages.length}/4
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleAttachNoteImages(e.target.files, 'recall');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {recallNoteImages.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {recallNoteImages.map((img, idx) => (
+                        <div
+                          key={img.previewUrl}
+                          className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+                        >
+                          <img
+                            src={img.previewUrl}
+                            alt={`Note ${idx + 1}`}
+                            className="w-full h-24 object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeAttachedNoteImage(idx, 'recall')}
+                            aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
+                            className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              {!recallCurQ ? (
+                <button
+                  type="button"
+                  disabled={!recallTopicId || recallLoading}
+                  onClick={() => handleTopicRecall(false)}
+                  className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
+                >
+                  {recallLoading ? t('loading') : isBn ? 'প্রথম প্রশ্ন জিজ্ঞাসা করুন' : 'Ask First Recall Question'}
+                </button>
+              ) : (
+                <div className="space-y-3 pt-2">
+                  {recallFeedback?.evaluation && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs space-y-1.5">
+                      <p><strong>{isBn ? 'মূল্যায়ন:' : 'Evaluation:'}</strong> {recallFeedback.evaluation}</p>
+                      {recallFeedback.correction && <p className="text-teal-700 dark:text-teal-300"><strong>{isBn ? 'সংশোধন:' : 'Correction:'}</strong> {recallFeedback.correction}</p>}
+                    </div>
+                  )}
+                  <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
+                    <p className="text-xs font-semibold text-teal-600 dark:text-teal-400">{isBn ? 'বর্তমান প্রশ্ন' : 'Current Question'}</p>
+                    <p className="text-sm font-medium mt-1">{recallCurQ}</p>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={recallUserAns}
+                    onChange={(e) => setRecallUserAns(e.target.value)}
+                    placeholder={isBn ? 'আপনার উত্তর লিখুন...' : 'Type your recalled answer...'}
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={recallLoading || !recallUserAns.trim()}
+                    onClick={() => handleTopicRecall(true)}
+                    className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer"
+                  >
+                    {recallLoading ? t('loading') : isBn ? 'উত্তর যাচাই ও পরবর্তী প্রশ্ন' : 'Evaluate & Next Question'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(recallMode === 'brain_dump' || recallMode === 'teach_back') && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
+              <h3 className="text-base font-semibold">
+                {recallMode === 'brain_dump'
+                  ? (isBn ? 'ব্রেইন ডাম্প / ব্লার্টিং ক্যানভাস' : 'Brain Dump / Blurting Canvas')
+                  : (isBn ? 'টিচ-ব্যাক — সহজ ভাষায় ব্যাখ্যা করুন' : 'Teach-Back — Explain the Topic Clearly')}
+              </h3>
+              <select
+                value={recallTopicId}
+                onChange={(e) => setRecallTopicId(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+              >
+                <option value="">{isBn ? 'টপিক নির্বাচন করুন...' : 'Select Topic...'}</option>
+                {allTopics.map((tp) => <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>)}
+              </select>
+              <div className="space-y-2.5">
+                <textarea
+                  rows={3}
+                  value={dumpReference}
+                  onChange={(e) => setDumpReference(e.target.value)}
+                  placeholder={isBn ? 'তুলনার জন্য আপনার মূল নোট পেস্ট করুন (ঐচ্ছিক)...' : 'Reference notes to compare against (optional)...'}
+                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                />
+                <div className="space-y-2">
+                  <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                    <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
+                      <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
+                      <span className="truncate">
+                        {isBn
+                          ? 'তুলনার জন্য নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
+                          : 'Attach Reference Note Photos (Optional · read by Gemini)'}
+                      </span>
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                      {dumpNoteImages.length}/4
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleAttachNoteImages(e.target.files, 'dump');
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {dumpNoteImages.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {dumpNoteImages.map((img, idx) => (
+                        <div
+                          key={img.previewUrl}
+                          className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+                        >
+                          <img
+                            src={img.previewUrl}
+                            alt={`Reference note ${idx + 1}`}
+                            className="w-full h-24 object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeAttachedNoteImage(idx, 'dump')}
+                            aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
+                            className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <textarea
+                rows={5}
+                value={dumpText}
+                onChange={(e) => setDumpText(e.target.value)}
+                placeholder={
+                  recallMode === 'brain_dump'
+                    ? (isBn ? 'বই না দেখে যা মনে আছে সব এখানে লিখুন...' : 'Write everything you remember from memory...')
+                    : (isBn ? 'এমনভাবে ব্যাখ্যা করুন যেন একজন বন্ধুকে বোঝাচ্ছেন...' : 'Explain the concept as if teaching someone...')
+                }
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+              />
+              <button
+                type="button"
+                disabled={recallLoading || !dumpText.trim()}
+                onClick={() => handleEvaluateDumpOrTeach(recallMode)}
+                className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer"
+              >
+                {recallLoading ? t('loading') : isBn ? 'Gemini দিয়ে বিশ্লেষণ করুন' : 'Analyze Recall with Gemini'}
+              </button>
+
+              {dumpEval && (
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 space-y-2 text-xs">
+                  <p className="font-semibold text-sm">{dumpEval.summaryFeedback}</p>
+                  <p className="text-emerald-600"><strong>{isBn ? 'সঠিক মনে এসেছে:' : 'Correctly Recalled:'}</strong> {dumpEval.correctlyRecalled.join(' · ')}</p>
+                  <p className="text-amber-600"><strong>{isBn ? 'বাদ পড়েছে:' : 'Missing Concepts:'}</strong> {dumpEval.missingConcepts.join(' · ')}</p>
+                  {dumpEval.incorrectStatements.length > 0 && (
+                    <p className="text-rose-600"><strong>{isBn ? 'ভুল বক্তব্য:' : 'Incorrect:'}</strong> {dumpEval.incorrectStatements.join(' · ')}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {recallMode === 'concept_map' && (
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 max-w-3xl">
+              <h3 className="text-base font-semibold">{isBn ? 'হালকা কনসেপ্ট ম্যাপ নির্মাতা' : 'Lightweight Concept Map'}</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input value={cmNodeA} onChange={(e) => setCmNodeA(e.target.value)} placeholder="Concept A" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <input value={cmRelation} onChange={(e) => setCmRelation(e.target.value)} placeholder="relation" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <input value={cmNodeB} onChange={(e) => setCmNodeB(e.target.value)} placeholder="Concept B" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!cmNodeA.trim() || !cmNodeB.trim()) return;
+                    const next = [...cmLinks, { from: cmNodeA.trim(), rel: cmRelation.trim(), to: cmNodeB.trim() }];
+                    setCmLinks(next);
+                    setCmNodeA('');
+                    setCmNodeB('');
+                    await apiFetch('/api/recall/sessions', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ mode: 'concept_map', user_response: JSON.stringify(next) }),
+                    });
+                    showActionFeedback(isBn ? 'কনসেপ্ট ম্যাপ লিংক সংরক্ষিত হয়েছে।' : 'Concept map link saved.');
+                  }}
+                  className="min-h-[40px] rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                >
+                  {t('add')}
+                </button>
+              </div>
+              <div className="space-y-2">
+                {cmLinks.map((lk, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs">
+                    <span><strong>{lk.from}</strong> → <em>{lk.rel}</em> → <strong>{lk.to}</strong></span>
+                    <button type="button" onClick={() => setCmLinks(cmLinks.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600 cursor-pointer">
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: MISTAKE INTELLIGENCE NOTEBOOK */}
+      {subTab === 'mistakes' && (() => {
+        const mFormChapters = allChapters.filter((c) => !mSubjectId || c.subjectId === Number(mSubjectId));
+        const mFormTopics = allTopics.filter(
+          (tp) =>
+            (!mSubjectId || tp.subjectId === Number(mSubjectId)) &&
+            (!mChapterId || tp.chapterId === Number(mChapterId))
+        );
+        const mFilterChapters = allChapters.filter((c) => !mFilterSubjectId || c.subjectId === Number(mFilterSubjectId));
+
+        const filteredMistakes = mistakes.filter((m) => {
+          if (mFilterSubjectId === '__unassigned__') return !m.subject_id;
+          if (mFilterSubjectId && String(m.subject_id || '') !== mFilterSubjectId) return false;
+          if (mFilterChapterId === '__unassigned__') return !m.chapter_id;
+          if (mFilterChapterId && String(m.chapter_id || '') !== mFilterChapterId) return false;
+          return true;
+        });
+
+        const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
+        const mSubjectGroupsMap = new Map<
+          string,
+          {
+            key: string;
+            subjectName: string;
+            subjectColor: string;
+            chapters: Map<string, { key: string; chapterName: string; items: MistakeRecord[] }>;
+          }
+        >();
+
+        for (const m of filteredMistakes) {
+          const sKey = m.subject_id ? String(m.subject_id) : '__none__';
+          const sName = m.subject_name || (isBn ? 'সাধারণ / অনির্ধারিত বিষয়' : 'General / Unassigned Subject');
+          const sColor = m.subject_id ? subjectColorLookup.get(m.subject_id) || '#e11d48' : '#64748b';
+          if (!mSubjectGroupsMap.has(sKey)) {
+            mSubjectGroupsMap.set(sKey, {
+              key: sKey,
+              subjectName: sName,
+              subjectColor: sColor,
+              chapters: new Map(),
+            });
+          }
+          const sGroup = mSubjectGroupsMap.get(sKey)!;
+          const cKey = m.chapter_id ? String(m.chapter_id) : '__none__';
+          const cName = m.chapter_name || (isBn ? 'অনির্ধারিত অধ্যায়' : 'General / Unassigned Chapter');
+          if (!sGroup.chapters.has(cKey)) {
+            sGroup.chapters.set(cKey, { key: cKey, chapterName: cName, items: [] });
+          }
+          sGroup.chapters.get(cKey)!.items.push(m);
+        }
+
+        const mSubjectGroups = Array.from(mSubjectGroupsMap.values());
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
+            <form onSubmit={addMistake} className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-3 h-fit">
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <AlertOctagon className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>{isBn ? 'ভুল নথিভুক্ত করুন' : 'Log Mistake Record'}</span>
+              </h2>
+              <select
+                value={mSubjectId}
+                onChange={(e) => {
+                  setMSubjectId(e.target.value);
+                  setMChapterId('');
+                  setMTopicId('');
+                }}
+                className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+              >
+                <option value="">{isBn ? 'বিষয় নির্বাচন করুন' : 'Select Subject'}</option>
+                {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <select
+                value={mChapterId}
+                onChange={(e) => {
+                  const cid = e.target.value;
+                  setMChapterId(cid);
+                  setMTopicId('');
+                  if (cid && !mSubjectId) {
+                    const found = allChapters.find((c) => c.id === Number(cid));
+                    if (found) setMSubjectId(String(found.subjectId));
+                  }
+                }}
+                className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+              >
+                <option value="">{isBn ? 'অধ্যায় নির্বাচন করুন' : 'Select Chapter'}</option>
+                {mFormChapters.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {!mSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={mTopicId}
+                onChange={(e) => {
+                  const tid = e.target.value;
+                  setMTopicId(tid);
+                  if (tid) {
+                    const found = allTopics.find((tp) => tp.id === Number(tid));
+                    if (found) {
+                      setMSubjectId(String(found.subjectId));
+                      setMChapterId(String(found.chapterId));
+                    }
+                  }
+                }}
+                className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+              >
+                <option value="">{isBn ? 'টপিক নির্বাচন (ঐচ্ছিক)' : 'Select Topic (Optional)'}</option>
+                {mFormTopics.map((tp) => (
+                  <option key={tp.id} value={tp.id}>
+                    {!mChapterId ? `${tp.subjectName} · ${tp.chapterName} — ${tp.name}` : tp.name}
+                  </option>
+                ))}
+              </select>
+              <textarea
+                rows={2}
+                value={mQuestion}
+                onChange={(e) => setMQuestion(e.target.value)}
+                placeholder={isBn ? 'প্রশ্ন বা সমস্যা...' : 'Question or problem statement...'}
+                className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+              <textarea
+                rows={2}
+                value={mAttempted}
+                onChange={(e) => setMAttempted(e.target.value)}
+                placeholder={isBn ? 'আপনি যা করেছিলেন (ভুল সমাধান)...' : 'Your attempted solution...'}
+                className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+              <textarea
+                rows={2}
+                value={mCorrect}
+                onChange={(e) => setMCorrect(e.target.value)}
+                placeholder={isBn ? 'সঠিক সমাধান বা রেফারেন্স...' : 'Correct solution / reference...'}
+                className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+              <div className="flex gap-2 min-w-0">
+                <select
+                  value={mCategory}
+                  onChange={(e) => setMCategory(e.target.value)}
+                  className="flex-1 min-w-0 min-h-[42px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                >
+                  {MISTAKE_CATEGORIES.map(([val, label]) => <option key={val} value={val}>{label}</option>)}
+                </select>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!mQuestion.trim()) {
+                      showActionFeedback(isBn ? 'আগে প্রশ্ন বা সমস্যা লিখুন।' : 'Enter a question first.', 'error');
+                      return;
+                    }
+                    try {
+                      const res = await apiFetch('/api/ai/suggest-mistake-category', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ questionText: mQuestion, attempted: mAttempted, correct: mCorrect }),
+                      });
+                      if (!res.ok) throw new Error('Failed');
+                      const d = await res.json();
+                      if (d.category) setMCategory(d.category);
+                      if (d.explanation && !mExplain) setMExplain(d.explanation);
+                      showActionFeedback(isBn ? `AI ভুলের ধরন প্রস্তাব করেছে: ${d.category || mCategory}` : `AI suggested category: ${d.category || mCategory}`);
+                    } catch {
+                      showActionFeedback(isBn ? 'AI ক্যাটাগরি প্রস্তাব ব্যর্থ হয়েছে।' : 'AI category suggestion failed.', 'error');
+                    }
+                  }}
+                  title="Suggest category with AI"
+                  className="min-h-[40px] px-3 rounded-xl border border-teal-600 text-teal-600 text-xs font-medium cursor-pointer"
+                >
+                  AI
+                </button>
+              </div>
+              <input
+                value={mExplain}
+                onChange={(e) => setMExplain(e.target.value)}
+                placeholder={isBn ? 'ব্যক্তিগত ব্যাখ্যা...' : 'Personal takeaway...'}
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              />
+              <label className="w-full min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center gap-2 text-xs cursor-pointer">
+                <Upload className="w-4 h-4" />
+                <span className="truncate">{mImage ? mImage.name : isBn ? 'প্রশ্নের ছবি আপলোড (ঐচ্ছিক)' : 'Attach Question Image'}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => setMImage(e.target.files?.[0] ?? null)} />
+              </label>
+              <button type="submit" className="w-full min-h-[44px] rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                <Plus className="w-4 h-4" />
+                <span>{t('save')}</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-2 min-w-0 space-y-4">
+              {mistakeCats.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 min-w-0">
+                  <h3 className="text-xs font-semibold text-slate-500 mb-2">{isBn ? 'পুনরাবৃত্ত ভুলের ধরন' : 'Repeated Mistake Patterns'}</h3>
+                  <div className="flex flex-wrap gap-4 text-xs font-mono tabular-nums">
+                    {mistakeCats.map((mc) => (
+                      <span key={mc.category}>
+                        {mc.category}: <strong>{mc.count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Subject & Chapter Filter Bar for Mistakes */}
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
+                <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+                  <select
+                    value={mFilterSubjectId}
+                    onChange={(e) => {
+                      setMFilterSubjectId(e.target.value);
+                      setMFilterChapterId('');
+                    }}
+                    className="w-full sm:w-auto sm:max-w-[200px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'সব বিষয়' : 'All Subjects'}</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={String(s.id)}>{s.name}</option>
+                    ))}
+                    {mistakes.some((m) => !m.subject_id) && (
+                      <option value="__unassigned__">{isBn ? 'সাধারণ / অনির্ধারিত' : 'General / Unassigned'}</option>
+                    )}
+                  </select>
+
+                  <select
+                    value={mFilterChapterId}
+                    onChange={(e) => setMFilterChapterId(e.target.value)}
+                    className="w-full sm:w-auto sm:max-w-[220px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                  >
+                    <option value="">{isBn ? 'সব অধ্যায়' : 'All Chapters'}</option>
+                    {mFilterChapters.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {!mFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                      </option>
+                    ))}
+                    {mistakes.some((m) => !m.chapter_id) && (
+                      <option value="__unassigned__">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
+                    )}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                  {(mFilterSubjectId || mFilterChapterId) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMFilterSubjectId('');
+                        setMFilterChapterId('');
+                      }}
+                      className="text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1"
+                    >
+                      {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
+                    </button>
+                  )}
+                  <span className="text-xs font-mono tabular-nums text-slate-500 ml-auto">
+                    {filteredMistakes.length} {isBn ? 'টি ভুল' : 'records'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Grouped by Subject -> Chapter */}
+              <div className="space-y-4 min-w-0">
+                {mSubjectGroups.length === 0 ? (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
+                    {t('noData')}
+                  </div>
+                ) : (
+                  mSubjectGroups.map((sGroup) => {
+                    const chapterGroups = Array.from(sGroup.chapters.values());
+                    const totalInSubject = chapterGroups.reduce((acc, c) => acc + c.items.length, 0);
+                    return (
+                      <div
+                        key={sGroup.key}
+                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden"
+                      >
+                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: sGroup.subjectColor }}
+                            />
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                              {sGroup.subjectName}
+                            </h3>
+                          </div>
+                          <span className="text-xs font-mono tabular-nums text-slate-500 shrink-0 whitespace-nowrap">
+                            {chapterGroups.length} {isBn ? 'অধ্যায়' : 'ch'} · {totalInSubject} {isBn ? 'টি' : 'items'}
+                          </span>
+                        </div>
+
+                        <div className="space-y-4 min-w-0">
+                          {chapterGroups.map((cGroup) => (
+                            <div key={cGroup.key} className="space-y-2.5 min-w-0">
+                              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
+                                <span className="font-semibold truncate">{cGroup.chapterName}</span>
+                                <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
+                                  {cGroup.items.length} {isBn ? 'টি' : 'items'}
+                                </span>
+                              </div>
+
+                              <div className="space-y-2.5 min-w-0">
+                                {cGroup.items.map((m) => (
+                                  <div
+                                    key={m.id}
+                                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2 min-w-0 break-words"
+                                  >
+                                    <div className="flex items-start justify-between gap-2 min-w-0">
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                                          {[m.mistake_date, m.category, m.topic_name].filter(Boolean).join(' · ')}
+                                        </p>
+                                        <h4 className="text-sm font-semibold mt-0.5 break-words">{m.question_text}</h4>
+                                      </div>
+                                      <span className={`text-xs font-medium shrink-0 ${m.is_corrected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                        {m.is_corrected ? (isBn ? 'সংশোধিত' : 'Corrected') : (isBn ? 'পুনরায় অনুশীলন প্রয়োজন' : 'Needs Practice')}
+                                      </span>
+                                    </div>
+                                    {m.image_path && (
+                                      <img src={m.image_path} alt="Mistake question" className="max-h-40 rounded-lg border border-slate-200 dark:border-slate-800 object-contain" />
+                                    )}
+                                    {m.attempted_solution && (
+                                      <p className="text-xs text-rose-700 dark:text-rose-300">
+                                        <strong>{isBn ? 'ভুল সমাধান:' : 'Attempted:'}</strong> {m.attempted_solution}
+                                      </p>
+                                    )}
+                                    {m.correct_solution && (
+                                      <p className="text-xs text-emerald-700 dark:text-emerald-300">
+                                        <strong>{isBn ? 'সঠিক সমাধান:' : 'Correct:'}</strong> {m.correct_solution}
+                                      </p>
+                                    )}
+                                    {m.personal_explanation && <p className="text-xs text-slate-600 dark:text-slate-300">{m.personal_explanation}</p>}
+                                    <div className="flex flex-wrap gap-2 pt-1">
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          const nextCorrected = !m.is_corrected;
+                                          await apiFetch(`/api/mistakes/${m.id}`, {
+                                            method: 'PUT',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ is_corrected: nextCorrected }),
+                                          });
+                                          bumpDataVersion();
+                                          showActionFeedback(
+                                            nextCorrected
+                                              ? isBn ? 'ভুলটি সংশোধিত হিসেবে চিহ্নিত হয়েছে!' : 'Marked as corrected!'
+                                              : isBn ? 'অসংশোধিত অবস্থায় ফেরানো হয়েছে।' : 'Marked as uncorrected.',
+                                            nextCorrected ? 'success' : 'info'
+                                          );
+                                        }}
+                                        className="min-h-[34px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs cursor-pointer"
+                                      >
+                                        {m.is_corrected ? (isBn ? 'অসংশোধিত করুন' : 'Mark Uncorrected') : (isBn ? 'সংশোধিত হিসেবে চিহ্নিত' : 'Mark Corrected')}
+                                      </button>
+                                      {m.topic_id && (
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            await apiFetch(`/api/mistakes/${m.id}`, {
+                                              method: 'PUT',
+                                              headers: { 'Content-Type': 'application/json' },
+                                              body: JSON.stringify({ scheduleRevision: true }),
+                                            });
+                                            bumpDataVersion();
+                                            showActionFeedback(
+                                              isBn ? 'রিভিশন ইনবক্সে পুনরায় অনুশীলন পাঠানো হয়েছে।' : 'Scheduled re-practice in Revision Inbox.'
+                                            );
+                                          }}
+                                          className="min-h-[34px] px-3 rounded-lg border border-teal-600 text-teal-600 text-xs inline-flex items-center gap-1 cursor-pointer"
+                                        >
+                                          <RotateCcw className="w-3 h-3" />
+                                          <span>{isBn ? 'রিভিশন ইনবক্সে পাঠান' : 'Schedule Re-Practice'}</span>
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          await apiFetch(`/api/mistakes/${m.id}`, { method: 'DELETE' });
+                                          bumpDataVersion();
+                                          showActionFeedback(isBn ? 'ভুলের রেকর্ড মুছে ফেলা হয়েছে।' : 'Mistake record deleted.', 'info');
+                                        }}
+                                        className="min-h-[34px] px-2 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+};

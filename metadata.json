@@ -1,0 +1,6 @@
+{
+  "name": "Study OS",
+  "description": "Personal AI-powered academic management, canonical master syllabus, multi-year examination timeline, manual planner with AI auditing, focus discipline, and active recall system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

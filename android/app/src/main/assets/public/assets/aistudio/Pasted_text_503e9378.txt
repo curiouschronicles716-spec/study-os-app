@@ -1,0 +1,1781 @@
+PROJECT: STUDY OS
+
+A Personal AI-Powered Academic Management & Discipline System
+
+Master Product + Android Development Specification
+
+---
+
+1. YOUR ROLE
+
+Act as a Senior Android Developer, Product Architect, UI/UX Designer, Database Designer, and AI Integration Engineer.
+
+Your task is to design and build a complete, functional, native Android application named Study OS.
+
+This is not a simple study planner or a to-do list. It is a personal academic management and study-discipline system that integrates:
+
+- Academic syllabus management
+- Long-term academic timeline
+- Multiple examination milestones
+- Personal daily, weekly, and monthly planning
+- AI-powered plan auditing
+- Focus sessions and phone usage monitoring
+- Academic progress tracking
+- Smart revision
+- Active recall
+- Mistake analysis
+- Study performance analytics
+- AI-powered academic assistance
+
+The application is intended for one individual user and will primarily run on their personal Android phone.
+
+Important: Build an actual native Android application, not a website, PWA, or WebView-based application.
+
+---
+
+2. CORE PRODUCT PHILOSOPHY
+
+The entire application must follow these principles.
+
+2.1 User is the Planner; AI is the Auditor
+
+The user personally creates all Daily, Weekly, and Monthly plans.
+
+AI must NOT automatically create or replace the user's plans.
+
+AI's role is to:
+
+- Evaluate the user's plans.
+- Identify unrealistic workloads.
+- Check whether the selected syllabus can be completed before deadlines.
+- Identify subject imbalance.
+- Detect timeline conflicts.
+- Estimate whether the user's academic goals are achievable.
+- Suggest improvements.
+- Explain why a plan may fail.
+- Suggest alternative arrangements.
+
+AI may prepare proposed changes, but it must never modify a confirmed plan without explicit user approval.
+
+2.2 One Master Syllabus, Multiple Examinations
+
+There must be only one canonical Main Syllabus (Mother Syllabus).
+
+Different examinations use different selected portions of this same syllabus.
+
+For example:
+
+Main Syllabus → Half-Yearly Exam → Yearly Exam → Model Test / Pre-Test → HSC Final Examination → Admission Preparation.
+
+A topic must never be duplicated merely because it belongs to multiple examinations.
+
+The same topic can be associated with multiple examination milestones.
+
+2.3 Flexible Academic Duration
+
+An Academic Journey may last one, two, three, or more years.
+
+Do not force every academic journey into a one-year structure.
+
+The timeline must be completely configurable.
+
+2.4 Offline-First, Personal Application
+
+Most app features should work offline.
+
+Store academic information and study history locally on the device.
+
+Internet connectivity should mainly be required for Gemini AI features and optional online resources.
+
+2.5 No Exam Question-Bank Management
+
+Do not build a question-bank management system.
+
+Do not require the user to manually upload or organize a large collection of exam questions.
+
+The user may use external books and mock-test applications for formal exam preparation.
+
+The app may still include personal active-recall exercises, flashcards, mistake tracking, and AI-assisted topic quizzes.
+
+---
+
+3. ANDROID APPLICATION REQUIREMENTS
+
+Build a native Android application using:
+
+- Kotlin
+- Jetpack Compose
+- Material 3
+- MVVM or a clean, maintainable architecture
+- Room Database for local structured data
+- DataStore for application preferences
+- Kotlin Coroutines and Flow
+- WorkManager for suitable background tasks and reminders
+- Android Keystore for protecting sensitive credentials
+- A maintained networking library such as OkHttp or Retrofit, where appropriate
+
+Use current stable dependencies and Android APIs.
+
+Device Compatibility
+
+The application must support Android 10 (API 29) and newer versions.
+
+Test layouts and functionality on a physical-device-sized screen, especially a device comparable to Redmi Note 9S.
+
+Avoid unnecessary heavy animations, excessive background processing, and memory-intensive interfaces.
+
+Important Development Rules
+
+1. Use a modular architecture.
+2. Keep UI, database, business logic, and AI networking separate.
+3. Do not put the entire application inside one file.
+4. Do not use fake buttons or non-functional placeholder interactions.
+5. Do not use hardcoded sample data as a substitute for real database functionality.
+6. Every important action must update persistent data.
+7. The application must retain data after closing and reopening.
+8. Include proper loading, empty, success, and error states.
+9. Avoid unnecessary permissions.
+10. Maintain a working, buildable project after every development phase.
+
+---
+
+4. INFORMATION ARCHITECTURE
+
+The application should have six primary navigation sections.
+
+1. Home
+2. Planner
+3. Academics
+4. Revision
+5. Analytics
+6. AI Assistant
+
+Settings should be accessible from the top-right area of the interface.
+
+Navigation Responsibilities
+
+Home: Today's overview, current focus session, daily progress, upcoming deadlines, revision reminders, and AI insights.
+
+Planner: Daily, Weekly, Monthly planning, academic timeline, examination milestones, and plan auditing.
+
+Academics: Main Syllabus, subjects, chapters, topics, syllabus progress, examination-specific syllabus, and study resources.
+
+Revision: Revision Inbox, flashcards, active recall, brain dump, teach-back, and mistake notebook.
+
+Analytics: Study statistics, screen usage, plan-versus-actual reports, progress trends, and AI performance analysis.
+
+AI Assistant: Context-aware academic assistant that can access relevant app data with the user's permission.
+
+---
+
+5. MODULE 01 — ACADEMIC DATABASE / MASTER SYLLABUS
+
+This module stores the complete academic syllabus.
+
+5.1 Syllabus Hierarchy
+
+Use the following hierarchy:
+
+Academic Curriculum
+→ Subject
+→ Chapter
+→ Topic
+→ Subtopic
+
+Each item should have a unique ID.
+
+Allow the user to:
+
+- Add subjects.
+- Rename subjects.
+- Change subject order.
+- Add, edit, delete, and rearrange chapters.
+- Add topics and subtopics.
+- Add descriptions.
+- Add estimated study duration.
+- Add difficulty levels.
+- Add importance levels.
+- Add notes and resources.
+- Search and filter syllabus items.
+
+5.2 Syllabus Input
+
+Support:
+
+- Manual creation.
+- Bulk text entry.
+- Structured syllabus import.
+- PDF attachments.
+- Image attachments.
+- Optional Gemini-assisted syllabus extraction from uploaded documents.
+
+For AI-extracted syllabuses, show a preview before saving.
+
+Never silently create or modify the official syllabus based on AI interpretation.
+
+The user must be able to review, edit, and confirm extracted chapters and topics.
+
+5.3 Topic-Level Tracking
+
+For every topic, track:
+
+- Not Started
+- In Progress
+- Completed
+- Needs Revision
+
+Also store:
+
+- Completion percentage.
+- Estimated study time.
+- Actual study time.
+- Difficulty.
+- Importance.
+- Last studied date.
+- Last revision date.
+- Mastery level.
+- Linked study resources.
+- Linked mistakes.
+- Related examination milestones.
+
+Do not confuse syllabus completion with actual mastery.
+
+A topic can be marked completed but still have a low mastery level.
+
+5.4 Academic Overview
+
+Display:
+
+- Overall syllabus completion.
+- Subject-wise completion.
+- Chapter-wise completion.
+- Topic-wise completion.
+- Remaining topics.
+- Total estimated remaining study time.
+- Topics that have not been revised recently.
+
+Allow filtering by subject, chapter, topic status, and examination relevance.
+
+---
+
+6. MODULE 02 — ACADEMIC TIMELINE & EXAM MILESTONE MANAGEMENT
+
+This is one of the most important modules of the entire application.
+
+Do not implement the academic timeline as a simple annual calendar.
+
+It must represent the user's complete Academic Journey, which may span multiple years.
+
+6.1 Academic Journey
+
+Allow the user to create an Academic Journey with:
+
+- Journey name.
+- Start date.
+- Expected completion date.
+- Flexible duration.
+- Custom academic phases.
+- Important milestones.
+- Long-term academic goals.
+
+For example:
+
+Academic Journey:
+
+- Year 1
+- Year 2
+- HSC Final Preparation
+- HSC Examination
+- Admission Preparation
+- Admission Examinations
+
+The user must be able to add, rename, reorder, extend, or remove phases.
+
+Do not require every academic journey to follow this exact example.
+
+6.2 Examination Milestones
+
+Allow the user to create any number of examinations.
+
+Examples:
+
+- Half-Yearly Examination
+- Yearly Examination
+- Model Test
+- Test Examination
+- Pre-Test
+- HSC Examination
+- University Admission Examination
+- Custom Examination
+
+Every examination should have:
+
+- Exam name.
+- Exam category.
+- Examination date or date range.
+- Preparation start date.
+- Syllabus completion deadline.
+- Revision deadline.
+- Importance or priority.
+- Academic phase.
+- Selected subjects.
+- Selected chapters.
+- Selected topics.
+- Preparation status.
+- Personal notes.
+
+Allow the user to edit all these details later.
+
+6.3 Examination-Specific Syllabus Selection
+
+When creating an examination, provide a syllabus-selection interface.
+
+The user should be able to select:
+
+- Entire subjects.
+- Individual chapters.
+- Individual topics.
+- Individual subtopics.
+
+Also provide a convenient option to select the complete Main Syllabus.
+
+For HSC, the user should be able to select the entire Master Syllabus in one action.
+
+For different examinations, allow different syllabus scopes.
+
+Critical database rule:
+
+A topic selected for multiple examinations must still refer to the same Master Syllabus topic ID.
+
+Do not create duplicated topic records.
+
+Track two separate kinds of progress:
+
+1. Global academic topic progress.
+2. Examination-specific preparation readiness.
+
+Completing a topic globally does not automatically mean the student is fully prepared for every examination containing that topic.
+
+6.4 Examination Syllabus Snapshot
+
+When an examination's syllabus is confirmed, preserve its selected scope.
+
+If the Main Syllabus is later edited, do not silently change a previously confirmed examination's syllabus.
+
+Instead, show a warning and allow the user to update the examination scope manually.
+
+Provide a confirmation option to freeze the final examination syllabus near its preparation deadline.
+
+6.5 Timeline Visualization
+
+Provide multiple views:
+
+- Full Academic Journey.
+- Year-wise timeline.
+- Phase-wise timeline.
+- Examination milestone timeline.
+- Monthly calendar.
+- Upcoming deadlines.
+- Completed milestones.
+
+Use a clean horizontal timeline or Gantt-style visualization where appropriate.
+
+Show examination dates, syllabus deadlines, revision periods, and important milestones.
+
+Allow filters by academic year, subject, and examination.
+
+6.6 Examination Preparation Dashboard
+
+Each examination must have its own detail page.
+
+Display:
+
+- Examination date.
+- Remaining days.
+- Selected syllabus.
+- Topic completion.
+- Preparation progress.
+- Remaining workload.
+- Estimated study time.
+- Revision progress.
+- AI audit.
+- Related daily and weekly plans.
+
+An examination's preparation progress must be calculated from its selected syllabus, not from the entire Main Syllabus.
+
+6.7 Admission Phase
+
+After HSC, the user should be able to activate an Admission Preparation phase.
+
+This phase must support:
+
+- Admission preparation timeline.
+- Admission-related goals.
+- Relevant syllabus selection.
+- New examination milestones.
+- Preparation deadlines.
+- Revision tracking.
+- Performance analysis.
+
+Do not assume admission preparation starts immediately on the day HSC finishes. Let the user set the dates.
+
+Do not build formal admission question-bank management.
+
+---
+
+7. MODULE 03 — PERSONAL PLANNER
+
+This module is controlled by the user.
+
+The user personally creates all plans.
+
+7.1 Monthly Planner
+
+Allow the user to:
+
+- Create monthly goals.
+- Select academic priorities.
+- Set monthly syllabus targets.
+- Define study-hour targets.
+- Set completion deadlines.
+- Connect goals to examination milestones.
+
+Display monthly progress and unfinished targets.
+
+7.2 Weekly Planner
+
+Allow the user to:
+
+- Create a weekly study plan.
+- Choose which subjects to study on each day.
+- Set study durations.
+- Add study sessions.
+- Allocate revision periods.
+- Add practice sessions.
+- Add rest periods.
+- Edit or move tasks.
+
+Support custom weekly structures.
+
+Do not impose the same subjects or schedule on every day.
+
+7.3 Daily Planner
+
+Allow the user to create a detailed daily plan.
+
+Each task may include:
+
+- Task title.
+- Subject.
+- Chapter.
+- Topic.
+- Associated examination.
+- Start time.
+- End time.
+- Estimated duration.
+- Priority.
+- Task type.
+- Notes.
+- Completion status.
+
+Support custom time blocks, including Morning, Afternoon, Evening, and Night.
+
+Allow the user to create subtasks.
+
+7.4 Nightly Planning Ritual
+
+Provide an optional nightly planning reminder at a user-selected time.
+
+The user creates the next day's plan.
+
+After the plan is saved, AI can audit it.
+
+The user reviews the audit and decides whether to make changes.
+
+Once confirmed, the daily plan should remain stable unless the user approves changes.
+
+7.5 Plan Version History
+
+Maintain:
+
+- Original plan.
+- User-approved edits.
+- Modification time.
+- Reason for modification, if provided.
+- Previous and current versions.
+
+Do not silently overwrite confirmed plans.
+
+7.6 Plan Versus Actual
+
+Compare:
+
+- Planned study duration.
+- Actual focus duration.
+- Planned tasks.
+- Completed tasks.
+- Partially completed tasks.
+- Unfinished tasks.
+
+Provide a clear daily completion summary.
+
+---
+
+8. MODULE 04 — AI PLAN AUDITOR
+
+The AI Plan Auditor evaluates the user's own plans.
+
+It must never behave like an automatic timetable generator.
+
+8.1 Daily Plan Audit
+
+Analyze:
+
+- Total planned study duration.
+- Available time.
+- Number of tasks.
+- Subject distribution.
+- Task difficulty.
+- Estimated completion time.
+- Break distribution.
+- Unrealistic workload.
+- Conflict between tasks.
+
+8.2 Weekly Plan Audit
+
+Analyze:
+
+- Subject balance.
+- Topic coverage.
+- Weekly study capacity.
+- Revision allocation.
+- Unfinished previous tasks.
+- Upcoming examination deadlines.
+- Workload distribution.
+
+8.3 Monthly Plan Audit
+
+Analyze:
+
+- Monthly syllabus targets.
+- Current academic progress.
+- Expected completion.
+- Examination deadlines.
+- Subject-wise remaining workload.
+- Long-term academic feasibility.
+
+8.4 Timeline Audit
+
+Analyze the entire Academic Journey.
+
+For example:
+
+- Can the current syllabus realistically be completed before the Yearly Examination?
+- Is there enough time for HSC preparation?
+- Are too many important topics scheduled near the same deadline?
+- Is the user falling behind the Main Syllabus target?
+- Are multiple examination milestones creating workload conflicts?
+- Is the current timeline realistic?
+
+8.5 Audit Report Format
+
+Use a structured report:
+
+1. Overall Assessment.
+2. What Looks Good.
+3. Problems Detected.
+4. Workload Analysis.
+5. Deadline Feasibility.
+6. Risk Level.
+7. Recommended Changes.
+8. Expected Result If No Changes Are Made.
+
+Use clear labels such as:
+
+- Good
+- Needs Attention
+- High Risk
+
+8.6 Approval-Based Suggestions
+
+AI may suggest:
+
+- Moving a task.
+- Reducing a task's scope.
+- Redistributing subject workload.
+- Adjusting a deadline.
+- Prioritizing an unfinished topic.
+- Adding revision time.
+
+Present these suggestions as proposed changes.
+
+The user must explicitly approve any modification.
+
+Never allow AI to silently rewrite the user's Daily, Weekly, Monthly, or Academic Timeline plans.
+
+8.7 Evidence-Based Auditing
+
+Use actual database information and calculations.
+
+Do not invent study hours, remaining topics, deadlines, or completion percentages.
+
+If information is missing, tell the user that the audit is incomplete.
+
+Use deterministic calculations for dates, durations, percentages, and workload estimates. Use Gemini to interpret the results and provide recommendations.
+
+---
+
+9. MODULE 05 — FOCUS & PHONE DISCIPLINE SYSTEM
+
+This module connects the user's study plan with actual focus sessions.
+
+9.1 Plan-Linked Focus
+
+A user should be able to start a focus session directly from a planned task.
+
+The focus session should display:
+
+- Current subject.
+- Current chapter/topic.
+- Task name.
+- Session duration.
+- Timer.
+- Progress.
+- Pause and resume controls.
+- Finish session action.
+
+9.2 Focus Timer
+
+Support:
+
+- Custom focus durations.
+- Custom break durations.
+- Short and long breaks.
+- Manual sessions.
+- Multiple sessions per task.
+
+Do not force a single fixed Pomodoro duration.
+
+9.3 Session Recording
+
+Save:
+
+- Planned session duration.
+- Actual focus duration.
+- Session start and end time.
+- Paused duration.
+- Completed task.
+- User notes.
+- Session outcome.
+
+Use actual recorded session data for future analytics.
+
+9.4 Focus Enforcement Levels
+
+Provide configurable focus levels.
+
+Level 1 — Basic Focus
+
+- Focus timer.
+- Full-screen study interface.
+- Session reminders.
+- Distraction tracking.
+
+Level 2 — Focus Monitoring
+
+- Monitor app usage when the user grants the required Android usage access.
+- Detect use of selected distracting applications during a focus period where the Android APIs permit.
+- Record distraction events.
+- Show a return-to-focus reminder.
+
+Level 3 — Enhanced Focus
+
+Explore only supported Android mechanisms for stronger app restrictions.
+
+Do not promise universal app blocking.
+
+A normal Android application cannot freely control or disable every other application on the phone.
+
+Do not use root access, hidden APIs, exploit techniques, or misleading permission requests.
+
+Do not abuse AccessibilityService as a general-purpose app blocker. Use it only if the implementation has a legitimate accessibility purpose and complies with Android's requirements.
+
+If a device or Android version does not support a requested restriction, clearly explain the limitation and offer the closest supported alternative.
+
+9.5 Emergency and Essential Access
+
+Focus must never prevent:
+
+- Emergency calling.
+- Emergency system access.
+- Essential phone functionality.
+- Safe exit from the focus session.
+
+Provide an understandable emergency exit and a user-configurable allowlist.
+
+Never create an unrecoverable phone lock.
+
+9.6 Focus History
+
+Show daily and weekly:
+
+- Total focus time.
+- Number of sessions.
+- Average session length.
+- Completed focus sessions.
+- Distraction frequency.
+- Subject-wise focus time.
+
+---
+
+10. MODULE 06 — DIGITAL BEHAVIOR TRACKER
+
+Track phone-usage behavior to understand distractions.
+
+10.1 App Usage Collection
+
+Where supported, use Android's documented UsageStatsManager APIs after the user grants Usage Access.
+
+Collect only the information needed for study analytics.
+
+Do not read private message contents, passwords, or unrelated personal information.
+
+10.2 App Categories
+
+Allow the user to manually categorize applications:
+
+- Study
+- Entertainment
+- Social Media
+- Communication
+- Utility
+- Other
+
+Do not automatically assume that every browser or video application is entertainment.
+
+For example, the user may use YouTube for educational videos.
+
+10.3 Usage Reports
+
+Display:
+
+- Daily screen time.
+- Weekly screen time.
+- Monthly screen time.
+- Study app usage.
+- Non-study app usage.
+- Usage during scheduled focus periods.
+- Most frequently opened applications.
+- Changes in usage trends.
+
+10.4 Privacy
+
+Keep usage information locally unless the user explicitly permits relevant data to be shared with Gemini for an analysis.
+
+Provide a setting to disable tracking and delete historical usage data.
+
+---
+
+11. MODULE 07 — AI PERFORMANCE ANALYST
+
+This module evaluates the user's long-term study behavior.
+
+11.1 Daily Report
+
+Analyze:
+
+- Planned versus completed tasks.
+- Actual study hours.
+- Focus-session performance.
+- Syllabus progress.
+- Revision completion.
+- Distraction patterns.
+- Unfinished work.
+
+Use this structure:
+
+- What went well?
+- What did not go as planned?
+- What caused the difference?
+- What should be improved?
+
+11.2 Weekly Report
+
+Analyze:
+
+- Weekly consistency.
+- Subject-wise study distribution.
+- Syllabus progress.
+- Study-hour trends.
+- Revision completion.
+- Focus quality.
+- Plan accuracy.
+- Repeated planning mistakes.
+
+11.3 Monthly Report
+
+Analyze:
+
+- Long-term academic progress.
+- Monthly targets versus results.
+- Syllabus completion rate.
+- Examination readiness.
+- Subject-wise strengths and weaknesses.
+- Workload patterns.
+- Consistency trends.
+
+11.4 AI Insights
+
+AI should identify patterns over time.
+
+Examples:
+
+- A particular subject repeatedly receives less study time than planned.
+- The user consistently underestimates the time required for difficult topics.
+- Too many tasks are being carried forward.
+- Revision sessions are frequently postponed.
+- Focus time is improving, but syllabus progress is not.
+
+Do not make strong conclusions from one or two days of data.
+
+Clearly distinguish recorded facts from AI interpretations.
+
+---
+
+12. MODULE 08 — SMART REVISION SYSTEM
+
+Build an adaptive revision system.
+
+12.1 Revision Scheduling
+
+When the user marks a topic as studied or requests revision tracking, allow them to schedule a revision.
+
+Provide configurable spaced-revision intervals.
+
+Suggested starting intervals:
+
+- 3 days.
+- 7 days.
+- 30 days.
+
+These are defaults, not permanent rules.
+
+12.2 Revision Inbox
+
+Display:
+
+- Due today.
+- Overdue.
+- Upcoming.
+- Completed.
+
+Each revision item should link to its Master Syllabus topic.
+
+12.3 Adaptive Revision
+
+After revision, ask the user to evaluate their recall.
+
+For example:
+
+- Very Easy
+- Easy
+- Moderate
+- Difficult
+- Could Not Recall
+
+Use the result to recommend the next revision interval.
+
+Let the user override the suggested date.
+
+12.4 Revision and Planner Integration
+
+Revision should appear as an available task type inside the user's planner.
+
+Do not automatically overload the daily plan with every overdue revision.
+
+Provide recommendations that the user can approve.
+
+---
+
+13. MODULE 09 — ACTIVE RECALL TOOLKIT
+
+Provide tools to strengthen retention and understanding.
+
+This is not a formal examination or question-bank system.
+
+13.1 Flashcards
+
+Allow manual flashcard creation.
+
+Fields:
+
+- Question or prompt.
+- Answer.
+- Subject.
+- Chapter.
+- Topic.
+- Difficulty.
+- Notes.
+
+Allow Gemini to suggest flashcards from user-provided material, but require user review before saving them.
+
+13.2 AI Topic Recall
+
+The user selects a topic.
+
+Gemini asks one question at a time.
+
+After the user responds:
+
+- Evaluate the answer.
+- Identify missing concepts.
+- Explain mistakes.
+- Provide a brief correction.
+- Save weak concepts if approved.
+
+Avoid generating large batches of questions automatically.
+
+13.3 Brain Dump / Blurting
+
+Provide a blank writing canvas.
+
+The user writes everything remembered about a selected topic.
+
+Gemini compares the response with the provided notes or selected learning material.
+
+Show:
+
+- Correctly recalled concepts.
+- Missing concepts.
+- Incorrect statements.
+- Concepts requiring further review.
+
+Do not pretend to know the exact contents of a textbook that the user has not supplied.
+
+13.4 Teach-Back / Oral Recall
+
+Allow the user to explain a topic using voice or text where supported.
+
+Gemini may analyze the explanation and identify:
+
+- Missing ideas.
+- Conceptual errors.
+- Confusing explanations.
+- Areas needing clarification.
+
+13.5 Concept Mapping
+
+Allow the user to create simple connections between concepts.
+
+Keep this feature practical and lightweight.
+
+---
+
+14. MODULE 10 — MISTAKE INTELLIGENCE / DIGITAL ERROR NOTEBOOK
+
+Build a permanent personal mistake notebook.
+
+14.1 Add Mistake
+
+The user can save:
+
+- Question or problem.
+- Image of the question.
+- Their attempted solution.
+- Correct solution or reference.
+- Subject.
+- Chapter.
+- Topic.
+- Date.
+- Personal explanation.
+
+14.2 Mistake Categories
+
+Classify mistakes into:
+
+- Conceptual misunderstanding.
+- Formula selection error.
+- Calculation error.
+- Reading error.
+- Logical reasoning error.
+- Memory or recall error.
+- Careless mistake.
+- Time-management issue.
+
+AI can suggest a classification, but the user must be able to edit it.
+
+14.3 Mistake Analysis
+
+Track:
+
+- Repeated mistake types.
+- Frequently problematic topics.
+- Repeated conceptual weaknesses.
+- Mistakes corrected after revision.
+- Mistakes that need another practice session.
+
+14.4 Re-Practice
+
+Allow the user to schedule a mistake for re-practice.
+
+Link it to the original syllabus topic and Revision Inbox.
+
+---
+
+15. MODULE 11 — RECOVERY ENGINE / STUDY DEBT
+
+This module handles unfinished tasks without creating additional stress.
+
+15.1 Unfinished Task Tracking
+
+When a task is not completed, record it as unfinished.
+
+Show:
+
+- Original task date.
+- Subject and topic.
+- Remaining duration.
+- Priority.
+- Associated examination.
+- Reason for incomplete work, if provided.
+
+15.2 Recovery Recommendations
+
+Offer choices:
+
+- Reschedule.
+- Reduce scope.
+- Divide into smaller tasks.
+- Move to a later week.
+- Deprioritize.
+- Remove from the plan.
+
+Do not automatically move every unfinished task to the next day.
+
+15.3 Workload Protection
+
+Before suggesting recovery changes, check:
+
+- Existing daily workload.
+- Upcoming deadlines.
+- Revision obligations.
+- Available study time.
+- Academic priorities.
+
+All recovery decisions must be approved by the user.
+
+---
+
+16. MODULE 12 — NOTIFICATION SYSTEM
+
+Provide customizable local notifications.
+
+Possible notifications:
+
+- Focus session starting.
+- Focus session ending.
+- Upcoming task.
+- Revision due.
+- Overdue revision.
+- Examination approaching.
+- Syllabus deadline approaching.
+- Nightly planning reminder.
+- Daily report ready.
+- Weekly report ready.
+
+Support:
+
+- Notification priority.
+- Custom notification time.
+- Enable/disable by category.
+- Quiet hours.
+- Reminder frequency.
+
+Use appropriate Android scheduling APIs and handle Android notification permission requirements.
+
+Avoid excessive notifications.
+
+---
+
+17. MODULE 13 — CONTEXT-AWARE GEMINI AI ASSISTANT
+
+Integrate Google Gemini as the application's primary AI provider.
+
+The assistant should understand relevant user data from the application.
+
+17.1 Context Sources
+
+With appropriate user consent, Gemini may access:
+
+- Main Syllabus.
+- Topic progress.
+- Academic Timeline.
+- Examination milestones.
+- Daily plans.
+- Weekly plans.
+- Monthly plans.
+- Revision history.
+- Mistake notebook.
+- Focus sessions.
+- Performance analytics.
+
+Only provide the information needed for a particular request.
+
+Do not send the entire database to Gemini for every request.
+
+17.2 Example Queries
+
+The user may ask:
+
+- Which chapters are still incomplete?
+- What is my weakest subject based on recent data?
+- How much syllabus remains before my next examination?
+- Is my current weekly plan realistic?
+- Which revisions are due?
+- Why am I repeatedly failing to finish my daily plans?
+- What changed in my study performance this month?
+- Analyze my academic timeline.
+- Explain the problems in my current preparation strategy.
+
+17.3 AI Actions
+
+Gemini can propose:
+
+- Plan adjustments.
+- Revision recommendations.
+- Timeline improvements.
+- Topic-priority changes.
+- Recovery suggestions.
+
+Any operation that changes persistent application data must require explicit user confirmation.
+
+17.4 AI Reliability
+
+AI must not invent:
+
+- Syllabus topics.
+- Study durations.
+- Completion statistics.
+- Examination dates.
+- Revision history.
+- Academic records.
+
+Use structured responses wherever possible.
+
+Validate AI-generated structured data before showing it or allowing the user to apply it.
+
+If the AI service is unavailable, all non-AI features must remain functional.
+
+---
+
+18. MODULE 14 — MOTIVATION & CONSISTENCY
+
+Provide a lightweight motivation system.
+
+Track:
+
+- Study consistency.
+- Focus sessions completed.
+- Weekly progress.
+- Revision milestones.
+- Syllabus milestones.
+- Plan completion.
+- Mistakes corrected.
+
+Possible elements:
+
+- Streaks.
+- XP.
+- Achievement badges.
+- Weekly progress milestones.
+
+Do not reward only total study hours.
+
+Consistency, good planning, revision, recovery, and improving mistakes should also be recognized.
+
+Avoid shame-based language or excessive penalties when a streak is broken.
+
+---
+
+19. MODULE 15 — STUDY RESOURCE VAULT
+
+Create a centralized resource library.
+
+Allow the user to attach resources to:
+
+- Subjects.
+- Chapters.
+- Topics.
+- Examinations.
+- Mistakes.
+- Revision items.
+
+Support:
+
+- PDF files.
+- Images.
+- Handwritten notes.
+- Text notes.
+- YouTube links.
+- Website links.
+- Formula sheets.
+- Personal reference material.
+
+Provide search, filtering, and organized access.
+
+Store files in suitable private application storage or use Android's Storage Access Framework for user-selected documents.
+
+Do not duplicate large files unnecessarily.
+
+---
+
+20. MODULE 16 — WELL-BEING & STUDY BALANCE
+
+Provide optional well-being reminders.
+
+Examples:
+
+- Take a break.
+- Rest your eyes.
+- Drink water.
+- Move around.
+- Maintain reasonable sleep habits.
+
+Allow the user to schedule breaks and rest periods.
+
+The AI Auditor should detect plans that leave no realistic room for breaks.
+
+Do not encourage excessive studying or unhealthy sleep restriction.
+
+---
+
+21. GEMINI API INTEGRATION
+
+Use Google Gemini as the primary AI engine.
+
+Do not put any personal API key directly inside the source code, APK, Gradle files, Git repository, or default configuration.
+
+21.1 API Key Settings
+
+Create a dedicated section:
+
+Settings → AI Configuration → Google Gemini
+
+Include:
+
+- API key input field.
+- Show/hide key option.
+- Save key.
+- Test connection.
+- Replace key.
+- Remove key.
+- Connection status.
+- Current model identifier.
+- Model selection or model-ID configuration where supported.
+
+The application must allow a new API key to be entered at any time without rebuilding the APK.
+
+Do not include an API key in logs, crash reports, analytics, or exported backups.
+
+21.2 Secure Key Storage
+
+Use Android Keystore to protect the encryption key.
+
+Encrypt the saved Gemini API key before storing it locally.
+
+Do not store the API key as plain text in DataStore, SharedPreferences, database records, source code, or logs.
+
+The app must never display the complete saved key after storage.
+
+Note: Local encryption protects stored data, but a key used by a client-side app may still be extracted from a compromised or instrumented device. Document this limitation clearly.
+
+An optional backend proxy may be considered in a future version for stronger API-key protection, but do not make a backend mandatory for the first personal-use version.
+
+21.3 Gemini API Implementation
+
+Before implementation, check Google's current official Gemini API documentation.
+
+Use a currently supported stable Gemini API method and an Android-compatible official Google GenAI SDK if available.
+
+If the SDK is not suitable for Android, implement the supported REST API using a maintained HTTP client.
+
+Use secure HTTPS requests and the documented authentication mechanism, including the "x-goog-api-key" header where required.
+
+Do not assume an old model ID or obsolete endpoint will remain valid.
+
+Keep the model identifier configurable so it can be changed without rewriting the application.
+
+21.4 Gemini Features
+
+Support:
+
+- Text-based conversations.
+- Multi-turn conversation history.
+- Structured AI responses.
+- Image understanding.
+- PDF or study-material analysis where supported.
+- AI plan auditing.
+- AI performance analysis.
+- Topic recall.
+- Mistake analysis.
+- Syllabus extraction.
+
+Use suitable request-size limits and handle API quotas.
+
+21.5 AI Cost and Usage Controls
+
+Provide:
+
+- Optional daily request limit.
+- Token or usage information where available.
+- Request history without exposing private keys.
+- Retry controls.
+- Rate-limit handling.
+- Connection error messages.
+- Clear indication when a feature requires internet.
+
+Do not repeatedly send large documents or the entire academic database unnecessarily.
+
+---
+
+22. DATABASE & DATA RELATIONSHIP REQUIREMENTS
+
+Design the database carefully before implementing the UI.
+
+At minimum, create logical models for:
+
+- AcademicJourney
+- AcademicPhase
+- Subject
+- Chapter
+- Topic
+- Subtopic
+- Examination
+- ExaminationSyllabusItem
+- StudyPlan
+- PlanVersion
+- StudyTask
+- FocusSession
+- AppUsageRecord
+- RevisionItem
+- Flashcard
+- RecallSession
+- MistakeRecord
+- Resource
+- NotificationPreference
+- AIConversation
+- AIAnalysisReport
+- UserSettings
+
+Important Relationships
+
+1. An AcademicJourney contains multiple AcademicPhases.
+2. A Main Syllabus contains multiple Subjects.
+3. A Subject contains multiple Chapters.
+4. A Chapter contains multiple Topics.
+5. An Examination references selected Master Syllabus topic IDs.
+6. Multiple examinations may reference the same topic.
+7. A StudyTask may reference a topic and an examination.
+8. A RevisionItem references its original topic.
+9. A MistakeRecord references its original topic.
+10. A FocusSession may reference its associated StudyTask.
+11. Analytics should derive information from actual recorded data.
+
+Avoid storing duplicate information when a relationship is more appropriate.
+
+Use proper database migrations and preserve existing user data when the schema changes.
+
+---
+
+23. HOME DASHBOARD DESIGN
+
+Create a clean, useful Home screen.
+
+The Home screen should answer these questions immediately:
+
+- What should I study today?
+- What is my next task?
+- How much of today's plan have I completed?
+- How much focus time have I completed?
+- Is there a revision due?
+- What is my next examination?
+- Am I falling behind an important deadline?
+- What is the most useful current AI insight?
+
+Suggested layout:
+
+1. Date and greeting.
+2. Today's study progress.
+3. Current or next study session.
+4. Daily task checklist.
+5. Focus timer shortcut.
+6. Revision reminders.
+7. Upcoming examination milestone.
+8. Syllabus progress overview.
+9. Short AI insight.
+
+Do not overwhelm the Home screen with every metric.
+
+Prioritize the information needed to take action today.
+
+---
+
+24. USER INTERFACE & VISUAL DESIGN
+
+The application should look like a polished premium productivity application.
+
+Design principles:
+
+- Minimalistic.
+- Modern.
+- Clean typography.
+- Strong visual hierarchy.
+- Consistent spacing.
+- Excellent readability.
+- Smooth but restrained animations.
+- Useful charts.
+- Easy navigation.
+
+Support:
+
+- Light theme.
+- Dark theme.
+- System theme.
+- Bengali-friendly typography.
+- English and Bengali interface text where practical.
+
+Default interface language: Bengali.
+
+Technical identifiers and API configuration may use English.
+
+Use cards and charts selectively.
+
+Avoid crowded dashboards and unnecessary decorative components.
+
+Make every screen comfortable to use on a normal Android phone.
+
+---
+
+25. SETTINGS
+
+Create a comprehensive Settings section.
+
+Include:
+
+General
+
+- App language.
+- Theme.
+- Date format.
+- Time format.
+- Default study session settings.
+
+Academic Settings
+
+- Academic Journey.
+- Timeline preferences.
+- Default revision intervals.
+- Planning preferences.
+
+AI Settings
+
+- Gemini API key management.
+- Connection test.
+- Model configuration.
+- AI request preferences.
+- AI data-sharing controls.
+- AI usage limits.
+
+Focus Settings
+
+- Focus timer defaults.
+- Break duration.
+- Focus enforcement level.
+- Allowed applications.
+- Usage tracking permission status.
+
+Notification Settings
+
+- Notification categories.
+- Quiet hours.
+- Reminder times.
+
+Data & Privacy
+
+- Export data.
+- Restore backup.
+- Delete selected data.
+- Clear all application data.
+- View granted permissions.
+
+Provide a clear confirmation dialog before destructive actions.
+
+---
+
+26. BACKUP, RESTORE & DATA OWNERSHIP
+
+The user's academic data is important.
+
+Build a reliable local backup system.
+
+Allow export of:
+
+- Academic Journey.
+- Main Syllabus.
+- Examination milestones.
+- Plans.
+- Revision history.
+- Mistake records.
+- Resources metadata.
+- Analytics history.
+
+Use a structured format such as JSON inside a ZIP archive.
+
+Allow the user to restore a backup.
+
+Validate imported data before modifying the existing database.
+
+Provide an optional password-protected encrypted backup.
+
+Never include the Gemini API key in a backup.
+
+The user must retain control over their own data.
+
+---
+
+27. IMPORTANT ANDROID PLATFORM LIMITATIONS
+
+Do not pretend that an ordinary Android app has unrestricted control over the phone.
+
+Use documented Android permissions and APIs.
+
+For usage tracking, use UsageStatsManager where supported and request the necessary user-granted Usage Access.
+
+For notifications, handle platform permission requirements.
+
+For stronger focus restrictions, investigate documented and policy-compliant Android mechanisms.
+
+Explain limitations where the operating system or device manufacturer prevents a feature from working.
+
+Do not silently collect phone usage data.
+
+Do not bypass Android permission dialogs.
+
+Do not prevent emergency access or create a lock that the user cannot exit.
+
+The application should be reliable on Android 10 and should degrade gracefully on newer or older devices where APIs differ.
+
+---
+
+28. DEVELOPMENT PHASES
+
+Build the complete application in controlled phases.
+
+Do not attempt to generate the entire system as one untested collection of files.
+
+Keep the project buildable after each phase.
+
+Phase 0 — Architecture & Product Validation
+
+Before writing the main application code:
+
+1. Review this entire specification.
+2. Create the project architecture.
+3. Define database entities and relationships.
+4. Create the navigation structure.
+5. Identify Android permission requirements.
+6. Identify platform limitations.
+7. Define the Gemini integration approach.
+8. Prepare the development roadmap.
+
+Do not remove or silently simplify any major feature.
+
+If a feature is technically unsupported, explain why and propose the closest valid alternative.
+
+Phase 1 — Application Foundation
+
+Build:
+
+- Native Android project.
+- Jetpack Compose interface.
+- Navigation.
+- Theme system.
+- Local database.
+- Settings foundation.
+- Home dashboard structure.
+
+Phase 2 — Academic Database & Timeline
+
+Build:
+
+- Main Syllabus.
+- Subject/chapter/topic hierarchy.
+- Syllabus progress.
+- Academic Journey.
+- Flexible academic phases.
+- Examination milestones.
+- Examination-specific syllabus selection.
+- Timeline visualization.
+
+Verify that one syllabus topic can belong to multiple examinations without duplication.
+
+Phase 3 — Personal Planner
+
+Build:
+
+- Monthly planner.
+- Weekly planner.
+- Daily planner.
+- Study task management.
+- Topic-linked tasks.
+- Plan history.
+- Plan-versus-actual tracking.
+- Nightly planning flow.
+
+Verify that plans persist after app restarts.
+
+Phase 4 — Gemini Integration & AI Auditor
+
+Build:
+
+- API key Settings.
+- Secure local key storage.
+- Gemini connection testing.
+- AI Assistant.
+- Daily, Weekly, Monthly plan auditing.
+- Academic Timeline auditing.
+- Approval-based action suggestions.
+
+Do not allow AI to silently alter confirmed plans.
+
+Phase 5 — Focus & Digital Behavior
+
+Build:
+
+- Focus timer.
+- Study-session recording.
+- Focus history.
+- Usage tracking.
+- App categorization.
+- Distraction reports.
+- Supported focus enforcement.
+
+Clearly document any unsupported device-level restrictions.
+
+Phase 6 — Revision & Learning Tools
+
+Build:
+
+- Revision Inbox.
+- Spaced revision.
+- Flashcards.
+- Active recall.
+- Brain dump.
+- Teach-back.
+- Mistake Notebook.
+- Re-practice tracking.
+
+Phase 7 — Performance Analytics & Recovery
+
+Build:
+
+- Daily reports.
+- Weekly reports.
+- Monthly reports.
+- AI insights.
+- Study Debt.
+- Recovery suggestions.
+- Motivation system.
+- Resource Vault.
+- Well-being reminders.
+
+Phase 8 — Final Testing & APK
+
+Test:
+
+- Database persistence.
+- Data migrations.
+- Timeline calculations.
+- Multiple examinations.
+- Shared syllabus topics.
+- Plan auditing.
+- Gemini errors.
+- API key replacement.
+- Offline functionality.
+- Notifications.
+- Focus session recovery.
+- App restart behavior.
+- Backup and restore.
+- Android 10 compatibility.
+- Dark and light themes.
+
+Fix all major bugs before producing the final APK.
+
+Provide:
+
+- Complete Android Studio project.
+- Build instructions.
+- APK.
+- README.
+- Database and architecture documentation.
+- List of Android permissions and why they are required.
+- Known limitations.
+
+---
+
+29. FINAL ACCEPTANCE CRITERIA
+
+The application is not complete merely because its screens look good.
+
+It must satisfy the following:
+
+1. The user can create and manage one complete Main Syllabus.
+2. The user can create an Academic Journey lasting multiple years.
+3. The user can create multiple examination milestones.
+4. Different examinations can use different portions of the same Main Syllabus.
+5. The HSC examination can reference the entire Main Syllabus.
+6. Admission Preparation can be added after HSC.
+7. The same topic is never duplicated to represent different examinations.
+8. The user can create Daily, Weekly, and Monthly plans manually.
+9. Gemini can audit plans without automatically replacing them.
+10. Confirmed plans remain unchanged until user approval.
+11. Focus sessions can be linked to planned tasks.
+12. Supported phone-usage statistics can be collected with consent.
+13. Revision and mistake records remain linked to original syllabus topics.
+14. Analytics use actual recorded information.
+15. Gemini can use relevant academic context without sending unnecessary data.
+16. The user can replace the Gemini API key from Settings.
+17. The API key is not hardcoded or included in backups.
+18. Essential app functions work without internet.
+19. All important data persists after app restart.
+20. The app builds and runs as a native Android application.
+
+---
+
+30. MOST IMPORTANT INSTRUCTIONS TO THE DEVELOPER
+
+Treat this specification as the source of truth.
+
+Do not turn Study OS into a generic to-do application.
+
+Do not remove the multi-year Academic Timeline.
+
+Do not create separate copies of the Main Syllabus for different examinations.
+
+Do not make Gemini the owner of the user's plans.
+
+Do not automatically generate or modify the user's timetable.
+
+Do not introduce a question-bank management system.
+
+Do not sacrifice important data relationships just to build screens faster.
+
+Do not claim that Android supports unrestricted phone blocking.
+
+Do not use mock functionality when actual functionality is required.
+
+Prioritize correctness, data integrity, reliability, maintainability, and usability over decorative complexity.
+
+If the implementation becomes too large, finish and test one coherent phase at a time while preserving the full architecture.
+
+The final goal is a reliable personal Study Operating System that helps the user manage an entire multi-year academic journey—from the Main Syllabus and internal examinations to HSC and Admission Preparation—while retaining complete control over personal planning and using Gemini as an intelligent auditor, analyst, and study assistant.
