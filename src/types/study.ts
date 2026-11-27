@@ -186,6 +186,12 @@ export interface ActiveFocusState {
   distractionCount: number;
   enforcementLevel: number;
   startedAtMs: number;
+  classMode?: boolean;
+  accumulatedElapsedMs?: number;
+  segmentStartedAtMs?: number | null;
+  accumulatedPausedMs?: number;
+  pausedAtMs?: number | null;
+  breakEndsAtMs?: number | null;
 }
 
 export interface NotificationItem {

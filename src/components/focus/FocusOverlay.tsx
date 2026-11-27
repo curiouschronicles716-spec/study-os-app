@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Coffee,
+  GraduationCap,
   Lock,
   Maximize2,
   Minimize2,
@@ -20,6 +21,7 @@ export const FocusOverlay: React.FC = () => {
     focusOverlayOpen,
     setFocusOverlayOpen,
     togglePauseFocus,
+    toggleClassModeFocus,
     startBreakFocus,
     endBreakFocus,
     finishFocusSession,
@@ -76,7 +78,12 @@ export const FocusOverlay: React.FC = () => {
 
   const isStrict = settings.strict_focus_lock === 1;
   const unlockDuringBreak = settings.unlock_during_breaks === 1;
-  const appsCurrentlyLocked = activeFocus.isRunning && !(activeFocus.isBreak && unlockDuringBreak);
+  const isClassMode = Boolean(activeFocus.classMode);
+  const appsCurrentlyLocked =
+    activeFocus.isRunning &&
+    !isClassMode &&
+    !(activeFocus.isBreak && unlockDuringBreak) &&
+    (activeFocus.enforcementLevel >= 2 || isStrict);
 
   const toggleFullscreen = async () => {
     try {
@@ -90,12 +97,21 @@ export const FocusOverlay: React.FC = () => {
     }
   };
 
-  const levelLabel =
-    activeFocus.enforcementLevel === 1
-      ? isBn ? 'লেভেল ১ — বেসিক ফোকাস' : 'Level 1 — Basic Focus'
-      : activeFocus.enforcementLevel === 2
-      ? isBn ? 'লেভেল ২ — ফোকাস মনিটরিং (ট্যাব/অ্যাপ গার্ড)' : 'Level 2 — Focus Monitoring (Visibility Guard)'
-      : isBn ? 'লেভেল ৩ — কঠোর ফোকাস লক (অ্যাপ ব্লকার)' : 'Level 3 — Strict Focus Lock (App Blocker)';
+  const levelLabel = isClassMode
+    ? isBn
+      ? 'ক্লাস মোড — ব্যাকগ্রাউন্ড টাইমার চালু (অন্য অ্যাপ অনুমোদিত)'
+      : 'Class Mode — Background Timer Active (Other Apps Allowed)'
+    : activeFocus.enforcementLevel === 1
+    ? isBn
+      ? 'লেভেল ১ — বেসিক ফোকাস'
+      : 'Level 1 — Basic Focus'
+    : activeFocus.enforcementLevel === 2
+    ? isBn
+      ? 'লেভেল ২ — ব্যালেন্সড ফোকাস (ব্যাকগ্রাউন্ডে টাইম চলে)'
+      : 'Level 2 — Balanced Focus (Background Timer)'
+    : isBn
+    ? 'লেভেল ৩ — কঠোর ফোকাস লক (অ্যাপ ব্লকার)'
+    : 'Level 3 — Strict Focus Lock (App Blocker)';
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col justify-between p-5 sm:p-8 overflow-y-auto">
@@ -188,17 +204,23 @@ export const FocusOverlay: React.FC = () => {
           </div>
         )}
 
-        {/* Live App Lock Status Box */}
-        <div className="p-3.5 rounded-2xl border border-slate-800 bg-slate-900/70 text-left space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs">
+        {/* Live App Lock & Class Mode Box */}
+        <div className="p-3.5 rounded-2xl border border-slate-800 bg-slate-900/70 text-left space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-slate-200 inline-flex items-center gap-1.5">
-              {appsCurrentlyLocked ? (
+              {isClassMode ? (
+                <GraduationCap className="w-4 h-4 text-teal-400" />
+              ) : appsCurrentlyLocked ? (
                 <Lock className="w-3.5 h-3.5 text-teal-400" />
               ) : (
                 <Unlock className="w-3.5 h-3.5 text-amber-400" />
               )}
               <span>
-                {appsCurrentlyLocked
+                {isClassMode
+                  ? isBn
+                    ? 'ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে ও কোনো ব্লক/অ্যালার্ট হবে না'
+                    : 'Class Mode Active — Timer runs in background, no blocking or switch alerts'
+                  : appsCurrentlyLocked
                   ? isBn
                     ? `অ্যাপ লক সক্রিয় (${blockedApps.length}টি অ্যাপ ব্লকড)`
                     : `App Lock Active (${blockedApps.length} apps blocked)`
@@ -207,11 +229,28 @@ export const FocusOverlay: React.FC = () => {
                   : 'Paused/Break — App Lock Temporarily Relaxed'}
               </span>
             </span>
-            <span className="font-mono text-[11px] text-slate-400">
-              {isStrict ? (isBn ? 'কঠোর লক' : 'Strict') : isBn ? 'স্ট্যান্ডার্ড' : 'Standard'}
-            </span>
+            <button
+              type="button"
+              onClick={toggleClassModeFocus}
+              className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
+                isClassMode
+                  ? 'bg-teal-600 border-teal-500 text-white'
+                  : 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+              }`}
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>
+                {isClassMode
+                  ? isBn
+                    ? 'ক্লাস মোড চালু ✓'
+                    : 'Class Mode ON ✓'
+                  : isBn
+                  ? 'অন্য অ্যাপে ক্লাস? (Class Mode)'
+                  : 'Attending Class in Other App?'}
+              </span>
+            </button>
           </div>
-          {blockedApps.length > 0 && (
+          {!isClassMode && blockedApps.length > 0 && (
             <p className="text-xs text-slate-400 leading-relaxed">
               <span className="text-rose-300 font-medium">{isBn ? 'লকড অ্যাপ: ' : 'Locked: '}</span>
               {blockedApps.join(' · ')}

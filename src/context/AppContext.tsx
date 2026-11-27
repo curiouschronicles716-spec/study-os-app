@@ -52,6 +52,7 @@ interface StartFocusParams {
   topicName?: string;
   plannedMinutes?: number;
   enforcementLevel?: number;
+  classMode?: boolean;
 }
 
 interface FinishFocusOpts {
@@ -88,6 +89,7 @@ interface AppContextValue {
   dismissWellbeingPrompt: () => void;
   startFocusSession: (params: StartFocusParams) => Promise<void>;
   togglePauseFocus: () => void;
+  toggleClassModeFocus: () => void;
   startBreakFocus: (isLong?: boolean) => void;
   endBreakFocus: () => void;
   finishFocusSession: (opts: FinishFocusOpts) => Promise<void>;
@@ -162,6 +164,63 @@ function parseJsonStringArray(raw: string): string[] {
   } catch {
     return [];
   }
+}
+
+function getFocusStorageKey(uid: string): string {
+  return `study_os_active_focus_${uid}`;
+}
+
+function computeFocusSnapshot(state: ActiveFocusState, nowMs: number): ActiveFocusState {
+  if (state.isBreak) {
+    const breakEndsAtMs = state.breakEndsAtMs ?? nowMs + state.breakRemainingSeconds * 1000;
+    const nextBreakRem = Math.max(0, Math.ceil((breakEndsAtMs - nowMs) / 1000));
+    if (nextBreakRem === state.breakRemainingSeconds && state.breakEndsAtMs === breakEndsAtMs) {
+      return state;
+    }
+    return {
+      ...state,
+      breakEndsAtMs,
+      breakRemainingSeconds: nextBreakRem,
+    };
+  }
+
+  if (state.isRunning) {
+    const baseElapsedMs = state.accumulatedElapsedMs ?? state.elapsedSeconds * 1000;
+    const segStart = state.segmentStartedAtMs ?? nowMs;
+    const totalElapsedMs = baseElapsedMs + Math.max(0, nowMs - segStart);
+    const nextElapsedSeconds = Math.floor(totalElapsedMs / 1000);
+    if (
+      nextElapsedSeconds === state.elapsedSeconds &&
+      state.accumulatedElapsedMs === baseElapsedMs &&
+      state.segmentStartedAtMs === segStart
+    ) {
+      return state;
+    }
+    return {
+      ...state,
+      accumulatedElapsedMs: baseElapsedMs,
+      segmentStartedAtMs: segStart,
+      elapsedSeconds: nextElapsedSeconds,
+    };
+  }
+
+  const basePausedMs = state.accumulatedPausedMs ?? state.pausedSeconds * 1000;
+  const pausedAt = state.pausedAtMs ?? nowMs;
+  const totalPausedMs = basePausedMs + Math.max(0, nowMs - pausedAt);
+  const nextPausedSeconds = Math.floor(totalPausedMs / 1000);
+  if (
+    nextPausedSeconds === state.pausedSeconds &&
+    state.accumulatedPausedMs === basePausedMs &&
+    state.pausedAtMs === pausedAt
+  ) {
+    return state;
+  }
+  return {
+    ...state,
+    accumulatedPausedMs: basePausedMs,
+    pausedAtMs: pausedAt,
+    pausedSeconds: nextPausedSeconds,
+  };
 }
 
 export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = ({ user, children }) => {
@@ -248,6 +307,36 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
       setActiveFirestoreStore(null);
     };
   }, [user]);
+
+  // Restore running focus session from localStorage if app was suspended/reloaded in background
+  useEffect(() => {
+    if (!storeReady) return;
+    try {
+      const raw = localStorage.getItem(getFocusStorageKey(user.uid));
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as ActiveFocusState;
+      if (parsed && typeof parsed.sessionId === 'number') {
+        setActiveFocus(computeFocusSnapshot(parsed, Date.now()));
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+  }, [storeReady, user.uid]);
+
+  // Persist activeFocus state so background OS eviction never loses timer progress
+  useEffect(() => {
+    if (!storeReady) return;
+    try {
+      const key = getFocusStorageKey(user.uid);
+      if (activeFocus) {
+        localStorage.setItem(key, JSON.stringify(activeFocus));
+      } else {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [activeFocus, storeReady, user.uid]);
 
   const refreshNativeCaps = useCallback(async (): Promise<NativeCapabilities> => {
     const caps = await getNativeCapabilities();
@@ -398,6 +487,11 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     }
   }, [storeReady]);
 
+  const activeFocusRunningRef = useRef(false);
+  useEffect(() => {
+    activeFocusRunningRef.current = Boolean(activeFocus && activeFocus.isRunning && !activeFocus.isBreak);
+  }, [activeFocus]);
+
   const evaluateNotifications = useCallback(async () => {
     if (!storeReady) return;
     try {
@@ -414,7 +508,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         setNotifications(data.notifications || []);
         setUnreadNotifCount(Number(data.unreadCount || 0));
         const createdList = Array.isArray(data.newlyCreated) ? (data.newlyCreated as NotificationItem[]) : [];
-        if (createdList.length > 0) {
+        if (createdList.length > 0 && !activeFocusRunningRef.current) {
           dispatchLocalNotification(createdList[0], 'reminder');
         }
       }
@@ -522,6 +616,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     const isEffectivelyLocked = Boolean(
       activeFocus &&
         activeFocus.isRunning &&
+        !activeFocus.classMode &&
         !(activeFocus.isBreak && settings.unlock_during_breaks === 1) &&
         (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
     );
@@ -535,6 +630,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     activeFocus?.sessionId,
     activeFocus?.isRunning,
     activeFocus?.isBreak,
+    activeFocus?.classMode,
     activeFocus?.enforcementLevel,
     activeFocus?.taskTitle,
     settings.unlock_during_breaks,
@@ -611,15 +707,17 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     }
   }, [bumpDataVersion, refreshNativeCaps, settings.language, showActionFeedback]);
 
-  // Focus Timer Tick + Well-Being + Completion Notification
+  // Focus Timer Tick (wall-clock anchored so leaving the app or background throttling never stops counting)
   useEffect(() => {
     if (!activeFocus) return;
-    const timer = window.setInterval(() => {
+    const syncTick = () => {
+      const nowMs = Date.now();
       setActiveFocus((prev) => {
         if (!prev) return null;
-        if (prev.isBreak) {
-          const nextRem = Math.max(0, prev.breakRemainingSeconds - 1);
-          if (nextRem === 0 && !breakDoneNotifiedRef.current) {
+        const next = computeFocusSnapshot(prev, nowMs);
+
+        if (next.isBreak) {
+          if (next.breakRemainingSeconds === 0 && !breakDoneNotifiedRef.current) {
             breakDoneNotifiedRef.current = true;
             triggerCustomNotification({
               category: 'focus_session',
@@ -633,47 +731,66 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
               soundType: 'complete',
             });
           }
-          return { ...prev, breakRemainingSeconds: nextRem };
+          return next;
         }
-        if (!prev.isRunning) {
-          return { ...prev, pausedSeconds: prev.pausedSeconds + 1 };
+
+        if (!next.isRunning) {
+          return next;
         }
-        const nextElapsed = prev.elapsedSeconds + 1;
+
+        const intervalSec = Math.max(1, settings.wellbeing_interval_mins) * 60;
+        const prevSlot = Math.floor(prev.elapsedSeconds / intervalSec);
+        const nextSlot = Math.floor(next.elapsedSeconds / intervalSec);
         if (
           settings.wellbeing_breaks_enabled === 1 &&
-          nextElapsed > 0 &&
-          nextElapsed % (settings.wellbeing_interval_mins * 60) === 0
+          next.elapsedSeconds > 0 &&
+          nextSlot > prevSlot
         ) {
           setWellbeingPromptVisible(true);
-          triggerCustomNotification({
-            category: 'wellbeing',
-            title: settings.language === 'bn' ? 'চোখ ও পানির বিরতির সময়' : 'Well-Being Break Reminder',
-            body:
-              settings.language === 'bn'
-                ? 'একটু পানি পান করুন এবং ২০ ফুট দূরে তাকিয়ে চোখ বিশ্রাম দিন।'
-                : 'Drink water and rest your eyes (20-20-20 rule).',
-            actionTab: 'home',
-            soundType: 'reminder',
-          });
+          if (!next.classMode && !document.hidden) {
+            triggerCustomNotification({
+              category: 'wellbeing',
+              title: settings.language === 'bn' ? 'চোখ ও পানির বিরতির সময়' : 'Well-Being Break Reminder',
+              body:
+                settings.language === 'bn'
+                  ? 'একটু পানি পান করুন এবং ২০ ফুট দূরে তাকিয়ে চোখ বিশ্রাম দিন।'
+                  : 'Drink water and rest your eyes (20-20-20 rule).',
+              actionTab: 'home',
+              soundType: 'reminder',
+            });
+          }
         }
-        if (nextElapsed >= prev.plannedSeconds && targetNotifiedSessionRef.current !== prev.sessionId) {
-          targetNotifiedSessionRef.current = prev.sessionId;
+
+        if (next.elapsedSeconds >= next.plannedSeconds && targetNotifiedSessionRef.current !== next.sessionId) {
+          targetNotifiedSessionRef.current = next.sessionId;
           triggerCustomNotification({
             category: 'focus_session',
             title: settings.language === 'bn' ? 'ফোকাস লক্ষ্য সম্পন্ন!' : 'Focus Target Reached!',
             body:
               settings.language === 'bn'
-                ? `${prev.taskTitle} সেশনের নির্ধারিত সময় পূর্ণ হয়েছে।`
-                : `Planned focus duration completed for ${prev.taskTitle}.`,
+                ? `${next.taskTitle} সেশনের নির্ধারিত সময় পূর্ণ হয়েছে।`
+                : `Planned focus duration completed for ${next.taskTitle}.`,
             actionTab: 'home',
             bypassQuiet: true,
             soundType: 'complete',
           });
         }
-        return { ...prev, elapsedSeconds: nextElapsed };
+        return next;
       });
-    }, 1000);
-    return () => window.clearInterval(timer);
+    };
+
+    syncTick();
+    const timer = window.setInterval(syncTick, 1000);
+    const onResume = () => {
+      if (!document.hidden) syncTick();
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+    };
   }, [
     activeFocus !== null,
     settings.wellbeing_breaks_enabled,
@@ -682,9 +799,18 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     triggerCustomNotification,
   ]);
 
-  // Page Visibility distraction guard + automatic away-time logging
+  // Page Visibility distraction guard — ONLY active in Level 3 Strict Lock when Class Mode is OFF
   useEffect(() => {
-    if (!activeFocus || !activeFocus.isRunning || activeFocus.isBreak || activeFocus.enforcementLevel < 2) return;
+    if (
+      !activeFocus ||
+      !activeFocus.isRunning ||
+      activeFocus.isBreak ||
+      activeFocus.classMode ||
+      activeFocus.enforcementLevel < 3 ||
+      settings.strict_focus_lock !== 1
+    ) {
+      return;
+    }
     const onVisibility = () => {
       if (document.hidden) {
         hiddenAtRef.current = Date.now();
@@ -732,7 +858,9 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     activeFocus?.sessionId,
     activeFocus?.isRunning,
     activeFocus?.isBreak,
+    activeFocus?.classMode,
     activeFocus?.enforcementLevel,
+    settings.strict_focus_lock,
     settings.notification_sound_enabled,
     settings.language,
     bumpDataVersion,
@@ -794,6 +922,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         }
       }
 
+      const startedAtMs = Date.now();
       setActiveFocus({
         sessionId,
         taskId: params.taskId ?? null,
@@ -810,7 +939,13 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         breakRemainingSeconds: 0,
         distractionCount: 0,
         enforcementLevel,
-        startedAtMs: Date.now(),
+        startedAtMs,
+        classMode: Boolean(params.classMode),
+        accumulatedElapsedMs: 0,
+        segmentStartedAtMs: startedAtMs,
+        accumulatedPausedMs: 0,
+        pausedAtMs: null,
+        breakEndsAtMs: null,
       });
       setFocusOverlayOpen(true);
       showActionFeedback(
@@ -830,12 +965,38 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
 
   const togglePauseFocus = useCallback(() => {
     if (!activeFocus) return;
-    const nextRunning = !activeFocus.isRunning;
-    syncFocusLockServerState(activeFocus.sessionId, {
+    const nowMs = Date.now();
+    const snap = computeFocusSnapshot(activeFocus, nowMs);
+    const nextRunning = !snap.isRunning;
+    syncFocusLockServerState(snap.sessionId, {
       is_paused: !nextRunning,
-      remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
+      remaining_seconds: Math.max(0, snap.plannedSeconds - snap.elapsedSeconds),
     });
-    setActiveFocus((prev) => (prev ? { ...prev, isRunning: nextRunning } : null));
+    setActiveFocus((prev) => {
+      if (!prev) return null;
+      const cur = computeFocusSnapshot(prev, nowMs);
+      if (nextRunning) {
+        const pausedTotalMs = (cur.accumulatedPausedMs ?? cur.pausedSeconds * 1000) + (cur.pausedAtMs ? Math.max(0, nowMs - cur.pausedAtMs) : 0);
+        return {
+          ...cur,
+          isRunning: true,
+          accumulatedPausedMs: pausedTotalMs,
+          pausedSeconds: Math.floor(pausedTotalMs / 1000),
+          pausedAtMs: null,
+          segmentStartedAtMs: nowMs,
+        };
+      } else {
+        const elapsedTotalMs = (cur.accumulatedElapsedMs ?? cur.elapsedSeconds * 1000) + (cur.segmentStartedAtMs ? Math.max(0, nowMs - cur.segmentStartedAtMs) : 0);
+        return {
+          ...cur,
+          isRunning: false,
+          accumulatedElapsedMs: elapsedTotalMs,
+          elapsedSeconds: Math.floor(elapsedTotalMs / 1000),
+          segmentStartedAtMs: null,
+          pausedAtMs: nowMs,
+        };
+      }
+    });
     showActionFeedback(
       nextRunning
         ? settings.language === 'bn'
@@ -848,17 +1009,52 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     );
   }, [activeFocus, settings.language, showActionFeedback, syncFocusLockServerState]);
 
+  const toggleClassModeFocus = useCallback(() => {
+    if (!activeFocus) return;
+    const nextClassMode = !activeFocus.classMode;
+    hiddenAtRef.current = null;
+    setActiveFocus((prev) => (prev ? { ...prev, classMode: nextClassMode } : null));
+    showActionFeedback(
+      nextClassMode
+        ? settings.language === 'bn'
+          ? 'ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে, কোনো অ্যালার্ট বা ব্লক হবে না।'
+          : 'Class Mode ON — timer keeps counting across other apps with no alerts or blocking.'
+        : settings.language === 'bn'
+        ? 'ক্লাস মোড বন্ধ — স্বাভাবিক অ্যাপ লক সক্রিয় হয়েছে।'
+        : 'Class Mode OFF — standard Focus Lock active.',
+      'info'
+    );
+  }, [activeFocus, settings.language, showActionFeedback]);
+
   const startBreakFocus = useCallback(
     (isLong = false) => {
       if (!activeFocus) return;
+      const nowMs = Date.now();
+      const snap = computeFocusSnapshot(activeFocus, nowMs);
       const mins = isLong ? settings.long_break_mins : settings.default_break_mins;
       breakDoneNotifiedRef.current = false;
-      syncFocusLockServerState(activeFocus.sessionId, {
+      syncFocusLockServerState(snap.sessionId, {
         is_break: true,
         is_paused: false,
-        remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
+        remaining_seconds: Math.max(0, snap.plannedSeconds - snap.elapsedSeconds),
       });
-      setActiveFocus((prev) => (prev ? { ...prev, isBreak: true, breakRemainingSeconds: mins * 60 } : null));
+      setActiveFocus((prev) => {
+        if (!prev) return null;
+        const cur = computeFocusSnapshot(prev, nowMs);
+        const elapsedTotalMs = cur.isRunning
+          ? (cur.accumulatedElapsedMs ?? cur.elapsedSeconds * 1000) + (cur.segmentStartedAtMs ? Math.max(0, nowMs - cur.segmentStartedAtMs) : 0)
+          : (cur.accumulatedElapsedMs ?? cur.elapsedSeconds * 1000);
+        return {
+          ...cur,
+          isBreak: true,
+          accumulatedElapsedMs: elapsedTotalMs,
+          elapsedSeconds: Math.floor(elapsedTotalMs / 1000),
+          segmentStartedAtMs: null,
+          pausedAtMs: null,
+          breakEndsAtMs: nowMs + mins * 60 * 1000,
+          breakRemainingSeconds: mins * 60,
+        };
+      });
       setWellbeingPromptVisible(false);
       showActionFeedback(
         settings.language === 'bn' ? `${mins} মিনিটের বিরতি শুরু হয়েছে।` : `${mins}-minute break started.`,
@@ -877,13 +1073,25 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
 
   const endBreakFocus = useCallback(() => {
     if (!activeFocus) return;
+    const nowMs = Date.now();
     breakDoneNotifiedRef.current = false;
     syncFocusLockServerState(activeFocus.sessionId, {
       is_break: false,
       is_paused: !activeFocus.isRunning,
       remaining_seconds: Math.max(0, activeFocus.plannedSeconds - activeFocus.elapsedSeconds),
     });
-    setActiveFocus((prev) => (prev ? { ...prev, isBreak: false, breakRemainingSeconds: 0 } : null));
+    setActiveFocus((prev) =>
+      prev
+        ? {
+            ...prev,
+            isBreak: false,
+            breakEndsAtMs: null,
+            breakRemainingSeconds: 0,
+            segmentStartedAtMs: prev.isRunning ? nowMs : null,
+            pausedAtMs: prev.isRunning ? null : nowMs,
+          }
+        : null
+    );
     showActionFeedback(
       settings.language === 'bn' ? 'বিরতি শেষ, ফোকাস আবার চালু হয়েছে।' : 'Break ended, focus resumed.'
     );
@@ -892,14 +1100,15 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
   const finishFocusSession = useCallback(
     async (opts: FinishFocusOpts) => {
       if (!activeFocus) return;
+      const finalSnap = computeFocusSnapshot(activeFocus, Date.now());
       try {
-        await apiFetch(`/api/focus/${activeFocus.sessionId}/finish`, {
+        await apiFetch(`/api/focus/${finalSnap.sessionId}/finish`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            actual_seconds: activeFocus.elapsedSeconds,
-            paused_seconds: activeFocus.pausedSeconds,
-            distraction_count: activeFocus.distractionCount,
+            actual_seconds: finalSnap.elapsedSeconds,
+            paused_seconds: finalSnap.pausedSeconds,
+            distraction_count: finalSnap.distractionCount,
             outcome: opts.outcome,
             notes: opts.notes || '',
             markTaskCompleted: Boolean(opts.markTaskCompleted),
@@ -915,6 +1124,11 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
       if (wakeLockRef.current) {
         wakeLockRef.current.release().catch(() => {});
         wakeLockRef.current = null;
+      }
+      try {
+        localStorage.removeItem(getFocusStorageKey(user.uid));
+      } catch {
+        // ignore
       }
       hiddenAtRef.current = null;
       setActiveFocus(null);
@@ -936,7 +1150,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         opts.outcome === 'cancelled' ? 'info' : 'success'
       );
     },
-    [activeFocus, bumpDataVersion, settings.language, showActionFeedback]
+    [activeFocus, bumpDataVersion, settings.language, showActionFeedback, user.uid]
   );
 
   if (storeError) {
@@ -1001,6 +1215,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         dismissWellbeingPrompt: () => setWellbeingPromptVisible(false),
         startFocusSession,
         togglePauseFocus,
+        toggleClassModeFocus,
         startBreakFocus,
         endBreakFocus,
         finishFocusSession,

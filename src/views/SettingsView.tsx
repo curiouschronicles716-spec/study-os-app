@@ -383,9 +383,9 @@ export const SettingsView: React.FC = () => {
               onChange={(e) => updateSettings({ focus_enforcement_level: Number(e.target.value) })}
               className="w-full min-w-0 max-w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 truncate"
             >
-              <option value={1}>{isBn ? 'লেভেল ১ — বেসিক ফোকাস টাইমার' : 'Level 1 — Basic Focus'}</option>
-              <option value={2}>{isBn ? 'লেভেল ২ — ট্যাব/অ্যাপ সুইচ মনিটরিং' : 'Level 2 — Focus Monitoring (Visibility Guard)'}</option>
-              <option value={3}>{isBn ? 'লেভেল ৩ — কঠোর সেশন লক ও অ্যান্ড্রয়েড ব্লক' : 'Level 3 — Strict Session Lock & App Blocker'}</option>
+              <option value={1}>{isBn ? 'লেভেল ১ — বেসিক ফোকাস (ব্যাকগ্রাউন্ড টাইমার, কোনো অ্যালার্ট নেই)' : 'Level 1 — Basic Focus (Background timer, no alerts)'}</option>
+              <option value={2}>{isBn ? 'লেভেল ২ — ব্যালেন্সড ফোকাস (ক্লাস অ্যাপ সুইচে অ্যালার্ট দেবে না)' : 'Level 2 — Balanced Focus (Silent on app switch)'}</option>
+              <option value={3}>{isBn ? 'লেভেল ৩ — কঠোর সেশন লক ও অ্যালার্ট (অ্যাপ ব্লকার)' : 'Level 3 — Strict Session Lock & Switch Alerts'}</option>
             </select>
           </label>
 
@@ -638,12 +638,20 @@ export const SettingsView: React.FC = () => {
         </div>
 
         <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className={`w-4 h-4 ${aiStatus?.keyConfigured ? 'text-emerald-600' : 'text-amber-500'}`} />
+          <div className="flex items-start gap-2">
+            <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${aiStatus?.keyConfigured ? 'text-emerald-600' : 'text-amber-500'}`} />
             <span>
               {aiStatus?.keyConfigured
-                ? isBn ? 'সার্ভার-সাইড Gemini API কী সংযুক্ত আছে (Settings > Secrets)' : 'Server-side Gemini API key active (managed via Secrets)'
-                : isBn ? 'GEMINI_API_KEY সেট করা নেই — Settings > Secrets থেকে সেট করুন' : 'GEMINI_API_KEY not found in server Secrets'}
+                ? isBn
+                  ? 'সার্ভার-সাইড Gemini API কী সংযুক্ত আছে (Settings > Secrets)'
+                  : 'Server-side Gemini API key active (managed via Secrets)'
+                : nativeCaps.isNativeAndroid
+                ? isBn
+                  ? 'Android APK-তে AI ব্যবহার করতে ব্যাকএন্ড সার্ভার ডিপ্লয় করে (GEMINI_API_KEY সহ) GitHub Secrets-এ VITE_API_BASE_URL সেট করুন।'
+                  : 'For AI inside the Android APK, deploy the backend server (with GEMINI_API_KEY) and set VITE_API_BASE_URL in GitHub Secrets.'
+                : isBn
+                ? 'GEMINI_API_KEY সেট করা নেই — Settings > Secrets থেকে সার্ভার সিক্রেটে সেট করুন'
+                : 'GEMINI_API_KEY not found in server Secrets — configure it in Settings > Secrets'}
             </span>
           </div>
           {aiStatus && (
