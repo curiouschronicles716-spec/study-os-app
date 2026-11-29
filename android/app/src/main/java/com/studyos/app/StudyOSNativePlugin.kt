@@ -48,26 +48,7 @@ class StudyOSNativePlugin : Plugin() {
     }
 
     private fun hasUsageAccessInternal(): Boolean {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            appOps.unsafeCheckOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            appOps.checkOpNoThrow(
-                AppOpsManager.OPSTR_GET_USAGE_STATS,
-                Process.myUid(),
-                context.packageName
-            )
-        }
-        if (mode == AppOpsManager.MODE_ALLOWED) return true
-        if (mode == AppOpsManager.MODE_DEFAULT) {
-            return context.checkCallingOrSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
-        }
-        return false
+        return FocusPrefsHelper.hasUsageAccess(context)
     }
 
     private fun isAccessibilityEnabledInternal(): Boolean {
@@ -83,10 +64,18 @@ class StudyOSNativePlugin : Plugin() {
                 }
             }
         }
-        if (listedInActiveManager && FocusBlockerAccessibilityService.isServiceConnected) {
-            return true
-        }
         return FocusBlockerAccessibilityService.isServiceConnected || listedInActiveManager
+    }
+
+    private fun hasOverlayPermissionInternal(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return Settings.canDrawOverlays(context)
+    }
+
+    private fun isXiaomiDeviceInternal(): Boolean {
+        val manu = (Build.MANUFACTURER ?: "").lowercase()
+        val brand = (Build.BRAND ?: "").lowercase()
+        return manu.contains("xiaomi") || brand.contains("xiaomi") || brand.contains("redmi") || brand.contains("poco")
     }
 
     private fun hasNotificationPermissionInternal(): Boolean {
@@ -181,11 +170,77 @@ class StudyOSNativePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun openOverlayPermissionSettings(call: PluginCall) {
+        val ret = JSObject()
+        try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:${context.packageName}")
+                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            context.startActivity(intent)
+            ret.put("opened", true)
+        } catch (_: Exception) {
+            ret.put("opened", false)
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun openMiuiPermissionsSettings(call: PluginCall) {
+        val ret = JSObject()
+        val candidates = listOf(
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                putExtra("extra_pkgname", context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent().apply {
+                setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+        var opened = false
+        for (intent in candidates) {
+            try {
+                context.startActivity(intent)
+                opened = true
+                break
+            } catch (_: Exception) {
+                // try next candidate
+            }
+        }
+        ret.put("opened", opened)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun getNativeCapabilities(call: PluginCall) {
         val ret = JSObject()
+        val usageOk = hasUsageAccessInternal()
+        val accOk = isAccessibilityEnabledInternal()
+        val overlayOk = hasOverlayPermissionInternal()
         ret.put("isNativeAndroid", true)
-        ret.put("usageAccessGranted", hasUsageAccessInternal())
-        ret.put("accessibilityEnabled", isAccessibilityEnabledInternal())
+        ret.put("usageAccessGranted", usageOk)
+        ret.put("accessibilityEnabled", accOk)
+        ret.put("overlayPermissionGranted", overlayOk)
+        ret.put("focusGuardReady", accOk || (usageOk && overlayOk))
+        ret.put("focusGuardRunning", FocusGuardService.isRunning)
+        ret.put("isXiaomiDevice", isXiaomiDeviceInternal())
         ret.put("notificationsGranted", hasNotificationPermissionInternal())
         ret.put("batteryOptimizationIgnored", isIgnoringBatteryOptimizationsInternal())
         call.resolve(ret)
@@ -462,6 +517,12 @@ class StudyOSNativePlugin : Plugin() {
             .putString(KEY_TASK_TITLE, taskTitle)
             .putLong(KEY_UNLOCK_UNTIL_MS, unlockUntilMs)
             .commit()
+
+        if (active) {
+            FocusGuardService.start(context, taskTitle)
+        } else {
+            FocusGuardService.stop(context)
+        }
 
         val ret = JSObject()
         ret.put("ok", true)

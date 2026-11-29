@@ -11,6 +11,10 @@ export interface NativeCapabilities {
   isNativeAndroid: boolean;
   usageAccessGranted: boolean;
   accessibilityEnabled: boolean;
+  overlayPermissionGranted?: boolean;
+  focusGuardReady?: boolean;
+  focusGuardRunning?: boolean;
+  isXiaomiDevice?: boolean;
   notificationsGranted: boolean;
   batteryOptimizationIgnored: boolean;
 }
@@ -23,6 +27,8 @@ interface StudyOSNativePluginInterface {
   isAccessibilityServiceEnabled(): Promise<{ enabled: boolean }>;
   openAccessibilitySettings(): Promise<{ opened: boolean }>;
   openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
+  openOverlayPermissionSettings(): Promise<{ opened: boolean }>;
+  openMiuiPermissionsSettings(): Promise<{ opened: boolean }>;
   hasNotificationPermission(): Promise<{ granted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   showLocalNotification(options: {
@@ -66,6 +72,10 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       isNativeAndroid: false,
       usageAccessGranted: false,
       accessibilityEnabled: false,
+      overlayPermissionGranted: false,
+      focusGuardReady: false,
+      focusGuardRunning: false,
+      isXiaomiDevice: false,
       notificationsGranted: false,
       batteryOptimizationIgnored: true,
     };
@@ -77,6 +87,10 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       isNativeAndroid: true,
       usageAccessGranted: false,
       accessibilityEnabled: false,
+      overlayPermissionGranted: false,
+      focusGuardReady: false,
+      focusGuardRunning: false,
+      isXiaomiDevice: false,
       notificationsGranted: false,
       batteryOptimizationIgnored: false,
     };
@@ -107,6 +121,26 @@ export async function openBatteryOptimizationSettings(): Promise<boolean> {
   if (!isNativeAndroid()) return false;
   try {
     const res = await StudyOSNativePlugin.openBatteryOptimizationSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openOverlayPermissionSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.openOverlayPermissionSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
+export async function openMiuiPermissionsSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.openMiuiPermissionsSettings();
     return Boolean(res?.opened);
   } catch {
     return false;

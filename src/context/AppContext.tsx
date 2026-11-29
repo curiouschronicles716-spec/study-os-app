@@ -396,6 +396,11 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
   // Apply theme cleanly & lock color-scheme so mobile OS Dark Mode never overrides app Light Mode
   useEffect(() => {
     const applyTheme = (theme: AppTheme) => {
+      try {
+        localStorage.setItem('studyos_theme', theme);
+      } catch {
+        // ignore storage errors
+      }
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const shouldDark = theme === 'dark' || (theme === 'system' && prefersDark);
       document.documentElement.classList.toggle('dark', shouldDark);
@@ -740,7 +745,17 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
       ? 'ফোকাস মোড ও অ্যাপ লক চালু আছে'
       : 'Focus Mode & App Lock active';
 
-    showNativeFocusOngoingNotification(activeFocus.taskTitle, bodyText);
+    const wantsLock = Boolean(
+      activeFocus.isRunning &&
+        !activeFocus.classMode &&
+        (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
+    );
+    const inBreakWithUnlock = Boolean(activeFocus.isBreak && settings.unlock_during_breaks === 1);
+    const nativeGuardActive = wantsLock && (!activeFocus.isBreak || inBreakWithUnlock);
+
+    if (!nativeGuardActive) {
+      showNativeFocusOngoingNotification(activeFocus.taskTitle, bodyText);
+    }
 
     if (activeFocus.isBreak && activeFocus.breakEndsAtMs && activeFocus.breakEndsAtMs > Date.now() + 2000) {
       cancelNativeNotification(FOCUS_COMPLETE_ALARM_ID);

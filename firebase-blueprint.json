@@ -402,6 +402,7 @@
         "difficulty": { "type": "string", "maxLength": 24 },
         "notes": { "type": "string", "maxLength": 4000 },
         "source": { "type": "string", "maxLength": 40 },
+        "stars": { "type": "number", "description": "Difficulty/importance star rating (0-5)" },
         "reviewCount": { "type": "number" },
         "lastReviewedAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },

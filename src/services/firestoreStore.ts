@@ -1853,7 +1853,10 @@ export class FirestoreStore {
       const b = parseBody();
       const subjects = Array.isArray(b.subjects) ? b.subjects : [];
       if (subjects.length === 0) return { status: 400, body: { error: 'No subjects provided' } };
+      const updateExistingMeta = Boolean(b.updateExistingMeta);
       const palette = ['#0D9488', '#2563EB', '#7C3AED', '#D97706', '#16A34A', '#DC2626'];
+      let addedSubjects = 0;
+      let addedChapters = 0;
       let addedTopics = 0;
 
       for (const s of subjects) {
@@ -1866,33 +1869,37 @@ export class FirestoreStore {
           subj = {
             id: sid,
             name: sName.slice(0, 180),
-            code: String(s.code || '').slice(0, 8),
+            code: String(s.code || '').slice(0, 16),
             color: palette[maxS % palette.length],
             sortOrder: maxS + 1,
             description: '',
           };
           this.subjects.push(subj);
           await this.putDoc('subjects', sid, subj);
+          addedSubjects += 1;
         }
 
         const chapters = Array.isArray(s.chapters) ? s.chapters : [];
         for (const c of chapters) {
           if (!c?.name) continue;
           const cName = String(c.name).trim();
+          const szRaw = String(c.size_level ?? c.sizeLevel ?? 'medium').toLowerCase();
+          const dfRaw = String(c.difficulty ?? 'medium').toLowerCase();
+          const sz = szRaw === 'small' || szRaw === 'large' ? szRaw : 'medium';
+          const df = dfRaw === 'easy' || dfRaw === 'hard' ? dfRaw : 'medium';
+
           let chap = this.chapters.find((x) => Number(x.subjectId) === Number(subj!.id) && String(x.name).toLowerCase() === cName.toLowerCase());
           if (!chap) {
             const maxC = this.chapters.filter((x) => Number(x.subjectId) === Number(subj!.id)).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
             const cid = this.genId();
-            const sz = String(c.size_level ?? c.sizeLevel ?? 'medium').toLowerCase();
-            const df = String(c.difficulty ?? 'medium').toLowerCase();
             chap = {
               id: cid,
               subjectId: Number(subj.id),
               name: cName.slice(0, 220),
               sortOrder: maxC + 1,
               description: '',
-              sizeLevel: sz === 'small' || sz === 'large' ? sz : 'medium',
-              difficulty: df === 'easy' || df === 'hard' ? df : 'medium',
+              sizeLevel: sz,
+              difficulty: df,
               progClass: false,
               progNote: false,
               progBook1: false,
@@ -1902,17 +1909,28 @@ export class FirestoreStore {
             };
             this.chapters.push(chap);
             await this.putDoc('chapters', cid, chap);
+            addedChapters += 1;
+          } else if (updateExistingMeta && (chap.sizeLevel !== sz || chap.difficulty !== df)) {
+            chap.sizeLevel = sz;
+            chap.difficulty = df;
+            await this.patchDoc('chapters', chap.id, { sizeLevel: sz, difficulty: df });
           }
 
           const topics = Array.isArray(c.topics) ? c.topics : [];
           for (const t of topics) {
             if (!t?.name) continue;
+            const tName = String(t.name).trim();
+            if (!tName) continue;
+            const existingTopic = this.topics.find(
+              (x) => Number(x.chapterId) === Number(chap!.id) && String(x.name).toLowerCase() === tName.toLowerCase()
+            );
+            if (existingTopic) continue;
             const maxT = this.topics.filter((x) => Number(x.chapterId) === Number(chap!.id)).reduce((m, x) => Math.max(m, Number(x.sortOrder || 0)), 0);
             const tid = this.genId();
             const tDoc = {
               id: tid,
               chapterId: Number(chap.id),
-              name: String(t.name).trim().slice(0, 240),
+              name: tName.slice(0, 240),
               description: '',
               estimatedMinutes: Number(t.estimatedMinutes || t.estimated_minutes || 90),
               actualMinutes: 0,
@@ -1932,7 +1950,7 @@ export class FirestoreStore {
           }
         }
       }
-      return { status: 200, body: { ok: true, addedTopics } };
+      return { status: 200, body: { ok: true, addedSubjects, addedChapters, addedTopics } };
     }
 
     // 5. Timeline & Examinations
@@ -2859,7 +2877,7 @@ export class FirestoreStore {
       const chapMap = new Map(this.chapters.map((c) => [Number(c.id), c]));
       const subjMap = new Map(this.subjects.map((s) => [Number(s.id), s]));
       const cards = [...this.flashcards]
-        .sort((a, b) => Number(b.id) - Number(a.id))
+        .sort((a, b) => Number(b.stars ?? 0) - Number(a.stars ?? 0) || Number(b.id) - Number(a.id))
         .map((f) => {
           const t = f.topicId ? topicMap.get(Number(f.topicId)) : undefined;
           const cid = f.chapterId ?? t?.chapterId ?? null;
@@ -2879,6 +2897,7 @@ export class FirestoreStore {
             difficulty: String(f.difficulty || 'medium'),
             notes: String(f.notes || ''),
             source: String(f.source || 'manual'),
+            stars: clamp(Number(f.stars ?? 0), 0, 5),
             review_count: Number(f.reviewCount ?? 0),
             last_reviewed_at: f.lastReviewedAt ?? null,
           };
@@ -2901,6 +2920,7 @@ export class FirestoreStore {
         difficulty: String(b.difficulty || 'medium').slice(0, 24),
         notes: String(b.notes || '').slice(0, 4000),
         source: String(b.source || 'manual').slice(0, 40),
+        stars: clamp(Number(b.stars ?? 0), 0, 5),
         reviewCount: 0,
         lastReviewedAt: null,
       };
@@ -2926,6 +2946,7 @@ export class FirestoreStore {
           difficulty: String(c.difficulty || 'medium').slice(0, 24),
           notes: '',
           source: 'ai_approved',
+          stars: clamp(Number(c.stars ?? 0), 0, 5),
           reviewCount: 0,
           lastReviewedAt: null,
         };
@@ -2948,6 +2969,22 @@ export class FirestoreStore {
     }
 
     const fcMatch = pathname.match(/^\/flashcards\/(\d+)$/);
+    if (fcMatch && method === 'PUT') {
+      const id = Number(fcMatch[1]);
+      const card = this.flashcards.find((f) => Number(f.id) === id);
+      if (!card) return { status: 404, body: { error: 'Flashcard not found' } };
+      const b = parseBody();
+      const patch: AnyDoc = {};
+      if (b.stars !== undefined) patch.stars = clamp(Number(b.stars), 0, 5);
+      if (b.question !== undefined) patch.question = String(b.question).slice(0, 4000);
+      if (b.answer !== undefined) patch.answer = String(b.answer).slice(0, 4000);
+      if (b.difficulty !== undefined) patch.difficulty = String(b.difficulty).slice(0, 24);
+      if (b.notes !== undefined) patch.notes = String(b.notes).slice(0, 4000);
+      Object.assign(card, patch);
+      await this.patchDoc('flashcards', id, patch);
+      return { status: 200, body: { ok: true, stars: Number(card.stars ?? 0) } };
+    }
+
     if (fcMatch && method === 'DELETE') {
       const id = Number(fcMatch[1]);
       this.flashcards = this.flashcards.filter((f) => Number(f.id) !== id);

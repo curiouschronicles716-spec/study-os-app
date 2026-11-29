@@ -5,6 +5,8 @@ import {
   Brain,
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   FlipHorizontal,
   GitBranch,
   ImagePlus,
@@ -12,10 +14,13 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
+  Star,
   Trash2,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import type { SubjectItem } from '../types/study';
 import { apiFetch } from '../utils/apiClient';
@@ -48,8 +53,11 @@ interface Flashcard {
   question: string;
   answer: string;
   difficulty: string;
+  stars?: number;
   review_count: number;
 }
+
+type RecallQuestionType = 'mcq_no_option' | 'short_question' | 'mcq_with_option';
 
 interface MistakeRecord {
   id: number;
@@ -95,16 +103,33 @@ export const RevisionView: React.FC = () => {
   const [fcSubjectId, setFcSubjectId] = useState('');
   const [fcChapterId, setFcChapterId] = useState('');
   const [fcTopicId, setFcTopicId] = useState('');
+  const [fcStars, setFcStars] = useState(0);
   const [fcFilterSubjectId, setFcFilterSubjectId] = useState('');
   const [fcFilterChapterId, setFcFilterChapterId] = useState('');
   const [fcSourceMaterial, setFcSourceMaterial] = useState('');
   const [suggestedCards, setSuggestedCards] = useState<Array<{ question: string; answer: string; difficulty: string }>>([]);
 
-  // AI Topic Recall
+  // Quick Revision animated deck modal
+  const [qrOpen, setQrOpen] = useState(false);
+  const [qrStage, setQrStage] = useState<'picker' | 'deck' | 'done'>('picker');
+  const [qrSubjectId, setQrSubjectId] = useState('');
+  const [qrChapterId, setQrChapterId] = useState('');
+  const [qrDeck, setQrDeck] = useState<Flashcard[]>([]);
+  const [qrIndex, setQrIndex] = useState(0);
+  const [qrFlipped, setQrFlipped] = useState(false);
+  const [qrDirection, setQrDirection] = useState<1 | -1>(1);
+  const [qrReviewedCount, setQrReviewedCount] = useState(0);
+
+  // AI Chapter/Topic Recall
+  const [recallSubjectId, setRecallSubjectId] = useState('');
+  const [recallChapterId, setRecallChapterId] = useState('');
   const [recallTopicId, setRecallTopicId] = useState('');
+  const [recallQuestionType, setRecallQuestionType] = useState<RecallQuestionType>('short_question');
   const [recallNotes, setRecallNotes] = useState('');
   const [recallNoteImages, setRecallNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
   const [recallCurQ, setRecallCurQ] = useState('');
+  const [recallOptions, setRecallOptions] = useState<string[]>([]);
+  const [recallSelectedOptIdx, setRecallSelectedOptIdx] = useState<number | null>(null);
   const [recallUserAns, setRecallUserAns] = useState('');
   const [recallFeedback, setRecallFeedback] = useState<{
     evaluation: string;
@@ -112,6 +137,8 @@ export const RevisionView: React.FC = () => {
     correction: string;
     weakConceptSummary: string;
     nextQuestion: string;
+    options?: string[];
+    correctOptionIndex?: number;
   } | null>(null);
   const [recallLoading, setRecallLoading] = useState(false);
 
@@ -264,16 +291,114 @@ export const RevisionView: React.FC = () => {
     }
   };
 
+  const sortByStarsDesc = (a: Flashcard, b: Flashcard) =>
+    Number(b.stars ?? 0) - Number(a.stars ?? 0) || b.id - a.id;
+
+  const updateFlashcardStars = async (cardId: number, nextStars: number) => {
+    const clamped = Math.max(0, Math.min(5, Math.round(nextStars)));
+    const prevCards = flashcards;
+    const prevDeck = qrDeck;
+    setFlashcards((cur) =>
+      cur.map((c) => (c.id === cardId ? { ...c, stars: clamped } : c)).sort(sortByStarsDesc)
+    );
+    setQrDeck((cur) => cur.map((c) => (c.id === cardId ? { ...c, stars: clamped } : c)));
+    try {
+      const res = await apiFetch(`/api/flashcards/${cardId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stars: clamped }),
+      });
+      if (!res.ok) throw new Error('Star update failed');
+      bumpDataVersion();
+    } catch {
+      setFlashcards(prevCards);
+      setQrDeck(prevDeck);
+      showActionFeedback(isBn ? 'স্টার সংরক্ষণ করা যায়নি।' : 'Could not update stars.', 'error');
+    }
+  };
+
+  const openQuickRevisionModal = () => {
+    const validSubj = fcFilterSubjectId && fcFilterSubjectId !== '__unassigned__' ? fcFilterSubjectId : '';
+    const validChap = fcFilterChapterId && fcFilterChapterId !== '__unassigned__' ? fcFilterChapterId : '';
+    setQrSubjectId(validSubj);
+    setQrChapterId(validChap);
+    setQrStage('picker');
+    setQrFlipped(false);
+    setQrIndex(0);
+    setQrReviewedCount(0);
+    setQrOpen(true);
+  };
+
+  const startQuickRevisionDeck = (subjectIdStr: string, chapterIdStr: string) => {
+    const cards = flashcards
+      .filter((fc) => {
+        if (chapterIdStr && chapterIdStr !== '__all__') {
+          return String(fc.chapter_id || '') === chapterIdStr;
+        }
+        if (subjectIdStr) {
+          return String(fc.subject_id || '') === subjectIdStr;
+        }
+        return false;
+      })
+      .sort(sortByStarsDesc);
+
+    if (cards.length === 0) {
+      showActionFeedback(
+        isBn ? 'এই অধ্যায়ে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।' : 'No flashcards found for this chapter.',
+        'error'
+      );
+      return;
+    }
+    setQrDeck(cards);
+    setQrIndex(0);
+    setQrFlipped(false);
+    setQrDirection(1);
+    setQrReviewedCount(0);
+    setQrStage('deck');
+  };
+
+  const handleQuickRevFlip = async () => {
+    const card = qrDeck[qrIndex];
+    if (!card) return;
+    const nextFlipped = !qrFlipped;
+    setQrFlipped(nextFlipped);
+    if (nextFlipped) {
+      setQrReviewedCount((c) => c + 1);
+      await apiFetch(`/api/flashcards/${card.id}/review`, { method: 'PUT' });
+      setFlashcards((cur) =>
+        cur.map((item) =>
+          item.id === card.id ? { ...item, review_count: (item.review_count || 0) + 1 } : item
+        )
+      );
+    }
+  };
+
+  const handleQuickRevStep = (delta: 1 | -1) => {
+    if (delta === -1 && qrIndex === 0) return;
+    setQrDirection(delta);
+    if (delta === 1 && qrIndex >= qrDeck.length - 1) {
+      setQrStage('done');
+      bumpDataVersion();
+      return;
+    }
+    setQrFlipped(false);
+    setQrIndex((idx) => Math.max(0, Math.min(qrDeck.length - 1, idx + delta)));
+  };
+
   const handleSuggestFlashcards = async () => {
     if (!fcSourceMaterial.trim()) return;
     setRecallLoading(true);
     setAiError('');
     try {
       const topicObj = allTopics.find((tp) => tp.id === Number(fcTopicId));
+      const chapObj = allChapters.find((c) => c.id === Number(fcChapterId));
       const res = await apiFetch('/api/ai/suggest-flashcards', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topicName: topicObj?.name || 'Study Topic', material: fcSourceMaterial }),
+        body: JSON.stringify({
+          topicName: topicObj?.name || chapObj?.name || 'Study Chapter',
+          material: fcSourceMaterial,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -374,19 +499,30 @@ export const RevisionView: React.FC = () => {
   };
 
   const handleTopicRecall = async (isAnswer: boolean) => {
+    const chapterObj = allChapters.find((c) => c.id === Number(recallChapterId));
     const topicObj = allTopics.find((tp) => tp.id === Number(recallTopicId));
-    if (!topicObj) return;
+    if (!chapterObj && !topicObj) return;
+    const effectiveSubjectName = topicObj?.subjectName || chapterObj?.subjectName || '';
+    const effectiveChapterName = topicObj?.chapterName || chapterObj?.name || '';
+    const effectiveTopicName = topicObj?.name || '';
+    const submittedAnswer =
+      isAnswer && recallQuestionType === 'mcq_with_option' && recallSelectedOptIdx !== null && recallOptions[recallSelectedOptIdx]
+        ? `${['A', 'B', 'C', 'D'][recallSelectedOptIdx]}. ${recallOptions[recallSelectedOptIdx]}`
+        : recallUserAns;
+
     setRecallLoading(true);
     setAiError('');
     try {
       let res: Response;
       if (recallNoteImages.length > 0) {
         const fd = new FormData();
-        fd.append('topicName', topicObj.name);
-        fd.append('subjectName', topicObj.subjectName);
+        fd.append('subjectName', effectiveSubjectName);
+        fd.append('chapterName', effectiveChapterName);
+        fd.append('topicName', effectiveTopicName);
+        fd.append('questionType', recallQuestionType);
         fd.append('notes', recallNotes);
         if (isAnswer && recallCurQ) fd.append('previousQuestion', recallCurQ);
-        if (isAnswer && recallUserAns) fd.append('userAnswer', recallUserAns);
+        if (isAnswer && submittedAnswer) fd.append('userAnswer', submittedAnswer);
         for (const img of recallNoteImages) {
           fd.append('images', img.file);
         }
@@ -396,11 +532,13 @@ export const RevisionView: React.FC = () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            topicName: topicObj.name,
-            subjectName: topicObj.subjectName,
+            subjectName: effectiveSubjectName,
+            chapterName: effectiveChapterName,
+            topicName: effectiveTopicName,
+            questionType: recallQuestionType,
             notes: recallNotes,
             previousQuestion: isAnswer ? recallCurQ : undefined,
-            userAnswer: isAnswer ? recallUserAns : undefined,
+            userAnswer: isAnswer ? submittedAnswer : undefined,
           }),
         });
       }
@@ -408,6 +546,8 @@ export const RevisionView: React.FC = () => {
       if (!res.ok) throw new Error(data.error || 'Failed');
       setRecallFeedback(data);
       setRecallCurQ(data.nextQuestion || '');
+      setRecallOptions(Array.isArray(data.options) ? data.options.map(String) : []);
+      setRecallSelectedOptIdx(null);
       setRecallUserAns('');
       showActionFeedback(
         isAnswer
@@ -428,12 +568,19 @@ export const RevisionView: React.FC = () => {
     setRecallLoading(true);
     setAiError('');
     try {
+      const chapterObj = allChapters.find((c) => c.id === Number(recallChapterId));
       const topicObj = allTopics.find((tp) => tp.id === Number(recallTopicId));
+      const effectiveSubjectName = topicObj?.subjectName || chapterObj?.subjectName || '';
+      const effectiveChapterName = topicObj?.chapterName || chapterObj?.name || 'Selected Chapter';
+      const effectiveTopicName = topicObj?.name || '';
+
       let res: Response;
       if (dumpNoteImages.length > 0) {
         const fd = new FormData();
         fd.append('mode', mode);
-        fd.append('topicName', topicObj?.name || 'Selected Topic');
+        fd.append('subjectName', effectiveSubjectName);
+        fd.append('chapterName', effectiveChapterName);
+        fd.append('topicName', effectiveTopicName);
         fd.append('referenceNotes', dumpReference);
         fd.append('userText', dumpText);
         for (const img of dumpNoteImages) {
@@ -446,7 +593,9 @@ export const RevisionView: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             mode,
-            topicName: topicObj?.name || 'Selected Topic',
+            subjectName: effectiveSubjectName,
+            chapterName: effectiveChapterName,
+            topicName: effectiveTopicName,
             referenceNotes: dumpReference,
             userText: dumpText,
           }),
@@ -462,6 +611,7 @@ export const RevisionView: React.FC = () => {
           topic_id: topicObj?.id || null,
           mode,
           prompt_or_notes: [
+            chapterObj ? `[Chapter: ${chapterObj.subjectName} — ${chapterObj.name}]` : '',
             dumpReference.trim(),
             dumpNoteImages.length > 0 ? `[${dumpNoteImages.length} note photo(s) attached]` : '',
           ]
@@ -784,7 +934,7 @@ export const RevisionView: React.FC = () => {
           <div className="flex flex-wrap gap-1.5">
             {[
               ['flashcards', isBn ? 'ফ্ল্যাশকার্ড' : 'Flashcards', FlipHorizontal],
-              ['topic_recall', isBn ? 'AI টপিক রিকল' : 'AI Topic Recall', MessageSquare],
+              ['topic_recall', isBn ? 'AI রিকল' : 'AI Recall', MessageSquare],
               ['brain_dump', isBn ? 'ব্রেইন ডাম্প / ব্লার্টিং' : 'Brain Dump / Blurting', Brain],
               ['teach_back', isBn ? 'টিচ-ব্যাক (ব্যাখ্যা)' : 'Teach-Back Recall', BookMarked],
               ['concept_map', isBn ? 'কনসেপ্ট ম্যাপ' : 'Concept Map', GitBranch],
@@ -817,15 +967,17 @@ export const RevisionView: React.FC = () => {
             );
             const fcFilterChapters = allChapters.filter((c) => !fcFilterSubjectId || c.subjectId === Number(fcFilterSubjectId));
 
-            const filteredFlashcards = flashcards.filter((fc) => {
-              if (fcFilterSubjectId === '__unassigned__') return !fc.subject_id;
-              if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) return false;
-              if (fcFilterChapterId === '__unassigned__') return !fc.chapter_id;
-              if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) return false;
-              return true;
-            });
+            const filteredFlashcards = flashcards
+              .filter((fc) => {
+                if (fcFilterSubjectId === '__unassigned__') return !fc.subject_id;
+                if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) return false;
+                if (fcFilterChapterId === '__unassigned__') return !fc.chapter_id;
+                if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) return false;
+                return true;
+              })
+              .sort(sortByStarsDesc);
 
-            // Group filteredFlashcards by Subject -> Chapter
+            // Group filteredFlashcards by Subject -> Chapter (cards inside each chapter sorted highest stars first)
             const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
             const fcSubjectGroupsMap = new Map<
               string,
@@ -939,6 +1091,32 @@ export const RevisionView: React.FC = () => {
                     placeholder={isBn ? 'উত্তর...' : 'Answer...'}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
+
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
+                      {isBn ? 'গুরুত্ব / স্টার (ঐচ্ছিক):' : 'Priority Stars:'}
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setFcStars(fcStars === n ? 0 : n)}
+                          aria-label={`${n} stars`}
+                          className="min-h-[34px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/30 cursor-pointer"
+                        >
+                          <Star
+                            className={`w-4 h-4 transition-colors ${
+                              n <= fcStars
+                                ? 'text-amber-500 fill-amber-400'
+                                : 'text-slate-300 dark:text-slate-600'
+                            }`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     onClick={async () => {
@@ -956,11 +1134,13 @@ export const RevisionView: React.FC = () => {
                             topic_id: fcTopicId ? Number(fcTopicId) : null,
                             question: fcQuestion,
                             answer: fcAnswer,
+                            stars: fcStars,
                           }),
                         });
                         if (!res.ok) throw new Error('Failed');
                         setFcQuestion('');
                         setFcAnswer('');
+                        setFcStars(0);
                         bumpDataVersion();
                         showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষিত হয়েছে।' : 'Flashcard saved.');
                       } catch {
@@ -1041,7 +1221,7 @@ export const RevisionView: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Subject & Chapter Filter Bar */}
+                  {/* Subject & Chapter Filter Bar + Quick Revision */}
                   <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
                     <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
                       <select
@@ -1078,7 +1258,7 @@ export const RevisionView: React.FC = () => {
                       </select>
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
                       {(fcFilterSubjectId || fcFilterChapterId) && (
                         <button
                           type="button"
@@ -1091,13 +1271,22 @@ export const RevisionView: React.FC = () => {
                           {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
                         </button>
                       )}
-                      <span className="text-xs font-mono tabular-nums text-slate-500 ml-auto">
+                      <span className="text-xs font-mono tabular-nums text-slate-500">
                         {filteredFlashcards.length} {isBn ? 'টি কার্ড' : 'cards'}
                       </span>
+                      <button
+                        type="button"
+                        disabled={flashcards.length === 0}
+                        onClick={openQuickRevisionModal}
+                        className="min-h-[42px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        <span>{isBn ? 'কুইক রিভিশন' : 'Quick Revision'}</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Grouped by Subject -> Chapter */}
+                  {/* Grouped by Subject -> Chapter (higher-starred cards always appear first) */}
                   {fcSubjectGroups.length === 0 ? (
                     <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
                       {t('noData')}
@@ -1128,61 +1317,90 @@ export const RevisionView: React.FC = () => {
                             </div>
 
                             <div className="space-y-4 min-w-0">
-                              {chapterGroups.map((cGroup) => (
-                                <div key={cGroup.key} className="space-y-2.5 min-w-0">
-                                  <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-                                    <span className="font-semibold truncate">{cGroup.chapterName}</span>
-                                    <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
-                                      {cGroup.items.length} {isBn ? 'টি' : 'cards'}
-                                    </span>
-                                  </div>
+                              {chapterGroups.map((cGroup) => {
+                                const sortedItems = [...cGroup.items].sort(sortByStarsDesc);
+                                return (
+                                  <div key={cGroup.key} className="space-y-2.5 min-w-0">
+                                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
+                                      <span className="font-semibold truncate">{cGroup.chapterName}</span>
+                                      <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
+                                        {sortedItems.length} {isBn ? 'টি' : 'cards'}
+                                      </span>
+                                    </div>
 
-                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-                                    {cGroup.items.map((fc) => {
-                                      const flipped = !!flippedCard[fc.id];
-                                      return (
-                                        <div
-                                          key={fc.id}
-                                          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 flex flex-col justify-between gap-2.5 min-w-0 break-words"
-                                        >
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                                      {sortedItems.map((fc) => {
+                                        const flipped = !!flippedCard[fc.id];
+                                        const cardStars = Number(fc.stars ?? 0);
+                                        return (
                                           <div
-                                            onClick={async () => {
-                                              setFlippedCard((p) => ({ ...p, [fc.id]: !flipped }));
-                                              if (!flipped) {
-                                                await apiFetch(`/api/flashcards/${fc.id}/review`, { method: 'PUT' });
-                                              }
-                                            }}
-                                            className="cursor-pointer min-h-[78px] min-w-0"
+                                            key={fc.id}
+                                            className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 min-w-0 break-words ${
+                                              cardStars > 0
+                                                ? 'border-amber-200 dark:border-amber-900/60 bg-amber-50/30 dark:bg-amber-950/10'
+                                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60'
+                                            }`}
                                           >
-                                            <span className="text-[11px] font-mono text-slate-400 block truncate">
-                                              {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
-                                              {fc.topic_name && ` · ${fc.topic_name}`}
-                                            </span>
-                                            <p className="text-sm font-medium mt-1.5 leading-relaxed break-words">
-                                              {flipped ? fc.answer : fc.question}
-                                            </p>
-                                          </div>
-                                          <div className="flex items-center justify-between text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
-                                            <span className="font-mono tabular-nums">Reviewed {fc.review_count}x</span>
-                                            <button
-                                              type="button"
+                                            <div
                                               onClick={async () => {
-                                                await apiFetch(`/api/flashcards/${fc.id}`, { method: 'DELETE' });
-                                                bumpDataVersion();
-                                                showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড মুছে ফেলা হয়েছে।' : 'Flashcard deleted.', 'info');
+                                                setFlippedCard((p) => ({ ...p, [fc.id]: !flipped }));
+                                                if (!flipped) {
+                                                  await apiFetch(`/api/flashcards/${fc.id}/review`, { method: 'PUT' });
+                                                }
                                               }}
-                                              aria-label={t('delete')}
-                                              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                              className="cursor-pointer min-h-[78px] min-w-0"
                                             >
-                                              <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
+                                              <span className="text-[11px] font-mono text-slate-400 block truncate">
+                                                {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
+                                                {fc.topic_name && ` · ${fc.topic_name}`}
+                                              </span>
+                                              <p className="text-sm font-medium mt-1.5 leading-relaxed break-words">
+                                                {flipped ? fc.answer : fc.question}
+                                              </p>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
+                                              <div className="flex items-center gap-0.5">
+                                                {[1, 2, 3, 4, 5].map((n) => (
+                                                  <button
+                                                    key={n}
+                                                    type="button"
+                                                    onClick={() => updateFlashcardStars(fc.id, cardStars === n ? 0 : n)}
+                                                    aria-label={`${n} stars`}
+                                                    className="min-h-[34px] min-w-[26px] flex items-center justify-center rounded-md hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                                                  >
+                                                    <Star
+                                                      className={`w-3.5 h-3.5 transition-colors ${
+                                                        n <= cardStars
+                                                          ? 'text-amber-500 fill-amber-400'
+                                                          : 'text-slate-300 dark:text-slate-600'
+                                                      }`}
+                                                    />
+                                                  </button>
+                                                ))}
+                                              </div>
+                                              <div className="flex items-center gap-1.5 shrink-0">
+                                                <span className="font-mono tabular-nums">Reviewed {fc.review_count}x</span>
+                                                <button
+                                                  type="button"
+                                                  onClick={async () => {
+                                                    await apiFetch(`/api/flashcards/${fc.id}`, { method: 'DELETE' });
+                                                    bumpDataVersion();
+                                                    showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড মুছে ফেলা হয়েছে।' : 'Flashcard deleted.', 'info');
+                                                  }}
+                                                  aria-label={t('delete')}
+                                                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                                                >
+                                                  <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                              </div>
+                                            </div>
                                           </div>
-                                        </div>
-                                      );
-                                    })}
+                                        );
+                                      })}
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         );
@@ -1194,221 +1412,434 @@ export const RevisionView: React.FC = () => {
             );
           })()}
 
-          {recallMode === 'topic_recall' && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
-              <h3 className="text-base font-semibold">{isBn ? 'AI টপিক রিকল (একবারে একটি প্রশ্ন)' : 'AI Topic Recall (One Question at a Time)'}</h3>
-              <select
-                value={recallTopicId}
-                onChange={(e) => setRecallTopicId(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
-              >
-                <option value="">{isBn ? 'একটি টপিক নির্বাচন করুন...' : 'Select a Master Syllabus topic...'}</option>
-                {allTopics.map((tp) => <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>)}
-              </select>
-              <div className="space-y-2.5">
-                <textarea
-                  rows={2}
-                  value={recallNotes}
-                  onChange={(e) => setRecallNotes(e.target.value)}
-                  placeholder={isBn ? 'ঐচ্ছিক: আপনার নোট/মূল পয়েন্ট দিন...' : 'Optional: supply notes for grounded questioning...'}
-                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                />
-                <div className="space-y-2">
-                  <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
-                    <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
-                      <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
-                      <span className="truncate">
-                        {isBn
-                          ? 'নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
-                          : 'Attach Note Photos (Optional · read by Gemini)'}
-                      </span>
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-                      {recallNoteImages.length}/4
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        void handleAttachNoteImages(e.target.files, 'recall');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {recallNoteImages.length > 0 && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {recallNoteImages.map((img, idx) => (
-                        <div
-                          key={img.previewUrl}
-                          className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
-                        >
-                          <img
-                            src={img.previewUrl}
-                            alt={`Note ${idx + 1}`}
-                            className="w-full h-24 object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeAttachedNoteImage(idx, 'recall')}
-                            aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
-                            className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+          {recallMode === 'topic_recall' && (() => {
+            const rChapters = allChapters.filter((c) => !recallSubjectId || c.subjectId === Number(recallSubjectId));
+            const rTopics = allTopics.filter((tp) => tp.chapterId === Number(recallChapterId));
+            return (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
+                <h3 className="text-base font-semibold">
+                  {isBn ? 'AI রিকল (একবারে একটি প্রশ্ন)' : 'AI Recall (One Question at a Time)'}
+                </h3>
+
+                {/* Subject (filter) -> Chapter (primary) -> Topic (optional) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+                  <select
+                    value={recallSubjectId}
+                    onChange={(e) => {
+                      setRecallSubjectId(e.target.value);
+                      setRecallChapterId('');
+                      setRecallTopicId('');
+                    }}
+                    className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+                  >
+                    <option value="">{isBn ? 'সব বিষয় (ফিল্টার)' : 'All Subjects (Filter)'}</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={String(s.id)}>{s.name}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={recallChapterId}
+                    onChange={(e) => {
+                      const cid = e.target.value;
+                      setRecallChapterId(cid);
+                      setRecallTopicId('');
+                      if (cid && !recallSubjectId) {
+                        const found = allChapters.find((c) => c.id === Number(cid));
+                        if (found) setRecallSubjectId(String(found.subjectId));
+                      }
+                    }}
+                    className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+                  >
+                    <option value="">{isBn ? 'অধ্যায় নির্বাচন করুন *' : 'Select Chapter *'}</option>
+                    {rChapters.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {!recallSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {rTopics.length > 0 && (
+                    <select
+                      value={recallTopicId}
+                      onChange={(e) => setRecallTopicId(e.target.value)}
+                      className="sm:col-span-2 w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                    >
+                      <option value="">{isBn ? 'সম্পূর্ণ অধ্যায় (টপিক ঐচ্ছিক)' : 'Whole Chapter (Topic Optional)'}</option>
+                      {rTopics.map((tp) => (
+                        <option key={tp.id} value={String(tp.id)}>{tp.name}</option>
                       ))}
-                    </div>
+                    </select>
                   )}
                 </div>
-              </div>
-              {!recallCurQ ? (
-                <button
-                  type="button"
-                  disabled={!recallTopicId || recallLoading}
-                  onClick={() => handleTopicRecall(false)}
-                  className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
-                >
-                  {recallLoading ? t('loading') : isBn ? 'প্রথম প্রশ্ন জিজ্ঞাসা করুন' : 'Ask First Recall Question'}
-                </button>
-              ) : (
-                <div className="space-y-3 pt-2">
-                  {recallFeedback?.evaluation && (
-                    <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs space-y-1.5">
-                      <p><strong>{isBn ? 'মূল্যায়ন:' : 'Evaluation:'}</strong> {recallFeedback.evaluation}</p>
-                      {recallFeedback.correction && <p className="text-teal-700 dark:text-teal-300"><strong>{isBn ? 'সংশোধন:' : 'Correction:'}</strong> {recallFeedback.correction}</p>}
-                    </div>
-                  )}
-                  <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
-                    <p className="text-xs font-semibold text-teal-600 dark:text-teal-400">{isBn ? 'বর্তমান প্রশ্ন' : 'Current Question'}</p>
-                    <p className="text-sm font-medium mt-1">{recallCurQ}</p>
+
+                {/* Question Type Selector */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                    {isBn ? 'প্রশ্নের ধরন নির্বাচন করুন:' : 'Question Format:'}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {[
+                      {
+                        id: 'mcq_no_option' as const,
+                        label: isBn ? 'MCQ (Without Option; উত্তর ইনপুট দিবো)' : 'MCQ (No Options; Type Answer)',
+                      },
+                      {
+                        id: 'short_question' as const,
+                        label: isBn ? 'Short Question' : 'Short Question',
+                      },
+                      {
+                        id: 'mcq_with_option' as const,
+                        label: isBn ? 'MCQ (With Option)' : 'MCQ (With Option)',
+                      },
+                    ].map((qt) => (
+                      <button
+                        key={qt.id}
+                        type="button"
+                        onClick={() => {
+                          setRecallQuestionType(qt.id);
+                          setRecallCurQ('');
+                          setRecallOptions([]);
+                          setRecallSelectedOptIdx(null);
+                          setRecallUserAns('');
+                          setRecallFeedback(null);
+                        }}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors cursor-pointer ${
+                          recallQuestionType === qt.id
+                            ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
+                            : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {qt.label}
+                      </button>
+                    ))}
                   </div>
+                </div>
+
+                <div className="space-y-2.5">
                   <textarea
-                    rows={3}
-                    value={recallUserAns}
-                    onChange={(e) => setRecallUserAns(e.target.value)}
-                    placeholder={isBn ? 'আপনার উত্তর লিখুন...' : 'Type your recalled answer...'}
-                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                    rows={2}
+                    value={recallNotes}
+                    onChange={(e) => setRecallNotes(e.target.value)}
+                    placeholder={isBn ? 'ঐচ্ছিক: আপনার নোট/মূল পয়েন্ট দিন...' : 'Optional: supply notes for grounded questioning...'}
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
+                  <div className="space-y-2">
+                    <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                      <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
+                        <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
+                        <span className="truncate">
+                          {isBn
+                            ? 'নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
+                            : 'Attach Note Photos (Optional · read by Gemini)'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                        {recallNoteImages.length}/4
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleAttachNoteImages(e.target.files, 'recall');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {recallNoteImages.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {recallNoteImages.map((img, idx) => (
+                          <div
+                            key={img.previewUrl}
+                            className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+                          >
+                            <img
+                              src={img.previewUrl}
+                              alt={`Note ${idx + 1}`}
+                              className="w-full h-24 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeAttachedNoteImage(idx, 'recall')}
+                              aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
+                              className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {!recallCurQ ? (
                   <button
                     type="button"
-                    disabled={recallLoading || !recallUserAns.trim()}
-                    onClick={() => handleTopicRecall(true)}
-                    className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer"
+                    disabled={!recallChapterId || recallLoading}
+                    onClick={() => handleTopicRecall(false)}
+                    className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
                   >
-                    {recallLoading ? t('loading') : isBn ? 'উত্তর যাচাই ও পরবর্তী প্রশ্ন' : 'Evaluate & Next Question'}
+                    {recallLoading ? t('loading') : isBn ? 'প্রথম প্রশ্ন জিজ্ঞাসা করুন' : 'Ask First Recall Question'}
                   </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {(recallMode === 'brain_dump' || recallMode === 'teach_back') && (
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
-              <h3 className="text-base font-semibold">
-                {recallMode === 'brain_dump'
-                  ? (isBn ? 'ব্রেইন ডাম্প / ব্লার্টিং ক্যানভাস' : 'Brain Dump / Blurting Canvas')
-                  : (isBn ? 'টিচ-ব্যাক — সহজ ভাষায় ব্যাখ্যা করুন' : 'Teach-Back — Explain the Topic Clearly')}
-              </h3>
-              <select
-                value={recallTopicId}
-                onChange={(e) => setRecallTopicId(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
-              >
-                <option value="">{isBn ? 'টপিক নির্বাচন করুন...' : 'Select Topic...'}</option>
-                {allTopics.map((tp) => <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>)}
-              </select>
-              <div className="space-y-2.5">
-                <textarea
-                  rows={3}
-                  value={dumpReference}
-                  onChange={(e) => setDumpReference(e.target.value)}
-                  placeholder={isBn ? 'তুলনার জন্য আপনার মূল নোট পেস্ট করুন (ঐচ্ছিক)...' : 'Reference notes to compare against (optional)...'}
-                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                />
-                <div className="space-y-2">
-                  <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
-                    <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
-                      <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
-                      <span className="truncate">
-                        {isBn
-                          ? 'তুলনার জন্য নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
-                          : 'Attach Reference Note Photos (Optional · read by Gemini)'}
-                      </span>
-                    </span>
-                    <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
-                      {dumpNoteImages.length}/4
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        void handleAttachNoteImages(e.target.files, 'dump');
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {dumpNoteImages.length > 0 && (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {dumpNoteImages.map((img, idx) => (
-                        <div
-                          key={img.previewUrl}
-                          className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
-                        >
-                          <img
-                            src={img.previewUrl}
-                            alt={`Reference note ${idx + 1}`}
-                            className="w-full h-24 object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => removeAttachedNoteImage(idx, 'dump')}
-                            aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
-                            className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
+                ) : (
+                  <div className="space-y-3 pt-2">
+                    {recallFeedback?.evaluation && (
+                      <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs space-y-1.5 border border-slate-200/80 dark:border-slate-800">
+                        <p><strong>{isBn ? 'মূল্যায়ন:' : 'Evaluation:'}</strong> {recallFeedback.evaluation}</p>
+                        {recallFeedback.correction && (
+                          <p className="text-teal-700 dark:text-teal-300">
+                            <strong>{isBn ? 'সংশোধন:' : 'Correction:'}</strong> {recallFeedback.correction}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                    <div className="p-4 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20">
+                      <p className="text-xs font-semibold text-teal-600 dark:text-teal-400">
+                        {isBn ? 'বর্তমান প্রশ্ন' : 'Current Question'}
+                      </p>
+                      <p className="text-sm font-medium mt-1 leading-relaxed">{recallCurQ}</p>
                     </div>
-                  )}
-                </div>
-              </div>
-              <textarea
-                rows={5}
-                value={dumpText}
-                onChange={(e) => setDumpText(e.target.value)}
-                placeholder={
-                  recallMode === 'brain_dump'
-                    ? (isBn ? 'বই না দেখে যা মনে আছে সব এখানে লিখুন...' : 'Write everything you remember from memory...')
-                    : (isBn ? 'এমনভাবে ব্যাখ্যা করুন যেন একজন বন্ধুকে বোঝাচ্ছেন...' : 'Explain the concept as if teaching someone...')
-                }
-                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
-              />
-              <button
-                type="button"
-                disabled={recallLoading || !dumpText.trim()}
-                onClick={() => handleEvaluateDumpOrTeach(recallMode)}
-                className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer"
-              >
-                {recallLoading ? t('loading') : isBn ? 'Gemini দিয়ে বিশ্লেষণ করুন' : 'Analyze Recall with Gemini'}
-              </button>
 
-              {dumpEval && (
-                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 space-y-2 text-xs">
-                  <p className="font-semibold text-sm">{dumpEval.summaryFeedback}</p>
-                  <p className="text-emerald-600"><strong>{isBn ? 'সঠিক মনে এসেছে:' : 'Correctly Recalled:'}</strong> {dumpEval.correctlyRecalled.join(' · ')}</p>
-                  <p className="text-amber-600"><strong>{isBn ? 'বাদ পড়েছে:' : 'Missing Concepts:'}</strong> {dumpEval.missingConcepts.join(' · ')}</p>
-                  {dumpEval.incorrectStatements.length > 0 && (
-                    <p className="text-rose-600"><strong>{isBn ? 'ভুল বক্তব্য:' : 'Incorrect:'}</strong> {dumpEval.incorrectStatements.join(' · ')}</p>
+                    {recallQuestionType === 'mcq_with_option' && recallOptions.length > 0 ? (
+                      <div className="space-y-2">
+                        {recallOptions.map((opt, idx) => {
+                          const letter = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
+                          const selected = recallSelectedOptIdx === idx;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setRecallSelectedOptIdx(idx);
+                                setRecallUserAns(`${letter}. ${opt}`);
+                              }}
+                              className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-xl border text-left text-sm flex items-start gap-2.5 transition-colors cursor-pointer ${
+                                selected
+                                  ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-100 font-medium'
+                                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-teal-400'
+                              }`}
+                            >
+                              <span
+                                className={`w-6 h-6 rounded-lg text-xs font-mono font-bold flex items-center justify-center shrink-0 ${
+                                  selected
+                                    ? 'bg-teal-600 text-white'
+                                    : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {letter}
+                              </span>
+                              <span className="flex-1 break-words leading-snug">{opt}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : recallQuestionType === 'mcq_no_option' ? (
+                      <input
+                        type="text"
+                        value={recallUserAns}
+                        onChange={(e) => setRecallUserAns(e.target.value)}
+                        placeholder={isBn ? 'অপশন ছাড়াই সংক্ষিপ্ত উত্তর লিখুন...' : 'Type your concise answer without options...'}
+                        className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                      />
+                    ) : (
+                      <textarea
+                        rows={3}
+                        value={recallUserAns}
+                        onChange={(e) => setRecallUserAns(e.target.value)}
+                        placeholder={isBn ? 'আপনার উত্তর লিখুন...' : 'Type your recalled answer...'}
+                        className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                      />
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={
+                          recallLoading ||
+                          (recallQuestionType === 'mcq_with_option' && recallOptions.length > 0
+                            ? recallSelectedOptIdx === null
+                            : !recallUserAns.trim())
+                        }
+                        onClick={() => handleTopicRecall(true)}
+                        className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        {recallLoading ? t('loading') : isBn ? 'উত্তর যাচাই ও পরবর্তী প্রশ্ন' : 'Evaluate & Next Question'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={recallLoading || !recallChapterId}
+                        onClick={() => {
+                          setRecallSelectedOptIdx(null);
+                          setRecallUserAns('');
+                          void handleTopicRecall(false);
+                        }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        {isBn ? 'নতুন প্রশ্ন আনুন' : 'New Question'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {(recallMode === 'brain_dump' || recallMode === 'teach_back') && (() => {
+            const dChapters = allChapters.filter((c) => !recallSubjectId || c.subjectId === Number(recallSubjectId));
+            const dTopics = allTopics.filter((tp) => tp.chapterId === Number(recallChapterId));
+            return (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4 max-w-3xl min-w-0">
+                <h3 className="text-base font-semibold">
+                  {recallMode === 'brain_dump'
+                    ? (isBn ? 'ব্রেইন ডাম্প / ব্লার্টিং ক্যানভাস' : 'Brain Dump / Blurting Canvas')
+                    : (isBn ? 'টিচ-ব্যাক — সহজ ভাষায় ব্যাখ্যা করুন' : 'Teach-Back — Explain Clearly')}
+                </h3>
+
+                {/* Subject (filter) -> Chapter (primary) -> Topic (optional) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+                  <select
+                    value={recallSubjectId}
+                    onChange={(e) => {
+                      setRecallSubjectId(e.target.value);
+                      setRecallChapterId('');
+                      setRecallTopicId('');
+                    }}
+                    className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+                  >
+                    <option value="">{isBn ? 'সব বিষয় (ফিল্টার)' : 'All Subjects (Filter)'}</option>
+                    {subjects.map((s) => (
+                      <option key={s.id} value={String(s.id)}>{s.name}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={recallChapterId}
+                    onChange={(e) => {
+                      const cid = e.target.value;
+                      setRecallChapterId(cid);
+                      setRecallTopicId('');
+                      if (cid && !recallSubjectId) {
+                        const found = allChapters.find((c) => c.id === Number(cid));
+                        if (found) setRecallSubjectId(String(found.subjectId));
+                      }
+                    }}
+                    className="w-full min-w-0 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
+                  >
+                    <option value="">{isBn ? 'অধ্যায় নির্বাচন করুন *' : 'Select Chapter *'}</option>
+                    {dChapters.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {!recallSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                      </option>
+                    ))}
+                  </select>
+
+                  {dTopics.length > 0 && (
+                    <select
+                      value={recallTopicId}
+                      onChange={(e) => setRecallTopicId(e.target.value)}
+                      className="sm:col-span-2 w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                    >
+                      <option value="">{isBn ? 'সম্পূর্ণ অধ্যায় (টপিক ঐচ্ছিক)' : 'Whole Chapter (Topic Optional)'}</option>
+                      {dTopics.map((tp) => (
+                        <option key={tp.id} value={String(tp.id)}>{tp.name}</option>
+                      ))}
+                    </select>
                   )}
                 </div>
-              )}
-            </div>
-          )}
+
+                <div className="space-y-2.5">
+                  <textarea
+                    rows={3}
+                    value={dumpReference}
+                    onChange={(e) => setDumpReference(e.target.value)}
+                    placeholder={isBn ? 'তুলনার জন্য আপনার মূল নোট পেস্ট করুন (ঐচ্ছিক)...' : 'Reference notes to compare against (optional)...'}
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                  />
+                  <div className="space-y-2">
+                    <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 bg-slate-50/70 dark:bg-slate-950/60 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                      <span className="flex items-center gap-2 min-w-0 text-slate-700 dark:text-slate-200">
+                        <ImagePlus className="w-4 h-4 text-teal-600 shrink-0" />
+                        <span className="truncate">
+                          {isBn
+                            ? 'তুলনার জন্য নোটের ছবি যোগ করুন (ঐচ্ছিক · সরাসরি AI পড়বে)'
+                            : 'Attach Reference Note Photos (Optional · read by Gemini)'}
+                        </span>
+                      </span>
+                      <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                        {dumpNoteImages.length}/4
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          void handleAttachNoteImages(e.target.files, 'dump');
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                    {dumpNoteImages.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {dumpNoteImages.map((img, idx) => (
+                          <div
+                            key={img.previewUrl}
+                            className="relative rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 overflow-hidden"
+                          >
+                            <img
+                              src={img.previewUrl}
+                              alt={`Reference note ${idx + 1}`}
+                              className="w-full h-24 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeAttachedNoteImage(idx, 'dump')}
+                              aria-label={isBn ? 'ছবি সরান' : 'Remove photo'}
+                              className="absolute top-1 right-1 min-h-[28px] min-w-[28px] rounded-full bg-slate-900/75 text-white flex items-center justify-center cursor-pointer hover:bg-rose-600"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <textarea
+                  rows={5}
+                  value={dumpText}
+                  onChange={(e) => setDumpText(e.target.value)}
+                  placeholder={
+                    recallMode === 'brain_dump'
+                      ? (isBn ? 'বই না দেখে যা মনে আছে সব এখানে লিখুন...' : 'Write everything you remember from memory...')
+                      : (isBn ? 'এমনভাবে ব্যাখ্যা করুন যেন একজন বন্ধুকে বোঝাচ্ছেন...' : 'Explain the chapter as if teaching someone...')
+                  }
+                  className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                />
+                <button
+                  type="button"
+                  disabled={recallLoading || !dumpText.trim()}
+                  onClick={() => handleEvaluateDumpOrTeach(recallMode)}
+                  className="min-h-[44px] px-5 rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer disabled:opacity-50"
+                >
+                  {recallLoading ? t('loading') : isBn ? 'Gemini দিয়ে বিশ্লেষণ করুন' : 'Analyze Recall with Gemini'}
+                </button>
+
+                {dumpEval && (
+                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 space-y-2 text-xs">
+                    <p className="font-semibold text-sm">{dumpEval.summaryFeedback}</p>
+                    <p className="text-emerald-600"><strong>{isBn ? 'সঠিক মনে এসেছে:' : 'Correctly Recalled:'}</strong> {dumpEval.correctlyRecalled.join(' · ')}</p>
+                    <p className="text-amber-600"><strong>{isBn ? 'বাদ পড়েছে:' : 'Missing Concepts:'}</strong> {dumpEval.missingConcepts.join(' · ')}</p>
+                    {dumpEval.incorrectStatements.length > 0 && (
+                      <p className="text-rose-600"><strong>{isBn ? 'ভুল বক্তব্য:' : 'Incorrect:'}</strong> {dumpEval.incorrectStatements.join(' · ')}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {recallMode === 'concept_map' && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 max-w-3xl">
@@ -1845,6 +2276,360 @@ export const RevisionView: React.FC = () => {
                   })
                 )}
               </div>
+            </div>
+          </div>
+        );
+      })()}
+      {/* QUICK REVISION ANIMATED MODAL */}
+      {qrOpen && (() => {
+        const qrChapters = allChapters
+          .filter((c) => !qrSubjectId || c.subjectId === Number(qrSubjectId))
+          .map((c) => ({
+            ...c,
+            count: flashcards.filter((f) => f.chapter_id === c.id).length,
+          }));
+        const matchingCount = flashcards.filter((fc) => {
+          if (qrChapterId && qrChapterId !== '__all__') {
+            return String(fc.chapter_id || '') === qrChapterId;
+          }
+          if (qrSubjectId) {
+            return String(fc.subject_id || '') === qrSubjectId;
+          }
+          return false;
+        }).length;
+        const currentCard = qrDeck[qrIndex];
+        const currentStars = Number(currentCard?.stars ?? 0);
+        const progressPct = qrDeck.length > 0 ? Math.round(((qrIndex + 1) / qrDeck.length) * 100) : 0;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+            <div className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+              {/* Modal Header */}
+              <div className="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-teal-600 shrink-0" />
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                      {isBn ? 'কুইক রিভিশন' : 'Quick Revision'}
+                    </h2>
+                  </div>
+                  {qrStage === 'deck' && currentCard && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      {[currentCard.subject_name, currentCard.chapter_name].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {qrStage === 'deck' && qrDeck.length > 0 && (
+                    <span className="text-xs font-mono tabular-nums font-semibold text-teal-600 dark:text-teal-400 px-2 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/50">
+                      {qrIndex + 1} / {qrDeck.length}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setQrOpen(false)}
+                    aria-label={t('cancel')}
+                    className="min-h-[38px] min-w-[38px] rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {qrStage === 'picker' && (
+                <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {isBn
+                      ? 'সাবজেক্ট ও অধ্যায় নির্বাচন করুন। ওই অধ্যায়ের সব ফ্ল্যাশকার্ড বেশি স্টার (★) থেকে কম স্টার ক্রমে একটার পর একটা দেখাবে।'
+                      : 'Select Subject & Chapter. All flashcards for that chapter will play one by one, ordered highest stars first.'}
+                  </p>
+
+                  <div className="space-y-2.5">
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {isBn ? 'বিষয় (Subject)' : 'Subject'}
+                      </span>
+                      <select
+                        value={qrSubjectId}
+                        onChange={(e) => {
+                          setQrSubjectId(e.target.value);
+                          setQrChapterId('');
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                      >
+                        <option value="">{isBn ? 'সব বিষয় (ফিল্টার)' : 'All Subjects (Filter)'}</option>
+                        {subjects.map((s) => {
+                          const sCount = flashcards.filter((f) => f.subject_id === s.id).length;
+                          return (
+                            <option key={s.id} value={String(s.id)}>
+                              {s.name} ({sCount})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {isBn ? 'অধ্যায় (Chapter) *' : 'Chapter *'}
+                      </span>
+                      <select
+                        value={qrChapterId}
+                        onChange={(e) => {
+                          const cid = e.target.value;
+                          setQrChapterId(cid);
+                          if (cid && cid !== '__all__' && !qrSubjectId) {
+                            const found = allChapters.find((c) => c.id === Number(cid));
+                            if (found) setQrSubjectId(String(found.subjectId));
+                          }
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                      >
+                        <option value="">{isBn ? 'অধ্যায় নির্বাচন করুন...' : 'Select Chapter...'}</option>
+                        {qrSubjectId && (
+                          <option value="__all__">
+                            {isBn ? 'এই বিষয়ের সব অধ্যায়ের কার্ড' : 'All Chapters in Selected Subject'}
+                          </option>
+                        )}
+                        {qrChapters.map((c) => (
+                          <option key={c.id} value={String(c.id)}>
+                            {!qrSubjectId ? `${c.subjectName} — ${c.name}` : c.name} ({c.count})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={matchingCount === 0}
+                    onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId)}
+                    className="w-full min-h-[48px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    <Zap className="w-4 h-4" />
+                    <span>
+                      {matchingCount > 0
+                        ? isBn
+                          ? `রিভিশন শুরু করুন (${matchingCount}টি কার্ড)`
+                          : `Start Quick Revision (${matchingCount} cards)`
+                        : isBn
+                          ? 'এই অধ্যায়ে কোনো কার্ড নেই'
+                          : 'No cards in selection'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {qrStage === 'deck' && currentCard && (
+                <>
+                  {/* Top progress bar */}
+                  <div className="h-1.5 bg-slate-100 dark:bg-slate-800 w-full">
+                    <div
+                      className="h-full bg-teal-600 dark:bg-teal-500 transition-all duration-200"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+
+                  {/* Animated Card Stage */}
+                  <div className="p-4 sm:p-6 flex-1 overflow-y-auto space-y-4">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={currentCard.id}
+                        initial={{ opacity: 0, x: qrDirection * 32, scale: 0.98 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        exit={{ opacity: 0, x: qrDirection * -32, scale: 0.98 }}
+                        transition={{ duration: 0.2, ease: 'easeOut' }}
+                        style={{ perspective: '1200px' }}
+                      >
+                        <motion.div
+                          role="button"
+                          tabIndex={0}
+                          onClick={handleQuickRevFlip}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              void handleQuickRevFlip();
+                            }
+                          }}
+                          animate={{ rotateY: qrFlipped ? 180 : 0 }}
+                          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+                          style={{ transformStyle: 'preserve-3d' }}
+                          className="relative min-h-[230px] sm:min-h-[260px] w-full cursor-pointer select-none"
+                        >
+                          {/* Front Face (Question) */}
+                          <div
+                            style={{ backfaceVisibility: 'hidden' }}
+                            className="w-full min-h-[230px] sm:min-h-[260px] rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-5 flex flex-col justify-between gap-4 shadow-sm"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
+                              <span className="truncate">
+                                {isBn ? 'প্রশ্ন' : 'QUESTION'}
+                                {currentCard.topic_name ? ` · ${currentCard.topic_name}` : ''}
+                              </span>
+                              {currentStars > 0 && (
+                                <span className="inline-flex items-center gap-0.5 text-amber-500 font-semibold shrink-0">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                                  {currentStars}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center">
+                              {currentCard.question}
+                            </p>
+
+                            <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
+                              <FlipHorizontal className="w-3.5 h-3.5" />
+                              <span>{isBn ? 'উত্তর দেখতে কার্ডে ট্যাপ করুন' : 'Tap card to reveal answer'}</span>
+                            </div>
+                          </div>
+
+                          {/* Back Face (Answer) */}
+                          <div
+                            style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                            className="absolute inset-0 w-full min-h-[230px] sm:min-h-[260px] rounded-2xl border border-teal-300 dark:border-teal-800 bg-teal-50/90 dark:bg-teal-950/60 p-5 flex flex-col justify-between gap-4 shadow-sm overflow-y-auto"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-teal-700 dark:text-teal-300">
+                              <span>{isBn ? 'উত্তর' : 'ANSWER'}</span>
+                              {currentStars > 0 && (
+                                <span className="inline-flex items-center gap-0.5 text-amber-500 font-semibold shrink-0">
+                                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                                  {currentStars}
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center">
+                              {currentCard.answer}
+                            </p>
+
+                            <div className="flex items-center justify-center gap-1.5 text-xs text-teal-700/80 dark:text-teal-300/80">
+                              <FlipHorizontal className="w-3.5 h-3.5" />
+                              <span>{isBn ? 'প্রশ্নে ফিরতে ট্যাপ করুন' : 'Tap card to view question'}</span>
+                            </div>
+                          </div>
+                        </motion.div>
+                      </motion.div>
+                    </AnimatePresence>
+
+                    {/* Star Rating & Quick Mistake Mark */}
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs text-slate-600 dark:text-slate-300 mr-1">
+                          {isBn ? 'স্টার:' : 'Stars:'}
+                        </span>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => updateFlashcardStars(currentCard.id, currentStars === n ? 0 : n)}
+                            aria-label={`${n} stars`}
+                            className="min-h-[36px] min-w-[30px] flex items-center justify-center rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                          >
+                            <Star
+                              className={`w-4 h-4 transition-colors ${
+                                n <= currentStars
+                                  ? 'text-amber-500 fill-amber-400'
+                                  : 'text-slate-300 dark:text-slate-600'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = Math.min(5, currentStars + 1);
+                          void updateFlashcardStars(currentCard.id, next);
+                          showActionFeedback(
+                            isBn ? `গুরুত্ব বাড়ানো হয়েছে (${next} ★)` : `Star boosted to ${next} ★`,
+                            'info'
+                          );
+                        }}
+                        disabled={currentStars >= 5}
+                        className="min-h-[38px] px-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                        <span>{isBn ? 'ভুল হয়েছে (+১ ★)' : 'Hard (+1 ★)'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bottom Thumb Controls */}
+                  <div className="p-3.5 sm:p-4 border-t border-slate-100 dark:border-slate-800 grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      disabled={qrIndex === 0}
+                      onClick={() => handleQuickRevStep(-1)}
+                      className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      <span>{isBn ? 'আগেরটি' : 'Prev'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleQuickRevFlip}
+                      className="min-h-[48px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <FlipHorizontal className="w-4 h-4" />
+                      <span>{isBn ? 'উল্টান' : 'Flip'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleQuickRevStep(1)}
+                      className="min-h-[48px] px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <span>
+                        {qrIndex >= qrDeck.length - 1
+                          ? isBn
+                            ? 'সম্পন্ন'
+                            : 'Finish'
+                          : isBn
+                            ? 'পরবর্তী'
+                            : 'Next'}
+                      </span>
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {qrStage === 'done' && (
+                <div className="p-6 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-full bg-teal-100 dark:bg-teal-950 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto">
+                    <Check className="w-6 h-6" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      {isBn ? 'অধ্যায়ের সব ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!' : 'Chapter Quick Revision Complete!'}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      {isBn
+                        ? `মোট ${qrDeck.length}টি কার্ড · ফ্লিপ করা হয়েছে ${qrReviewedCount} বার`
+                        : `${qrDeck.length} cards · flipped ${qrReviewedCount} times`}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId)}
+                      className="min-h-[46px] px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs sm:text-sm font-medium cursor-pointer"
+                    >
+                      {isBn ? 'আবার শুরু করুন' : 'Restart Deck'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrOpen(false)}
+                      className="min-h-[46px] px-4 rounded-xl bg-teal-600 text-white text-xs sm:text-sm font-semibold cursor-pointer"
+                    >
+                      {isBn ? 'বন্ধ করুন' : 'Done'}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         );

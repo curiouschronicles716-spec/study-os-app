@@ -451,7 +451,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'ownerId', 'subjectId', 'chapterId', 'topicId', 'question', 'answer',
-          'difficulty', 'notes', 'source', 'reviewCount', 'lastReviewedAt', 'createdAt', 'updatedAt'
+          'difficulty', 'notes', 'source', 'stars', 'reviewCount', 'lastReviewedAt', 'createdAt', 'updatedAt'
         ]) &&
         data.id is number &&
         data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
@@ -463,6 +463,7 @@ service cloud.firestore {
         data.difficulty is string && data.difficulty.size() <= 24 &&
         data.notes is string && data.notes.size() <= 4000 &&
         data.source is string && data.source.size() <= 40 &&
+        (!('stars' in data) || (data.stars is number && data.stars >= 0 && data.stars <= 10)) &&
         data.reviewCount is number &&
         (data.lastReviewedAt == null || (data.lastReviewedAt is string && data.lastReviewedAt.size() <= 40));
     }
@@ -754,7 +755,7 @@ service cloud.firestore {
         allow get: if isVerifiedOwner(userId) && isValidId(cardId);
         allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidOwnerAndTimestampsCreate(incoming()) && hasUserProfile(userId);
-        allow update: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidImmutableOwnerAndUpdateTime() && incoming().diff(existing()).affectedKeys().hasOnly(['reviewCount', 'lastReviewedAt', 'question', 'answer', 'difficulty', 'notes', 'updatedAt']);
+        allow update: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidImmutableOwnerAndUpdateTime() && incoming().diff(existing()).affectedKeys().hasOnly(['reviewCount', 'lastReviewedAt', 'stars', 'question', 'answer', 'difficulty', 'notes', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(cardId);
       }
 

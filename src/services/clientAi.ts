@@ -234,8 +234,9 @@ export async function runClientAiEndpoint(
         parts.push({ inlineData: { mimeType, data: fileBase64 } });
       }
       parts.push({
-        text: `Extract a clean hierarchical academic syllabus (Subject -> Chapter -> Topic) from the provided material.
-Estimate realistic study duration in minutes (default 60-150), difficulty ('easy'|'medium'|'hard'), and importance ('low'|'medium'|'high'|'critical').
+        text: `Extract a clean hierarchical academic syllabus (Subject -> Chapter -> optional Topics) from the provided material.
+Subject and Chapters are important; Topics are OPTIONAL — if the material only lists Subject and Chapters (without sub-topics), leave topics as an empty array [].
+Estimate chapter size_level ('small'|'medium'|'large') and difficulty ('easy'|'medium'|'hard') if clear, and if topics exist estimate duration in minutes (default 60-150), difficulty, and importance ('low'|'medium'|'high'|'critical').
 Do NOT invent chapters or topics that are not present in the provided input.
 ${combinedText ? `\nProvided text:\n${combinedText}` : ''}`,
       });
@@ -244,7 +245,7 @@ ${combinedText ? `\nProvided text:\n${combinedText}` : ''}`,
         model: settings.model,
         contents: { parts },
         config: {
-          systemInstruction: 'You are a strict syllabus parser. Extract only chapters and topics clearly evidenced in the user material.',
+          systemInstruction: 'You are a strict syllabus parser. Extract only subjects, chapters, and optional topics clearly evidenced in the user material.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
@@ -262,6 +263,8 @@ ${combinedText ? `\nProvided text:\n${combinedText}` : ''}`,
                         type: Type.OBJECT,
                         properties: {
                           name: { type: Type.STRING },
+                          size_level: { type: Type.STRING },
+                          difficulty: { type: Type.STRING },
                           topics: {
                             type: Type.ARRAY,
                             items: {
@@ -272,11 +275,11 @@ ${combinedText ? `\nProvided text:\n${combinedText}` : ''}`,
                                 difficulty: { type: Type.STRING },
                                 importance: { type: Type.STRING },
                               },
-                              required: ['name', 'estimatedMinutes', 'difficulty', 'importance'],
+                              required: ['name'],
                             },
                           },
                         },
-                        required: ['name', 'topics'],
+                        required: ['name'],
                       },
                     },
                   },
@@ -440,11 +443,18 @@ ${JSON.stringify(metrics)}`;
     if (pathname === '/api/ai/topic-recall') {
       enforceDailyLimit(settings.dailyLimit, settings.language);
       const ai = getClient(settings.language);
+      const chapterName = String((formData ? formData.get('chapterName') : bodyObj.chapterName) || '');
       const topicName = String((formData ? formData.get('topicName') : bodyObj.topicName) || '');
       const subjectName = String((formData ? formData.get('subjectName') : bodyObj.subjectName) || '');
+      const questionTypeRaw = String((formData ? formData.get('questionType') : bodyObj.questionType) || 'short_question');
+      const questionType =
+        questionTypeRaw === 'mcq_with_option' || questionTypeRaw === 'mcq_no_option'
+          ? questionTypeRaw
+          : 'short_question';
       const notes = String((formData ? formData.get('notes') : bodyObj.notes) || '');
       const previousQuestion = String((formData ? formData.get('previousQuestion') : bodyObj.previousQuestion) || '');
       const userAnswer = String((formData ? formData.get('userAnswer') : bodyObj.userAnswer) || '');
+      const targetLabel = [chapterName, topicName].filter(Boolean).join(' — ') || 'Selected Chapter';
 
       const noteImages: Array<{ base64: string; mimeType: string }> = [];
       if (formData) {
@@ -460,20 +470,29 @@ ${JSON.stringify(metrics)}`;
         }
       }
 
+      const questionStyleInstruction =
+        questionType === 'mcq_with_option'
+          ? 'Question format MUST be MCQ (With Option): generate ONE focused multiple-choice question in "nextQuestion" and provide EXACTLY 4 distinct answer choices in "options" (without A/B/C/D prefixes), plus set "correctOptionIndex" to 0, 1, 2, or 3.'
+          : questionType === 'mcq_no_option'
+          ? 'Question format MUST be MCQ-style WITHOUT options (the student will type the exact short answer): generate ONE crisp factual/conceptual question in "nextQuestion" that has a concise 1-word/phrase/formula answer, do NOT reveal options, set "options" to [] and "correctOptionIndex" to -1.'
+          : 'Question format MUST be Short Question: generate ONE focused short conceptual/analytical question in "nextQuestion" requiring a 1-3 sentence explanation. Set "options" to [] and "correctOptionIndex" to -1.';
+
       const hasImages = noteImages.length > 0;
       const isEvaluating = Boolean(previousQuestion && userAnswer);
       const prompt = isEvaluating
-        ? `Subject: ${subjectName} | Topic: ${topicName}
+        ? `Subject: ${subjectName} | Chapter/Topic: ${targetLabel}
 Question asked: ${previousQuestion}
 Student's answer: ${userAnswer}
 ${notes ? `Student notes: ${notes}` : ''}
 ${hasImages ? `The student attached ${noteImages.length} note image(s). Read all handwritten/printed text, formulas, and diagrams in the attached image(s) carefully.` : ''}
-Evaluate the student's answer concisely, identify missing concepts, provide a brief correction, suggest a weak concept summary if needed, and ask ONE next conceptual recall question.
+Evaluate the student's answer concisely, identify missing concepts, provide a brief correction, suggest a weak concept summary if needed, and ask ONE next recall question.
+${questionStyleInstruction}
 ${langDirective(settings.language)}`
-        : `Subject: ${subjectName} | Topic: ${topicName}
+        : `Subject: ${subjectName} | Chapter/Topic: ${targetLabel}
 ${notes ? `Student notes: ${notes}` : ''}
 ${hasImages ? `The student attached ${noteImages.length} note image(s). Read all handwritten/printed text, formulas, and diagrams in the attached image(s) carefully and base your recall question on them.` : ''}
-Ask ONE focused active-recall question to test understanding of this topic. Do not ask multiple questions at once.
+Ask ONE focused active-recall question to test understanding of this chapter/topic. Do not ask multiple questions at once.
+${questionStyleInstruction}
 ${langDirective(settings.language)}`;
 
       const contents = hasImages
@@ -498,8 +517,10 @@ ${langDirective(settings.language)}`;
               correction: { type: Type.STRING },
               weakConceptSummary: { type: Type.STRING },
               nextQuestion: { type: Type.STRING },
+              options: { type: Type.ARRAY, items: { type: Type.STRING } },
+              correctOptionIndex: { type: Type.INTEGER },
             },
-            required: ['evaluation', 'missingConcepts', 'correction', 'weakConceptSummary', 'nextQuestion'],
+            required: ['evaluation', 'missingConcepts', 'correction', 'weakConceptSummary', 'nextQuestion', 'options', 'correctOptionIndex'],
           },
         },
       });
@@ -512,7 +533,10 @@ ${langDirective(settings.language)}`;
       const ai = getClient(settings.language);
       const modeRaw = String((formData ? formData.get('mode') : bodyObj.mode) || 'brain_dump');
       const mode = modeRaw === 'teach_back' ? 'teach_back' : 'brain_dump';
-      const topicName = String((formData ? formData.get('topicName') : bodyObj.topicName) || 'Selected Topic');
+      const subjectName = String((formData ? formData.get('subjectName') : bodyObj.subjectName) || '');
+      const chapterName = String((formData ? formData.get('chapterName') : bodyObj.chapterName) || '');
+      const topicName = String((formData ? formData.get('topicName') : bodyObj.topicName) || '');
+      const targetLabel = [subjectName, chapterName, topicName].filter(Boolean).join(' — ') || 'Selected Chapter';
       const referenceNotes = String((formData ? formData.get('referenceNotes') : bodyObj.referenceNotes) || '');
       const userText = String((formData ? formData.get('userText') : bodyObj.userText) || '');
 
@@ -538,7 +562,7 @@ ${langDirective(settings.language)}`;
         : '(No reference notes supplied; evaluate general conceptual clarity honestly without pretending to read a specific textbook.)';
 
       const prompt = `Mode: ${mode === 'brain_dump' ? 'Brain Dump / Blurting' : 'Teach-Back Oral/Text Recall'}
-Topic: ${topicName}
+Subject / Chapter / Topic: ${targetLabel}
 Reference learning material provided by student:
 ${referenceBlock}
 ${hasImages ? `Also read every concept, formula, definition, and diagram from the ${noteImages.length} attached note image(s) and compare the student's recall against them accurately.` : ''}

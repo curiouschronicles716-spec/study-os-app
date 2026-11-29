@@ -25,6 +25,8 @@ import { PWAInstallButton } from '../components/PWAInstallButton';
 import {
   openAccessibilitySettings,
   openBatteryOptimizationSettings,
+  openMiuiPermissionsSettings,
+  openOverlayPermissionSettings,
   openUsageAccessSettings,
 } from '../native/studyOsNative';
 import { clearStoredGeminiApiKey, getStoredGeminiApiKey, setStoredGeminiApiKey } from '../services/clientAi';
@@ -601,22 +603,30 @@ export const SettingsView: React.FC = () => {
           <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="font-semibold text-slate-800 dark:text-slate-100">
-                {isBn ? '২. Focus App Blocker (Accessibility)' : '2. Focus App Blocker (AccessibilityService)'}
+                {isBn ? '২. Focus App Blocker (ডুয়েল লক)' : '2. Focus App Blocker (Dual-Layer Lock)'}
               </p>
               {nativeCaps.isNativeAndroid && (
                 <span
                   className={`font-mono text-[11px] font-semibold ${
-                    nativeCaps.accessibilityEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                    nativeCaps.accessibilityEnabled
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : nativeCaps.focusGuardReady
+                      ? 'text-teal-600 dark:text-teal-400'
+                      : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
-                  {nativeCaps.accessibilityEnabled ? (isBn ? 'চালু ✓' : 'Enabled ✓') : (isBn ? 'বন্ধ' : 'Required')}
+                  {nativeCaps.accessibilityEnabled
+                    ? isBn ? 'চালু ✓' : 'Enabled ✓'
+                    : nativeCaps.focusGuardReady
+                    ? isBn ? 'Usage গার্ড চালু ✓' : 'Usage Guard ✓'
+                    : isBn ? 'বন্ধ' : 'Required'}
                 </span>
               )}
             </div>
             <p className="text-slate-500">
               {isBn
-                ? 'ফোকাস মোড চলাকালীন ব্লক করা সোশ্যাল মিডিয়া অ্যাপ খুললেই সাথে সাথে হোম স্ক্রিনে পাঠিয়ে দেয়। যদি পরের দিন কাজ না করে তবে নিচের Battery Optimization বন্ধ করে Accessibility আবার অন-অফ করুন।'
-                : 'Detects blocked apps during Focus Mode and returns to Home Screen. If Android stops it overnight, disable Battery Optimization below and re-toggle Accessibility.'}
+                ? 'ফোকাস মোডে ব্লক করা অ্যাপ খুললেই হোম স্ক্রিনে পাঠিয়ে দেয়। Xiaomi/Redmi ফোনে Accessibility বন্ধ হয়ে গেলেও Usage Access + Overlay গার্ড ব্লক চালু রাখবে।'
+                : 'Blocks distracting apps during Focus Mode. On Xiaomi/Redmi devices, Usage Guard + Overlay keeps blocking active even if MIUI pauses Accessibility.'}
             </p>
             <button
               type="button"
@@ -628,38 +638,79 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
 
-          {/* 3. Battery Optimization / Background Persistence */}
-          <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <BatteryCharging className="w-4 h-4 text-teal-600 shrink-0" />
-                <p className="font-semibold text-slate-800 dark:text-slate-100">
-                  {isBn ? '৩. ব্যাকগ্রাউন্ড অ্যাপ লক সুরক্ষা (Battery Optimization)' : '3. Background App Lock Persistence (Battery Optimization)'}
-                </p>
-                {nativeCaps.isNativeAndroid && (
-                  <span
-                    className={`font-mono text-[11px] font-semibold ${
-                      nativeCaps.batteryOptimizationIgnored ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
-                    }`}
-                  >
-                    {nativeCaps.batteryOptimizationIgnored ? (isBn ? 'সুরক্ষিত ✓' : 'Unrestricted ✓') : (isBn ? 'সীমিত (বন্ধ করুন)' : 'Restricted')}
-                  </span>
-                )}
-              </div>
-              <p className="text-slate-500">
-                {isBn
-                  ? 'অনেক ফোনে (Xiaomi/Samsung/Realme) রাতের পর Accessibility ও ব্যাকগ্রাউন্ড টাইমার বন্ধ হয়ে যায়। অ্যাপ লক প্রতিদিন চালু রাখতে Unrestricted / No Restrictions নির্বাচন করুন।'
-                  : 'Android battery savers can kill Accessibility overnight. Set Study OS to Unrestricted so App Lock keeps working every day.'}
+          {/* 3. Display Over Other Apps (Overlay / MIUI Background Start Backup) */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold text-slate-800 dark:text-slate-100">
+                {isBn ? '৩. অন্য অ্যাপের উপর প্রদর্শন (Overlay গার্ড)' : '3. Display Over Other Apps (Backup Guard)'}
               </p>
+              {nativeCaps.isNativeAndroid && (
+                <span
+                  className={`font-mono text-[11px] font-semibold ${
+                    nativeCaps.overlayPermissionGranted ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {nativeCaps.overlayPermissionGranted ? (isBn ? 'চালু ✓' : 'Granted ✓') : (isBn ? 'বন্ধ' : 'Recommended')}
+                </span>
+              )}
             </div>
+            <p className="text-slate-500">
+              {isBn
+                ? 'Redmi/MIUI ফোনে Accessibility হঠাৎ বন্ধ হলেও UsageStats ব্যাকগ্রাউন্ড গার্ড যেন সাথে সাথে হোম স্ক্রিনে পাঠাতে পারে সেজন্য এটি চালু করুন।'
+                : 'Allows Study OS Foreground Guard to redirect blocked apps to Home Screen reliably on Android 10+/MIUI even if Accessibility drops.'}
+            </p>
             <button
               type="button"
               disabled={!nativeCaps.isNativeAndroid}
-              onClick={() => openBatteryOptimizationSettings()}
-              className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 font-medium shrink-0 cursor-pointer"
+              onClick={() => openOverlayPermissionSettings()}
+              className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 font-medium cursor-pointer"
             >
-              {isBn ? 'Battery সেটিংস খুলুন' : 'Disable Battery Saver'}
+              {isBn ? 'Overlay অনুমতি খুলুন' : 'Open Overlay Settings'}
             </button>
+          </div>
+
+          {/* 4. Battery Optimization & Xiaomi/MIUI Autostart */}
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <BatteryCharging className="w-4 h-4 text-teal-600 shrink-0" />
+                <p className="font-semibold text-slate-800 dark:text-slate-100">
+                  {isBn ? '৪. ব্যাকগ্রাউন্ড ও MIUI সুরক্ষা' : '4. Battery & MIUI Persistence'}
+                </p>
+              </div>
+              {nativeCaps.isNativeAndroid && (
+                <span
+                  className={`font-mono text-[11px] font-semibold ${
+                    nativeCaps.batteryOptimizationIgnored ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {nativeCaps.batteryOptimizationIgnored ? (isBn ? 'সুরক্ষিত ✓' : 'Unrestricted ✓') : (isBn ? 'সীমিত' : 'Restricted')}
+                </span>
+              )}
+            </div>
+            <p className="text-slate-500">
+              {isBn
+                ? 'Xiaomi/Redmi Note 9S ফোনে "No Restrictions", "Autostart" এবং "Display pop-up windows while running in the background" চালু রাখুন।'
+                : 'On Xiaomi/Redmi devices, keep Battery on "No Restrictions", enable Autostart, and allow Background Pop-up windows.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!nativeCaps.isNativeAndroid}
+                onClick={() => openBatteryOptimizationSettings()}
+                className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 font-medium cursor-pointer"
+              >
+                {isBn ? 'Battery সেটিংস' : 'Battery Settings'}
+              </button>
+              <button
+                type="button"
+                disabled={!nativeCaps.isNativeAndroid}
+                onClick={() => openMiuiPermissionsSettings()}
+                className="min-h-[36px] px-3 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 bg-white dark:bg-slate-900 disabled:opacity-40 font-medium cursor-pointer"
+              >
+                {isBn ? 'MIUI Autostart ও Pop-up' : 'MIUI Autostart & Pop-up'}
+              </button>
+            </div>
           </div>
         </div>
       </section>

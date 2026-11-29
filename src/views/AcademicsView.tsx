@@ -30,13 +30,16 @@ import {
   type SuggestedPeriodBlock,
 } from '../utils/examPlanEngine';
 import { TargetPlanCard } from '../components/TargetPlanCard';
+import { HSC_SYLLABUS_PRESET } from '../data/hscSyllabus';
 
 interface ExtractedSubject {
   name: string;
   code?: string;
   chapters: Array<{
     name: string;
-    topics: Array<{ name: string; estimatedMinutes: number; difficulty: string; importance: string }>;
+    size_level?: 'small' | 'medium' | 'large';
+    difficulty?: 'easy' | 'medium' | 'hard';
+    topics?: Array<{ name: string; estimatedMinutes: number; difficulty: string; importance: string }>;
   }>;
 }
 
@@ -112,6 +115,7 @@ export const AcademicsView: React.FC = () => {
   const [bulkText, setBulkText] = useState('');
   const [extractFile, setExtractFile] = useState<File | null>(null);
   const [extracting, setExtracting] = useState(false);
+  const [hscUploading, setHscUploading] = useState(false);
   const [extractError, setExtractError] = useState('');
   const [extractedPreview, setExtractedPreview] = useState<ExtractedSubject[] | null>(null);
 
@@ -487,6 +491,15 @@ export const AcademicsView: React.FC = () => {
           })
           .filter((x): x is { name: string; estimatedMinutes: number; difficulty: string; importance: string } => Boolean(x));
 
+      const normSize = (v: unknown): 'small' | 'medium' | 'large' => {
+        const s = String(v || 'medium').toLowerCase();
+        return s === 'small' || s === 'large' ? s : 'medium';
+      };
+      const normDiff = (v: unknown): 'easy' | 'medium' | 'hard' => {
+        const s = String(v || 'medium').toLowerCase();
+        return s === 'easy' || s === 'hard' ? s : 'medium';
+      };
+
       const normalizeSubjectArray = (arr: unknown[]): ExtractedSubject[] =>
         arr
           .map((s): ExtractedSubject | null => {
@@ -496,13 +509,22 @@ export const AcademicsView: React.FC = () => {
             if (!sName) return null;
             const chapsRaw = Array.isArray(sObj.chapters) ? sObj.chapters : [];
             const chapters = chapsRaw
-              .map((c) => {
+              .map((c): ExtractedSubject['chapters'][number] | null => {
+                if (typeof c === 'string') {
+                  const cname = c.trim();
+                  return cname ? { name: cname, size_level: 'medium', difficulty: 'medium', topics: [] } : null;
+                }
                 if (!c || typeof c !== 'object') return null;
                 const cObj = c as Record<string, unknown>;
                 const cName = String(cObj.name ?? cObj.chapter ?? cObj.title ?? '').trim();
                 if (!cName) return null;
                 const tps = Array.isArray(cObj.topics) ? normalizeTopics(cObj.topics) : [];
-                return { name: cName, topics: tps };
+                return {
+                  name: cName,
+                  size_level: normSize(cObj.size_level),
+                  difficulty: normDiff(cObj.difficulty),
+                  topics: tps,
+                };
               })
               .filter((x): x is ExtractedSubject['chapters'][number] => Boolean(x));
             return { name: sName, ...(sObj.code ? { code: String(sObj.code) } : {}), chapters };
@@ -521,11 +543,19 @@ export const AcademicsView: React.FC = () => {
         Array.isArray(parsed.data.chapters) &&
         Array.isArray(parsed.data.topics)
       ) {
-        const chapsBySubj = new Map<number, Array<{ id: number; name: string }>>();
+        const chapsBySubj = new Map<
+          number,
+          Array<{ id: number; name: string; size_level: 'small' | 'medium' | 'large'; difficulty: 'easy' | 'medium' | 'hard' }>
+        >();
         for (const c of parsed.data.chapters as Array<Record<string, unknown>>) {
           const sid = Number(c.subject_id);
           if (!chapsBySubj.has(sid)) chapsBySubj.set(sid, []);
-          chapsBySubj.get(sid)!.push({ id: Number(c.id), name: String(c.name) });
+          chapsBySubj.get(sid)!.push({
+            id: Number(c.id),
+            name: String(c.name),
+            size_level: normSize(c.size_level),
+            difficulty: normDiff(c.difficulty),
+          });
         }
         const topicsByChap = new Map<number, Array<Record<string, unknown>>>();
         for (const tp of parsed.data.topics as Array<Record<string, unknown>>) {
@@ -538,6 +568,8 @@ export const AcademicsView: React.FC = () => {
           code: s.code ? String(s.code) : undefined,
           chapters: (chapsBySubj.get(Number(s.id)) || []).map((c) => ({
             name: c.name,
+            size_level: c.size_level,
+            difficulty: c.difficulty,
             topics: normalizeTopics(topicsByChap.get(c.id) || []),
           })),
         }));
@@ -614,35 +646,47 @@ export const AcademicsView: React.FC = () => {
       );
       return;
     }
-    // Simple deterministic outline parser: Subject: / Chapter: / - Topic
+    // Deterministic outline parser: # Subject / ## Chapter / optional - Topic
     const lines = bulkText.split('\n').map((l) => l.trim()).filter(Boolean);
     const subjects: ExtractedSubject[] = [];
     let curS: ExtractedSubject | null = null;
-    let curC: { name: string; topics: Array<{ name: string; estimatedMinutes: number; difficulty: string; importance: string }> } | null = null;
+    let curC: ExtractedSubject['chapters'][number] | null = null;
 
     for (const line of lines) {
-      if (line.startsWith('# ') || line.toLowerCase().startsWith('subject:')) {
-        curS = { name: line.replace(/^#\s*|^subject:\s*/i, ''), chapters: [] };
-        subjects.push(curS);
+      if (line.startsWith('# ') || /^(subject|বিষয়|বিষয়)\s*:/i.test(line)) {
+        curS = { name: line.replace(/^#\s*|^(subject|বিষয়|বিষয়)\s*:\s*/i, '').trim(), chapters: [] };
+        if (curS.name) subjects.push(curS);
         curC = null;
-      } else if (line.startsWith('## ') || line.toLowerCase().startsWith('chapter:')) {
+      } else if (line.startsWith('## ') || /^(chapter|অধ্যায়|অধ্যায়)\s*:/i.test(line)) {
         if (!curS) {
-          curS = { name: 'General Subject', chapters: [] };
+          curS = { name: isBn ? 'সাধারণ বিষয়' : 'General Subject', chapters: [] };
           subjects.push(curS);
         }
-        curC = { name: line.replace(/^##\s*|^chapter:\s*/i, ''), topics: [] };
-        curS.chapters.push(curC);
+        curC = {
+          name: line.replace(/^##\s*|^(chapter|অধ্যায়|অধ্যায়)\s*:\s*/i, '').trim(),
+          size_level: 'medium',
+          difficulty: 'medium',
+          topics: [],
+        };
+        if (curC.name) curS.chapters.push(curC);
       } else {
         if (!curS) {
-          curS = { name: 'General Subject', chapters: [] };
+          curS = { name: isBn ? 'সাধারণ বিষয়' : 'General Subject', chapters: [] };
           subjects.push(curS);
         }
         if (!curC) {
-          curC = { name: 'Chapter 1', topics: [] };
+          // If line has no topic prefix and there are no chapters yet, treat line as a chapter unless prefixed with bullet
+          if (!/^[-*•]\s*/.test(line)) {
+            const chName = line.replace(/^\d+[.)]\s*/, '').trim();
+            curS.chapters.push({ name: chName, size_level: 'medium', difficulty: 'medium', topics: [] });
+            continue;
+          }
+          curC = { name: 'Chapter 1', size_level: 'medium', difficulty: 'medium', topics: [] };
           curS.chapters.push(curC);
         }
+        if (!curC.topics) curC.topics = [];
         curC.topics.push({
-          name: line.replace(/^[-*•]\s*/, ''),
+          name: line.replace(/^[-*•]\s*/, '').trim(),
           estimatedMinutes: 90,
           difficulty: 'medium',
           importance: 'high',
@@ -650,6 +694,11 @@ export const AcademicsView: React.FC = () => {
       }
     }
     setExtractedPreview(subjects);
+    if (subjects.length > 0) {
+      showActionFeedback(
+        isBn ? `${subjects.length}টি বিষয় প্রিভিউ লোড হয়েছে।` : `Loaded ${subjects.length} subject(s) in preview.`
+      );
+    }
   };
 
   const confirmBulkImport = async () => {
@@ -657,7 +706,7 @@ export const AcademicsView: React.FC = () => {
     const res = await apiFetch('/api/syllabus/bulk-import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subjects: extractedPreview }),
+      body: JSON.stringify({ subjects: extractedPreview, updateExistingMeta: true }),
     });
     if (res.ok) {
       const count = extractedPreview.length;
@@ -669,6 +718,38 @@ export const AcademicsView: React.FC = () => {
       showActionFeedback(isBn ? `${count}টি বিষয় মূল সিলেবাসে সংরক্ষিত হয়েছে।` : `Imported ${count} subject(s) to Master Syllabus.`);
     } else {
       showActionFeedback(isBn ? 'সিলেবাস সংরক্ষণ ব্যর্থ হয়েছে।' : 'Bulk import failed.', 'error');
+    }
+  };
+
+  const handleUploadHscSyllabus = async () => {
+    if (hscUploading) return;
+    setHscUploading(true);
+    setExtractError('');
+    try {
+      const res = await apiFetch('/api/syllabus/bulk-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjects: HSC_SYLLABUS_PRESET,
+          updateExistingMeta: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'HSC import failed');
+      setShowExtractor(false);
+      setExtractedPreview(null);
+      bumpDataVersion();
+      showActionFeedback(
+        isBn
+          ? 'বাংলা ১ম পত্র, ইংরেজি ১ম পত্র, ICT, পদার্থ, রসায়ন, জীববিজ্ঞান ও উচ্চতর গণিত সহ সম্পূর্ণ HSC সিলেবাস মাস্টার সিলেবাসে যুক্ত হয়েছে!'
+          : `Uploaded HSC syllabus (${data.addedSubjects ?? 0} new subjects, ${data.addedChapters ?? 0} new chapters)!`
+      );
+    } catch (err) {
+      const msg = (err as Error).message;
+      setExtractError(msg);
+      showActionFeedback(msg, 'error');
+    } finally {
+      setHscUploading(false);
     }
   };
 
@@ -846,33 +927,55 @@ export const AcademicsView: React.FC = () => {
               </select>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowExtractor((v) => !v)}
-              className="min-h-[44px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{isBn ? 'বাল্ক / AI সিলেবাস আমদানি' : 'Bulk / AI Syllabus Import'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={hscUploading}
+                onClick={handleUploadHscSyllabus}
+                className="min-h-[44px] px-4 rounded-xl border border-teal-600 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-950/70 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>{hscUploading ? t('loading') : isBn ? 'HSC সিলেবাস আপলোড' : 'Upload HSC Syllabus'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExtractor((v) => !v)}
+                className="min-h-[44px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{isBn ? 'বাল্ক / AI সিলেবাস আমদানি' : 'Bulk / AI Syllabus Import'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Bulk / AI Extractor Panel */}
           {showExtractor && (
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <h2 className="text-base font-semibold">
-                    {isBn ? 'JSON, PDF, ছবি বা টেক্সট থেকে সিলেবাস তৈরি' : 'Extract Syllabus from JSON, PDF, Image or Text'}
+                    {isBn ? 'মাস্টার সিলেবাস ইনপুট (JSON, PDF, ছবি বা টেক্সট)' : 'Master Syllabus Input (JSON, PDF, Image or Text)'}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {isBn
-                      ? 'সংরক্ষণের আগে প্রিভিউ দেখে নাম সংশোধন করতে পারবেন। Study OS বা {subjects} ফরম্যাটের JSON সরাসরি অফলাইনেই লোড হয়।'
-                      : 'Review and edit before saving. Standard {subjects} JSON files load offline automatically; PDFs, images & custom JSON use Gemini.'}
+                      ? 'সাবজেক্ট ও অধ্যায় দেওয়া আবশ্যক, তবে টপিক দেওয়া ঐচ্ছিক। চাইলে এক ক্লিকেই সম্পূর্ণ HSC সিলেবাস আপলোড করতে পারেন।'
+                      : 'Subject & Chapters are enough; Topics are optional. Or upload the full HSC preset in one tap.'}
                   </p>
                 </div>
-                <button type="button" onClick={() => setShowExtractor(false)} className="text-xs text-slate-500 cursor-pointer">
-                  {t('cancel')}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={hscUploading}
+                    onClick={handleUploadHscSyllabus}
+                    className="min-h-[38px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>{hscUploading ? t('loading') : isBn ? 'HSC সিলেবাস আপলোড' : 'Upload HSC Syllabus'}</span>
+                  </button>
+                  <button type="button" onClick={() => setShowExtractor(false)} className="text-xs text-slate-500 cursor-pointer px-2 py-1">
+                    {t('cancel')}
+                  </button>
+                </div>
               </div>
               <textarea
                 rows={4}
@@ -880,8 +983,8 @@ export const AcademicsView: React.FC = () => {
                 onChange={(e) => setBulkText(e.target.value)}
                 placeholder={
                   isBn
-                    ? '# Physics\n## Vector\n- Dot and Cross Product\nঅথবা সরাসরি JSON পেস্ট করুন...'
-                    : '# Physics\n## Vector\n- Dot and Cross Product\nOr paste JSON directly...'
+                    ? '# পদার্থবিজ্ঞান ১ম পত্র\n## ১ম অধ্যায়: ভৌত জগৎ ও পরিমাপ\n## ২য় অধ্যায়: ভেক্টর\n- ডট ও ক্রস গুণন (টপিক ঐচ্ছিক)\nঅথবা সরাসরি JSON পেস্ট করুন...'
+                    : '# Physics 1st Paper\n## Chapter 1: Vector\n- Dot and Cross Product (topics optional)\nOr paste JSON directly...'
                 }
                 className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 text-sm font-mono"
               />
@@ -922,7 +1025,7 @@ export const AcademicsView: React.FC = () => {
               {extractedPreview && (
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
                   <h3 className="text-sm font-semibold text-teal-600 dark:text-teal-400">
-                    {isBn ? 'প্রিভিউ — নিশ্চিত করার আগে নাম সংশোধন করতে পারেন:' : 'Preview — Review Before Saving to Master Syllabus:'}
+                    {isBn ? 'প্রিভিউ — নিশ্চিত করার আগে নাম ও ধরন সংশোধন করতে পারেন:' : 'Preview — Review Before Saving to Master Syllabus:'}
                   </h3>
                   {extractedPreview.map((subj, sIdx) => (
                     <div key={sIdx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 space-y-2">
@@ -935,33 +1038,72 @@ export const AcademicsView: React.FC = () => {
                         }}
                         className="font-semibold text-sm bg-transparent border-b border-slate-300 dark:border-slate-700 w-full pb-1"
                       />
-                      {subj.chapters.map((chap, cIdx) => (
-                        <div key={cIdx} className="pl-3 space-y-1">
-                          <input
-                            value={chap.name}
-                            onChange={(e) => {
-                              const next = [...extractedPreview];
-                              next[sIdx].chapters[cIdx].name = e.target.value;
-                              setExtractedPreview(next);
-                            }}
-                            className="text-xs font-medium text-slate-700 dark:text-slate-300 bg-transparent border-b border-slate-200 dark:border-slate-800 w-full"
-                          />
-                          {chap.topics.map((top, tIdx) => (
-                            <div key={tIdx} className="flex items-center gap-2 pl-3 text-xs">
+                      {subj.chapters.map((chap, cIdx) => {
+                        const chapTopics = chap.topics || [];
+                        return (
+                          <div key={cIdx} className="pl-3 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-2">
                               <input
-                                value={top.name}
+                                value={chap.name}
                                 onChange={(e) => {
                                   const next = [...extractedPreview];
-                                  next[sIdx].chapters[cIdx].topics[tIdx].name = e.target.value;
+                                  next[sIdx].chapters[cIdx].name = e.target.value;
                                   setExtractedPreview(next);
                                 }}
-                                className="flex-1 bg-transparent border-b border-slate-200 dark:border-slate-800 py-0.5"
+                                className="flex-1 min-w-[160px] text-xs font-medium text-slate-700 dark:text-slate-300 bg-transparent border-b border-slate-200 dark:border-slate-800 py-0.5"
                               />
-                              <span className="font-mono tabular-nums text-slate-500">{top.estimatedMinutes}m</span>
+                              <select
+                                value={chap.size_level || 'medium'}
+                                onChange={(e) => {
+                                  const next = [...extractedPreview];
+                                  next[sIdx].chapters[cIdx].size_level = e.target.value as 'small' | 'medium' | 'large';
+                                  setExtractedPreview(next);
+                                }}
+                                className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                              >
+                                <option value="small">{isBn ? 'ছোট' : 'Small'}</option>
+                                <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
+                                <option value="large">{isBn ? 'বড়' : 'Large'}</option>
+                              </select>
+                              <select
+                                value={chap.difficulty || 'medium'}
+                                onChange={(e) => {
+                                  const next = [...extractedPreview];
+                                  next[sIdx].chapters[cIdx].difficulty = e.target.value as 'easy' | 'medium' | 'hard';
+                                  setExtractedPreview(next);
+                                }}
+                                className="min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                              >
+                                <option value="easy">{isBn ? 'সহজ' : 'Easy'}</option>
+                                <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
+                                <option value="hard">{isBn ? 'কঠিন' : 'Hard'}</option>
+                              </select>
                             </div>
-                          ))}
-                        </div>
-                      ))}
+                            {chapTopics.length === 0 ? (
+                              <p className="pl-3 text-[11px] text-slate-400">
+                                {isBn ? 'টপিক নেই (ঐচ্ছিক)' : 'No topics (optional)'}
+                              </p>
+                            ) : (
+                              chapTopics.map((top, tIdx) => (
+                                <div key={tIdx} className="flex items-center gap-2 pl-3 text-xs">
+                                  <input
+                                    value={top.name}
+                                    onChange={(e) => {
+                                      const next = [...extractedPreview];
+                                      const list = next[sIdx].chapters[cIdx].topics || [];
+                                      list[tIdx].name = e.target.value;
+                                      next[sIdx].chapters[cIdx].topics = list;
+                                      setExtractedPreview(next);
+                                    }}
+                                    className="flex-1 bg-transparent border-b border-slate-200 dark:border-slate-800 py-0.5"
+                                  />
+                                  <span className="font-mono tabular-nums text-slate-500">{top.estimatedMinutes}m</span>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   ))}
                   <div className="flex justify-end gap-2">
@@ -1119,17 +1261,28 @@ export const AcademicsView: React.FC = () => {
 
                       {subj.chapters.map((chap) => {
                         const isChapOpen = expandedChapters[chap.id] ?? true;
+                        const q = search.trim().toLowerCase();
+                        const chapOrSubjMatches =
+                          !q ||
+                          chap.name.toLowerCase().includes(q) ||
+                          subj.name.toLowerCase().includes(q);
                         const filteredTopics = chap.topics.filter((tp) => {
                           const matchesSearch =
-                            !search.trim() ||
-                            tp.name.toLowerCase().includes(search.toLowerCase()) ||
-                            chap.name.toLowerCase().includes(search.toLowerCase()) ||
-                            subj.name.toLowerCase().includes(search.toLowerCase());
+                            !q ||
+                            tp.name.toLowerCase().includes(q) ||
+                            chap.name.toLowerCase().includes(q) ||
+                            subj.name.toLowerCase().includes(q);
                           const matchesStatus = statusFilter === 'all' || tp.status === statusFilter;
                           return matchesSearch && matchesStatus;
                         });
 
-                        if (search.trim() && filteredTopics.length === 0) return null;
+                        if (
+                          q &&
+                          filteredTopics.length === 0 &&
+                          !(chap.topics.length === 0 && chapOrSubjMatches && statusFilter === 'all')
+                        ) {
+                          return null;
+                        }
 
                         return (
                           <div key={chap.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3 last:pb-0">
@@ -1176,7 +1329,7 @@ export const AcademicsView: React.FC = () => {
                                   onClick={() => setAddingTopicFor(chap.id)}
                                   className="min-h-[30px] px-2 text-xs text-teal-600 dark:text-teal-400 font-medium cursor-pointer"
                                 >
-                                  + {isBn ? 'টপিক' : 'Topic'}
+                                  + {isBn ? 'টপিক (ঐচ্ছিক)' : 'Topic (Opt.)'}
                                 </button>
                               </div>
                             </div>
