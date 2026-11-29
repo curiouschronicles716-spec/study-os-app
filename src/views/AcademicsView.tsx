@@ -122,6 +122,8 @@ export const AcademicsView: React.FC = () => {
   // Exam Syllabus Mapping
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [selectedTopicIds, setSelectedTopicIds] = useState<Set<number>>(new Set());
+  const [selectedChapterIds, setSelectedChapterIds] = useState<Set<number>>(new Set());
+  const [examMapSearch, setExamMapSearch] = useState('');
   const [savingExamMap, setSavingExamMap] = useState(false);
 
   // Resource Vault Form
@@ -168,7 +170,11 @@ export const AcademicsView: React.FC = () => {
         setExams(exList);
         if (!selectedExamId && exList.length > 0) {
           setSelectedExamId(exList[0].exam.id);
-          setSelectedTopicIds(new Set(exList[0].items.map((i: { topic_id: number }) => i.topic_id)));
+          const initItems = exList[0].items as Array<{ topic_id: number; chapter_id?: number }>;
+          setSelectedTopicIds(new Set(initItems.filter((i) => i.topic_id > 0).map((i) => i.topic_id)));
+          setSelectedChapterIds(
+            new Set(initItems.filter((i) => i.chapter_id && i.topic_id === 0).map((i) => i.chapter_id!))
+          );
         }
       }
       if (resRes?.ok) {
@@ -191,7 +197,9 @@ export const AcademicsView: React.FC = () => {
   const handleSelectExamForMap = (id: number) => {
     setSelectedExamId(id);
     const found = exams.find((e) => e.exam.id === id);
-    setSelectedTopicIds(new Set(found ? found.items.map((i) => i.topic_id) : []));
+    const items = found ? found.items : [];
+    setSelectedTopicIds(new Set(items.filter((i) => i.topic_id > 0).map((i) => i.topic_id)));
+    setSelectedChapterIds(new Set(items.filter((i) => i.chapter_id && i.topic_id === 0).map((i) => i.chapter_id!)));
   };
 
   const addSubject = async (e: React.FormEvent) => {
@@ -762,15 +770,22 @@ export const AcademicsView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           selectAll,
+          chapterIds: Array.from(selectedChapterIds),
           topicIds: Array.from(selectedTopicIds),
         }),
       });
       if (res.ok) {
         const updated = await res.json();
-        setSelectedTopicIds(new Set(updated.items.map((i: { topic_id: number }) => i.topic_id)));
+        const updatedItems = (updated.items || []) as Array<{ topic_id: number; chapter_id?: number }>;
+        setSelectedTopicIds(new Set(updatedItems.filter((i) => i.topic_id > 0).map((i) => i.topic_id)));
+        setSelectedChapterIds(
+          new Set(updatedItems.filter((i) => i.chapter_id && i.topic_id === 0).map((i) => i.chapter_id!))
+        );
         bumpDataVersion();
         showActionFeedback(
-          isBn ? `পরীক্ষার সিলেবাস সংরক্ষিত হয়েছে (${updated.items.length}টি টপিক)।` : `Exam syllabus saved (${updated.items.length} topics).`
+          isBn
+            ? `পরীক্ষার সিলেবাস সংরক্ষিত হয়েছে (${updatedItems.length}টি অধ্যায়/টপিক)।`
+            : `Exam syllabus saved (${updatedItems.length} chapters/topics).`
         );
       } else {
         showActionFeedback(isBn ? 'পরীক্ষার সিলেবাস সংরক্ষণ করা যায়নি।' : 'Could not save exam syllabus.', 'error');
@@ -2207,138 +2222,325 @@ export const AcademicsView: React.FC = () => {
         );
       })()}
 
-      {/* TAB 2: EXAMINATION SYLLABUS MAPPING (NO DUPLICATION) */}
-      {subTab === 'exams' && (
-        <div className="space-y-5">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                  {isBn ? 'একই মূল সিলেবাস থেকে পরীক্ষার সিলেবাস নির্বাচন' : 'Map Canonical Master Syllabus to Examinations'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {isBn
-                    ? 'টপিক ডুপ্লিকেট না করে প্রতিটি পরীক্ষার জন্য নির্দিষ্ট অংশ বা সম্পূর্ণ সিলেবাস (যেমন HSC) নির্বাচন করুন।'
-                    : 'Topics are referenced by their single Master ID without duplication.'}
-                </p>
+      {/* TAB 2: EXAMINATION SYLLABUS MAPPING (CHAPTERS + OPTIONAL TOPICS, NO DUPLICATION) */}
+      {subTab === 'exams' && (() => {
+        const isChapterChecked = (chap: ChapterItem) => {
+          if (chap.topics.length === 0) return selectedChapterIds.has(chap.id);
+          return chap.topics.every((tp) => selectedTopicIds.has(tp.id));
+        };
+        const isChapterPartial = (chap: ChapterItem) => {
+          if (chap.topics.length === 0) return false;
+          const cnt = chap.topics.filter((tp) => selectedTopicIds.has(tp.id)).length;
+          return cnt > 0 && cnt < chap.topics.length;
+        };
+        const toggleChapter = (chap: ChapterItem) => {
+          const checked = isChapterChecked(chap);
+          if (chap.topics.length === 0) {
+            const nextCh = new Set(selectedChapterIds);
+            if (checked) nextCh.delete(chap.id);
+            else nextCh.add(chap.id);
+            setSelectedChapterIds(nextCh);
+          } else {
+            const nextTp = new Set(selectedTopicIds);
+            const nextCh = new Set(selectedChapterIds);
+            if (checked) {
+              chap.topics.forEach((tp) => nextTp.delete(tp.id));
+              nextCh.delete(chap.id);
+            } else {
+              chap.topics.forEach((tp) => nextTp.add(tp.id));
+              nextCh.add(chap.id);
+            }
+            setSelectedTopicIds(nextTp);
+            setSelectedChapterIds(nextCh);
+          }
+        };
+
+        // Count how many chapters/topics will be saved
+        const chapterOnlyCount = Array.from(selectedChapterIds).filter((cid) => {
+          for (const s of tree) {
+            const found = s.chapters.find((c) => c.id === cid);
+            if (found) {
+              return found.topics.length === 0 || !found.topics.some((tp) => selectedTopicIds.has(tp.id));
+            }
+          }
+          return false;
+        }).length;
+        const selectedMappedCount = selectedTopicIds.size + chapterOnlyCount;
+
+        const q = examMapSearch.trim().toLowerCase();
+        const filteredSubjects = tree.filter((subj) => {
+          if (!q) return true;
+          if (subj.name.toLowerCase().includes(q)) return true;
+          return subj.chapters.some(
+            (c) => c.name.toLowerCase().includes(q) || c.topics.some((tp) => tp.name.toLowerCase().includes(q))
+          );
+        });
+
+        const sizeLabel = (sz?: string) =>
+          isBn ? (sz === 'small' ? 'ছোট' : sz === 'large' ? 'বড়' : 'মাঝারি') : sz || 'medium';
+        const diffLabel = (df?: string) =>
+          isBn ? (df === 'easy' ? 'সহজ' : df === 'hard' ? 'কঠিন' : 'মাঝারি') : df || 'medium';
+
+        return (
+          <div className="space-y-5">
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    {isBn ? 'একই মূল সিলেবাস থেকে পরীক্ষার সিলেবাস নির্বাচন' : 'Map Canonical Master Syllabus to Examinations'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {isBn
+                      ? 'প্রতিটি পরীক্ষার জন্য সরাসরি অধ্যায় অথবা ভেতরের টপিক বেছে নিন — টপিক না থাকলেও পুরো অধ্যায় সিলেক্ট করা যাবে।'
+                      : 'Select whole chapters (even without sub-topics) or individual topics directly from your Master Syllabus.'}
+                  </p>
+                </div>
+                <select
+                  value={selectedExamId ?? ''}
+                  onChange={(e) => handleSelectExamForMap(Number(e.target.value))}
+                  className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-medium min-w-0 max-w-full truncate"
+                >
+                  {exams.map((ex) => (
+                    <option key={ex.exam.id} value={ex.exam.id}>
+                      {ex.exam.name} ({ex.exam.exam_date})
+                    </option>
+                  ))}
+                </select>
               </div>
-              <select
-                value={selectedExamId ?? ''}
-                onChange={(e) => handleSelectExamForMap(Number(e.target.value))}
-                className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-medium min-w-0 max-w-full truncate"
-              >
-                {exams.map((ex) => (
-                  <option key={ex.exam.id} value={ex.exam.id}>
-                    {ex.exam.name} ({ex.exam.exam_date})
-                  </option>
-                ))}
-              </select>
-            </div>
 
-            {selectedExamObj && (
-              <>
-                {selectedExamObj.needs_sync_review === 1 && (
-                  <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isBn
-                        ? 'মূল সিলেবাসে পরিবর্তন হয়েছে। নিশ্চিতকৃত পরীক্ষার সিলেবাস স্বয়ংক্রিয়ভাবে বদলানো হয়নি—প্রয়োজনে নিচে রিভিউ করে সংরক্ষণ করুন।'
-                        : 'Master Syllabus changed after confirmation. Review and save manually if needed.'}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={selectedExamObj.is_frozen === 1 || savingExamMap}
-                    onClick={() => saveExamMapping(true)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium cursor-pointer disabled:opacity-50"
-                  >
-                    {isBn ? 'সম্পূর্ণ মূল সিলেবাস নির্বাচন করুন (HSC)' : 'Select Full Master Syllabus (HSC)'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selectedExamObj.is_frozen === 1 || savingExamMap}
-                    onClick={() => saveExamMapping(false)}
-                    className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
-                  >
-                    {savingExamMap ? t('loading') : isBn ? `নির্বাচিত ${selectedTopicIds.size}টি টপিক সংরক্ষণ` : `Save ${selectedTopicIds.size} Selected Topics`}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleExamFreeze(selectedExamObj)}
-                    className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>
-                      {selectedExamObj.is_frozen === 1
-                        ? isBn ? 'ফ্রিজ করা আছে (আনফ্রিজ)' : 'Frozen (Unfreeze)'
-                        : isBn ? 'চূড়ান্ত সিলেবাস ফ্রিজ করুন' : 'Freeze Final Syllabus'}
-                    </span>
-                  </button>
+              {exams.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-1.5">
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                    {isBn ? 'কোনো পরীক্ষা এখনো যোগ করা হয়নি' : 'No examinations found'}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {isBn
+                      ? 'প্ল্যানার → "টাইমলাইন ও পরীক্ষা" ট্যাব থেকে আগে একটি পরীক্ষা যোগ করুন।'
+                      : 'Add an examination under Planner → Timeline & Exams first.'}
+                  </p>
                 </div>
-
-                <div className="space-y-3 pt-2">
-                  {tree.map((subj) => {
-                    const subjTopicIds = subj.chapters.flatMap((c) => c.topics.map((tp) => tp.id));
-                    const allSubjSelected = subjTopicIds.length > 0 && subjTopicIds.every((id) => selectedTopicIds.has(id));
-                    return (
-                      <div key={subj.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-sm">{subj.name}</span>
-                          <button
-                            type="button"
-                            disabled={selectedExamObj.is_frozen === 1}
-                            onClick={() => {
-                              const next = new Set(selectedTopicIds);
-                              if (allSubjSelected) subjTopicIds.forEach((id) => next.delete(id));
-                              else subjTopicIds.forEach((id) => next.add(id));
-                              setSelectedTopicIds(next);
-                            }}
-                            className="text-xs font-medium text-teal-600 dark:text-teal-400 cursor-pointer"
-                          >
-                            {allSubjSelected ? (isBn ? 'সব বাদ দিন' : 'Unselect All') : (isBn ? 'পুরো বিষয় নির্বাচন' : 'Select Subject')}
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
-                          {subj.chapters.flatMap((chap) =>
-                            chap.topics.map((tp) => {
-                              const checked = selectedTopicIds.has(tp.id);
-                              return (
-                                <label
-                                  key={tp.id}
-                                  className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer text-xs"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    disabled={selectedExamObj.is_frozen === 1}
-                                    checked={checked}
-                                    onChange={() => {
-                                      const next = new Set(selectedTopicIds);
-                                      if (checked) next.delete(tp.id);
-                                      else next.add(tp.id);
-                                      setSelectedTopicIds(next);
-                                    }}
-                                    className="w-4 h-4 accent-teal-600"
-                                  />
-                                  <span className="truncate">
-                                    {chap.name}: <strong>{tp.name}</strong>
-                                  </span>
-                                </label>
-                              );
-                            })
-                          )}
-                        </div>
+              ) : (
+                selectedExamObj && (
+                  <>
+                    {selectedExamObj.needs_sync_review === 1 && (
+                      <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>
+                          {isBn
+                            ? 'মূল সিলেবাসে পরিবর্তন হয়েছে। নিশ্চিতকৃত পরীক্ষার সিলেবাস স্বয়ংক্রিয়ভাবে বদলানো হয়নি—প্রয়োজনে নিচে রিভিউ করে সংরক্ষণ করুন।'
+                            : 'Master Syllabus changed after confirmation. Review and save manually if needed.'}
+                        </span>
                       </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={selectedExamObj.is_frozen === 1 || savingExamMap}
+                        onClick={() => saveExamMapping(true)}
+                        className="min-h-[40px] px-3.5 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        {isBn ? 'সম্পূর্ণ মূল সিলেবাস নির্বাচন করুন (HSC)' : 'Select Full Master Syllabus (HSC)'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedExamObj.is_frozen === 1 || savingExamMap}
+                        onClick={() => saveExamMapping(false)}
+                        className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                      >
+                        {savingExamMap
+                          ? t('loading')
+                          : isBn
+                          ? `নির্বাচিত ${selectedMappedCount}টি অধ্যায়/টপিক সংরক্ষণ`
+                          : `Save ${selectedMappedCount} Selected Items`}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedExamObj.is_frozen === 1 || savingExamMap || selectedMappedCount === 0}
+                        onClick={() => {
+                          setSelectedChapterIds(new Set());
+                          setSelectedTopicIds(new Set());
+                        }}
+                        className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer disabled:opacity-40"
+                      >
+                        {isBn ? 'সব খালি করুন' : 'Clear Selection'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleExamFreeze(selectedExamObj)}
+                        className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>
+                          {selectedExamObj.is_frozen === 1
+                            ? isBn ? 'ফ্রিজ করা আছে (আনফ্রিজ)' : 'Frozen (Unfreeze)'
+                            : isBn ? 'চূড়ান্ত সিলেবাস ফ্রিজ করুন' : 'Freeze Final Syllabus'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="relative max-w-md">
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={examMapSearch}
+                        onChange={(e) => setExamMapSearch(e.target.value)}
+                        placeholder={isBn ? 'বিষয় বা অধ্যায় খুঁজুন (যেমন: রসায়ন ২য় পত্র, পরিবেশ রসায়ন)...' : 'Search subject, chapter, or topic...'}
+                        className="w-full min-h-[42px] pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-3 pt-1">
+                      {filteredSubjects.map((subj) => {
+                        const allSubjSelected =
+                          subj.chapters.length > 0 && subj.chapters.every((c) => isChapterChecked(c));
+                        const selectedSubjChapterCount = subj.chapters.filter(
+                          (c) => isChapterChecked(c) || isChapterPartial(c)
+                        ).length;
+                        const visibleChapters = !q || subj.name.toLowerCase().includes(q)
+                          ? subj.chapters
+                          : subj.chapters.filter(
+                              (c) =>
+                                c.name.toLowerCase().includes(q) ||
+                                c.topics.some((tp) => tp.name.toLowerCase().includes(q))
+                            );
+
+                        return (
+                          <div key={subj.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  style={{ backgroundColor: subj.color }}
+                                />
+                                <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                                  {subj.name}
+                                </span>
+                                <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                                  ({selectedSubjChapterCount}/{subj.chapters.length} {isBn ? 'অধ্যায়' : 'ch'})
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={selectedExamObj.is_frozen === 1 || subj.chapters.length === 0}
+                                onClick={() => {
+                                  const nextCh = new Set(selectedChapterIds);
+                                  const nextTp = new Set(selectedTopicIds);
+                                  for (const c of subj.chapters) {
+                                    if (allSubjSelected) {
+                                      nextCh.delete(c.id);
+                                      c.topics.forEach((tp) => nextTp.delete(tp.id));
+                                    } else {
+                                      nextCh.add(c.id);
+                                      c.topics.forEach((tp) => nextTp.add(tp.id));
+                                    }
+                                  }
+                                  setSelectedChapterIds(nextCh);
+                                  setSelectedTopicIds(nextTp);
+                                }}
+                                className="min-h-[34px] px-2.5 rounded-lg text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 cursor-pointer disabled:opacity-40"
+                              >
+                                {allSubjSelected ? (isBn ? 'সব বাদ দিন' : 'Unselect All') : (isBn ? 'পুরো বিষয় নির্বাচন' : 'Select Subject')}
+                              </button>
+                            </div>
+
+                            {visibleChapters.length === 0 ? (
+                              <p className="text-xs text-slate-400">
+                                {isBn ? 'এই বিষয়ে এখনো কোনো অধ্যায় যোগ করা হয়নি।' : 'No chapters in this subject yet.'}
+                              </p>
+                            ) : (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                                {visibleChapters.map((chap) => {
+                                  const chChecked = isChapterChecked(chap);
+                                  const chPartial = isChapterPartial(chap);
+                                  return (
+                                    <div
+                                      key={chap.id}
+                                      className={`rounded-xl border p-2.5 space-y-2 transition-colors ${
+                                        chChecked || chPartial
+                                          ? 'border-teal-300 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20'
+                                          : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40'
+                                      }`}
+                                    >
+                                      <label className="flex items-start gap-2.5 cursor-pointer min-h-[28px]">
+                                        <input
+                                          type="checkbox"
+                                          disabled={selectedExamObj.is_frozen === 1}
+                                          checked={chChecked}
+                                          ref={(el) => {
+                                            if (el) el.indeterminate = chPartial;
+                                          }}
+                                          onChange={() => toggleChapter(chap)}
+                                          className="w-4 h-4 mt-0.5 accent-teal-600 shrink-0"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                                            {chap.name}
+                                          </p>
+                                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                            {sizeLabel(chap.size_level)} · {diffLabel(chap.difficulty)}
+                                            {chap.topics.length > 0 && (
+                                              <span className="ml-1.5 font-mono tabular-nums text-teal-700 dark:text-teal-300">
+                                                ({chap.topics.filter((tp) => selectedTopicIds.has(tp.id)).length}/{chap.topics.length}{' '}
+                                                {isBn ? 'টপিক' : 'topics'})
+                                              </span>
+                                            )}
+                                          </p>
+                                        </div>
+                                      </label>
+
+                                      {chap.topics.length > 0 && (
+                                        <div className="pl-6 space-y-1 border-t border-slate-200/60 dark:border-slate-800 pt-1.5">
+                                          {chap.topics.map((tp) => {
+                                            const checked = selectedTopicIds.has(tp.id);
+                                            return (
+                                              <label
+                                                key={tp.id}
+                                                className="flex items-center gap-2 py-1 rounded-lg hover:bg-white/70 dark:hover:bg-slate-900/70 cursor-pointer text-xs"
+                                              >
+                                                <input
+                                                  type="checkbox"
+                                                  disabled={selectedExamObj.is_frozen === 1}
+                                                  checked={checked}
+                                                  onChange={() => {
+                                                    const nextTp = new Set(selectedTopicIds);
+                                                    if (checked) nextTp.delete(tp.id);
+                                                    else nextTp.add(tp.id);
+                                                    const nextCh = new Set(selectedChapterIds);
+                                                    if (chap.topics.every((item) => nextTp.has(item.id))) {
+                                                      nextCh.add(chap.id);
+                                                    } else {
+                                                      nextCh.delete(chap.id);
+                                                    }
+                                                    setSelectedTopicIds(nextTp);
+                                                    setSelectedChapterIds(nextCh);
+                                                  }}
+                                                  className="w-3.5 h-3.5 accent-teal-600 shrink-0"
+                                                />
+                                                <span className="truncate text-slate-700 dark:text-slate-300">
+                                                  {tp.name}
+                                                </span>
+                                              </label>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* TAB 3: STUDY RESOURCE VAULT */}
       {subTab === 'resources' && (

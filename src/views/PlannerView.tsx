@@ -1373,7 +1373,7 @@ export const PlannerView: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100 dark:border-slate-800 font-mono tabular-nums">
                   <div>
-                    <span className="text-slate-400 block">{t('topics')}</span>
+                    <span className="text-slate-400 block">{isBn ? 'অধ্যায়/টপিক' : 'Chapters/Topics'}</span>
                     <strong>{bundle.globalCompletedCount}/{bundle.totalItems}</strong>
                   </div>
                   <div>

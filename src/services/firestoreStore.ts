@@ -618,32 +618,76 @@ export class FirestoreStore {
     const items = this.examSyllabusItems
       .filter((esi) => Number(esi.examinationId) === examId)
       .map((esi) => {
-        const t = topicMap.get(Number(esi.topicId));
-        if (!t) return null;
-        const c = chapMap.get(Number(t.chapterId));
+        const tid = Number(esi.topicId || 0);
+        if (tid > 0) {
+          const t = topicMap.get(tid);
+          if (!t) return null;
+          const c = chapMap.get(Number(t.chapterId));
+          const s = c ? subjMap.get(Number(c.subjectId)) : undefined;
+          if (!c || !s) return null;
+          return {
+            id: Number(esi.id),
+            examination_id: Number(esi.examinationId),
+            subject_id: Number(s.id),
+            chapter_id: Number(c.id),
+            topic_id: Number(t.id),
+            is_chapter_only: 0,
+            exam_readiness_percent: Number(esi.examReadinessPercent ?? 0),
+            is_prepared: esi.isPrepared ? 1 : 0,
+            snapshot_topic_name: String(esi.snapshotTopicName || t.name),
+            current_topic_name: String(t.name),
+            global_status: String(t.status || 'not_started'),
+            global_completion: Number(t.completionPercent ?? 0),
+            mastery_level: Number(t.masteryLevel ?? 0),
+            estimated_minutes: Number(t.estimatedMinutes ?? 90),
+            actual_minutes: Number(t.actualMinutes ?? 0),
+            chapter_name: String(c.name),
+            subject_name: String(s.name),
+            subject_color: String(s.color || '#0D9488'),
+            _sOrder: Number(s.sortOrder ?? 1),
+            _cOrder: Number(c.sortOrder ?? 1),
+            _tOrder: Number(t.sortOrder ?? 1),
+          };
+        }
+
+        // Chapter-level mapping (topicId === 0)
+        const c = chapMap.get(Number(esi.chapterId));
         const s = c ? subjMap.get(Number(c.subjectId)) : undefined;
         if (!c || !s) return null;
+        const steps =
+          (c.progClass ? 1 : 0) +
+          (c.progNote ? 1 : 0) +
+          (c.progBook1 ? 1 : 0) +
+          (c.progBook2 ? 1 : 0) +
+          (c.progPractice ? 1 : 0) +
+          Math.min(3, Number(c.progRevCount ?? 0)) / 3;
+        const chapCompletion = Math.round((steps / 6) * 100);
+        const chapStatus = chapCompletion >= 100 ? 'completed' : chapCompletion > 0 ? 'in_progress' : 'not_started';
+        const baseMins = c.sizeLevel === 'small' ? 120 : c.sizeLevel === 'large' ? 300 : 210;
+        const diffMul = c.difficulty === 'easy' ? 0.85 : c.difficulty === 'hard' ? 1.25 : 1;
+        const estMins = Math.round(baseMins * diffMul);
         return {
           id: Number(esi.id),
           examination_id: Number(esi.examinationId),
           subject_id: Number(s.id),
           chapter_id: Number(c.id),
-          topic_id: Number(t.id),
-          exam_readiness_percent: Number(esi.examReadinessPercent ?? 0),
-          is_prepared: esi.isPrepared ? 1 : 0,
-          snapshot_topic_name: String(esi.snapshotTopicName || t.name),
-          current_topic_name: String(t.name),
-          global_status: String(t.status || 'not_started'),
-          global_completion: Number(t.completionPercent ?? 0),
-          mastery_level: Number(t.masteryLevel ?? 0),
-          estimated_minutes: Number(t.estimatedMinutes ?? 90),
-          actual_minutes: Number(t.actualMinutes ?? 0),
+          topic_id: 0,
+          is_chapter_only: 1,
+          exam_readiness_percent: Number(esi.examReadinessPercent ?? chapCompletion),
+          is_prepared: esi.isPrepared ? 1 : chapCompletion >= 100 ? 1 : 0,
+          snapshot_topic_name: String(esi.snapshotTopicName || c.name),
+          current_topic_name: String(c.name),
+          global_status: chapStatus,
+          global_completion: chapCompletion,
+          mastery_level: chapCompletion,
+          estimated_minutes: estMins,
+          actual_minutes: Math.round((estMins * chapCompletion) / 100),
           chapter_name: String(c.name),
           subject_name: String(s.name),
           subject_color: String(s.color || '#0D9488'),
           _sOrder: Number(s.sortOrder ?? 1),
           _cOrder: Number(c.sortOrder ?? 1),
-          _tOrder: Number(t.sortOrder ?? 1),
+          _tOrder: 0,
         };
       })
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
@@ -668,7 +712,7 @@ export class FirestoreStore {
     const deadlineDays = Math.max(1, Math.ceil((new Date(deadlineStr).getTime() - todayMs) / 86400000));
     const requiredDailyHours = Number(((remainingWorkloadMinutes / 60) / deadlineDays).toFixed(2));
 
-    const topicIdSet = new Set(items.map((i) => i.topic_id));
+    const topicIdSet = new Set(items.filter((i) => i.topic_id > 0).map((i) => i.topic_id));
     const revisionPendingCount = this.revisionItems.filter(
       (r) => r.status === 'pending' && topicIdSet.has(Number(r.topicId))
     ).length;
@@ -2089,22 +2133,35 @@ export class FirestoreStore {
         return { status: 400, body: { error: 'Examination syllabus is frozen. Unfreeze first to modify scope.' } };
       }
       const selectAll = Boolean(b.selectAll);
-      const topicIds: number[] = selectAll ? this.topics.map((t) => Number(t.id)) : Array.isArray(b.topicIds) ? b.topicIds.map(Number) : [];
+      const topicIds: number[] = selectAll
+        ? this.topics.map((t) => Number(t.id))
+        : Array.isArray(b.topicIds)
+        ? Array.from(new Set(b.topicIds.map(Number).filter((n) => n > 0)))
+        : [];
+      const chapterIds: number[] = selectAll
+        ? this.chapters.map((c) => Number(c.id))
+        : Array.isArray(b.chapterIds)
+        ? Array.from(new Set(b.chapterIds.map(Number).filter((n) => n > 0)))
+        : [];
+
       const prevItems = this.examSyllabusItems.filter((e) => Number(e.examinationId) === examId);
-      const prevMap = new Map(prevItems.map((i) => [Number(i.topicId), i]));
+      const prevTopicMap = new Map(prevItems.filter((i) => Number(i.topicId) > 0).map((i) => [Number(i.topicId), i]));
+      const prevChapMap = new Map(prevItems.filter((i) => Number(i.topicId) === 0).map((i) => [Number(i.chapterId), i]));
 
       await Promise.all(prevItems.map((i) => this.removeDoc('examSyllabusItems', i.id)));
       this.examSyllabusItems = this.examSyllabusItems.filter((e) => Number(e.examinationId) !== examId);
 
       const topicMap = new Map(this.topics.map((t) => [Number(t.id), t]));
       const chapMap = new Map(this.chapters.map((c) => [Number(c.id), c]));
+      const chaptersWithMappedTopics = new Set<number>();
 
       for (const tid of topicIds) {
         const t = topicMap.get(tid);
         if (!t) continue;
         const c = chapMap.get(Number(t.chapterId));
         if (!c) continue;
-        const prev = prevMap.get(tid);
+        chaptersWithMappedTopics.add(Number(c.id));
+        const prev = prevTopicMap.get(tid);
         const itemId = this.genId();
         const itemDoc = {
           id: itemId,
@@ -2115,6 +2172,26 @@ export class FirestoreStore {
           examReadinessPercent: Number(prev?.examReadinessPercent ?? 0),
           isPrepared: Boolean(prev?.isPrepared ?? false),
           snapshotTopicName: String(t.name).slice(0, 240),
+        };
+        this.examSyllabusItems.push(itemDoc);
+        await this.putDoc('examSyllabusItems', itemId, itemDoc);
+      }
+
+      for (const cid of chapterIds) {
+        if (chaptersWithMappedTopics.has(cid)) continue;
+        const c = chapMap.get(cid);
+        if (!c) continue;
+        const prev = prevChapMap.get(cid);
+        const itemId = this.genId();
+        const itemDoc = {
+          id: itemId,
+          examinationId: examId,
+          subjectId: Number(c.subjectId),
+          chapterId: cid,
+          topicId: 0,
+          examReadinessPercent: Number(prev?.examReadinessPercent ?? 0),
+          isPrepared: Boolean(prev?.isPrepared ?? false),
+          snapshotTopicName: String(c.name).slice(0, 240),
         };
         this.examSyllabusItems.push(itemDoc);
         await this.putDoc('examSyllabusItems', itemId, itemDoc);
