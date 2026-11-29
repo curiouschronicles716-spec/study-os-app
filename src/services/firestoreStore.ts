@@ -2011,6 +2011,23 @@ export class FirestoreStore {
     }
 
     const phaseMatch = pathname.match(/^\/phases\/(\d+)$/);
+    if (phaseMatch && method === 'PUT') {
+      const id = Number(phaseMatch[1]);
+      const cur = this.phases.find((p) => Number(p.id) === id);
+      if (!cur) return { status: 404, body: { error: 'Phase not found' } };
+      const b = parseBody();
+      const patch = {
+        name: String(b.name ?? cur.name).slice(0, 220),
+        startDate: String(b.start_date ?? cur.startDate).slice(0, 24),
+        endDate: String(b.end_date ?? cur.endDate).slice(0, 24),
+        description: String(b.description ?? cur.description).slice(0, 2000),
+        isAdmission: b.is_admission !== undefined ? Boolean(b.is_admission) : Boolean(cur.isAdmission),
+      };
+      Object.assign(cur, patch);
+      await this.patchDoc('phases', id, patch);
+      return { status: 200, body: { ok: true } };
+    }
+
     if (phaseMatch && method === 'DELETE') {
       const id = Number(phaseMatch[1]);
       this.phases = this.phases.filter((p) => Number(p.id) !== id);
@@ -2183,6 +2200,26 @@ export class FirestoreStore {
     }
 
     const cpMatch = pathname.match(/^\/custom-plans\/(\d+)$/);
+    if (cpMatch && method === 'PUT') {
+      const id = Number(cpMatch[1]);
+      const cur = this.customTargetPlans.find((p) => Number(p.id) === id);
+      if (!cur) return { status: 404, body: { error: 'Custom plan not found' } };
+      const b = parseBody();
+      const chapterIds = Array.isArray(b.selected_chapter_ids)
+        ? Array.from(new Set(b.selected_chapter_ids.map(Number).filter((n: number) => Number.isFinite(n) && n > 0))).slice(0, 300)
+        : cur.selectedChapterIds;
+      const patch = {
+        name: b.name !== undefined ? String(b.name).trim().slice(0, 220) : cur.name,
+        targetDate: b.target_date !== undefined ? String(b.target_date).trim().slice(0, 24) : cur.targetDate,
+        durationLabel: b.duration_label !== undefined ? String(b.duration_label).trim().slice(0, 100) : cur.durationLabel,
+        selectedChapterIds: chapterIds,
+        notes: b.notes !== undefined ? String(b.notes).trim().slice(0, 4000) : cur.notes,
+      };
+      Object.assign(cur, patch);
+      await this.patchDoc('customTargetPlans', id, patch);
+      return { status: 200, body: { ok: true, plan: cur } };
+    }
+
     if (cpMatch && method === 'DELETE') {
       const id = Number(cpMatch[1]);
       this.customTargetPlans = this.customTargetPlans.filter((p) => Number(p.id) !== id);
@@ -2573,8 +2610,10 @@ export class FirestoreStore {
     }
 
     if (pathname === '/usage' && method === 'GET') {
-      const days = Number(u.searchParams.get('days') || 14);
-      const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+      const days = Math.max(1, Number(u.searchParams.get('days') || 14));
+      const sinceDt = new Date();
+      sinceDt.setDate(sinceDt.getDate() - (days - 1));
+      const since = `${sinceDt.getFullYear()}-${String(sinceDt.getMonth() + 1).padStart(2, '0')}-${String(sinceDt.getDate()).padStart(2, '0')}`;
       const records = this.appUsageRecords
         .filter((r) => String(r.recordDate) >= since)
         .sort((a, b) => String(b.recordDate).localeCompare(String(a.recordDate)) || Number(b.durationMinutes) - Number(a.durationMinutes));
@@ -2648,7 +2687,8 @@ export class FirestoreStore {
       const b = parseBody();
       const items = Array.isArray(b.items) ? b.items : [];
       if (items.length === 0) return { status: 400, body: { error: 'items array required' } };
-      const today = new Date().toISOString().slice(0, 10);
+      const nowLocal = new Date();
+      const today = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(2, '0')}-${String(nowLocal.getDate()).padStart(2, '0')}`;
       let imported = 0;
       for (const item of items) {
         const appName = String(item.app_name || item.appName || '').trim();
@@ -2662,7 +2702,7 @@ export class FirestoreStore {
           durationMinutes: mins,
           duringFocus: Boolean(item.during_focus ?? item.duringFocus),
           openCount: Number(item.open_count ?? item.openCount ?? 1),
-          source: String(item.source || 'import'),
+          source: String(item.source || b.source || 'import'),
         });
         imported += 1;
       }

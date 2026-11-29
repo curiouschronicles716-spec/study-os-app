@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Layers,
   ListChecks,
+  Pencil,
   Plus,
   Sparkles,
   Trash2,
@@ -24,6 +25,7 @@ interface TargetPlanCardProps {
   emptyMessage?: string;
   emptyActionLabel?: string;
   onEmptyAction?: () => void;
+  onEdit?: () => void;
   onDelete?: () => void;
   onAddPeriodToPlanner?: (block: SuggestedPeriodBlock, planTitle: string) => Promise<void>;
 }
@@ -61,6 +63,7 @@ export const TargetPlanCard: React.FC<TargetPlanCardProps> = ({
   emptyMessage,
   emptyActionLabel,
   onEmptyAction,
+  onEdit,
   onDelete,
   onAddPeriodToPlanner,
 }) => {
@@ -119,15 +122,29 @@ export const TargetPlanCard: React.FC<TargetPlanCardProps> = ({
           </p>
         </div>
 
-        {onDelete && (
-          <button
-            type="button"
-            onClick={onDelete}
-            aria-label={isBn ? 'প্ল্যান মুছুন' : 'Delete plan'}
-            className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+        {(onEdit || onDelete) && (
+          <div className="flex items-center gap-1 shrink-0">
+            {onEdit && (
+              <button
+                type="button"
+                onClick={onEdit}
+                aria-label={isBn ? 'প্ল্যান এডিট করুন' : 'Edit plan'}
+                className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Pencil className="w-4 h-4" />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                aria-label={isBn ? 'প্ল্যান মুছুন' : 'Delete plan'}
+                className="min-h-[40px] min-w-[40px] rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         )}
       </div>
 

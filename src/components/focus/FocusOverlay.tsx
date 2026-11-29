@@ -163,11 +163,16 @@ export const FocusOverlay: React.FC = () => {
           <div className="p-8 rounded-3xl border border-teal-800/60 bg-teal-950/30 space-y-4">
             <Coffee className="w-10 h-10 text-teal-400 mx-auto" />
             <div className="text-sm font-medium text-teal-300">
-              {isBn ? 'বিরতি চলছে — চোখ ও মনকে বিশ্রাম দিন' : 'Break Active — Rest Your Eyes & Hydrate'}
+              {isBn ? 'বিরতি চলছে — এই সময় পড়ার সময়ে যোগ হবে না' : 'Break Active — Not Counted in Study Time'}
             </div>
             <div className="text-5xl font-mono tabular-nums font-bold text-white">
               {formatTime(activeFocus.breakRemainingSeconds)}
             </div>
+            <p className="text-xs text-slate-300">
+              {isBn
+                ? 'বিরতি শেষ হলে ফোকাস টাইমার ও অ্যাপ লক স্বয়ংক্রিয়ভাবে আবার চালু হবে।'
+                : 'Focus timer and App Lock will automatically resume when break ends.'}
+            </p>
             <button
               type="button"
               onClick={endBreakFocus}
@@ -296,7 +301,7 @@ export const FocusOverlay: React.FC = () => {
               className="min-h-[48px] px-6 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium inline-flex items-center gap-2 cursor-pointer"
             >
               {activeFocus.isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-              <span>{activeFocus.isRunning ? (isBn ? 'বিরতি দিন (Pause)' : 'Pause') : (isBn ? 'চালু করুন (Resume)' : 'Resume')}</span>
+              <span>{activeFocus.isRunning ? (isBn ? 'পজ করুন (Pause)' : 'Pause') : (isBn ? 'চালু করুন (Resume)' : 'Resume')}</span>
             </button>
             <button
               type="button"

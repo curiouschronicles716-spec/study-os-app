@@ -8,6 +8,7 @@ import {
   History,
   Layers,
   Moon,
+  Pencil,
   Play,
   Plus,
   ShieldAlert,
@@ -110,6 +111,34 @@ export const PlannerView: React.FC = () => {
 
   // Recovery Study Debt
   const [debtItems, setDebtItems] = useState<Array<StudyTaskItem & { remainingMinutes: number; todayWorkload: { projectedMinutes: number; overloadWarning: boolean } }>>([]);
+
+  // Edit Task Modal State
+  const [editingTask, setEditingTask] = useState<StudyTaskItem | null>(null);
+  const [editTaskTitle, setEditTaskTitle] = useState('');
+  const [editTaskDate, setEditTaskDate] = useState('');
+  const [editTaskBlock, setEditTaskBlock] = useState<'morning' | 'afternoon' | 'evening' | 'night'>('morning');
+  const [editTaskType, setEditTaskType] = useState<'study' | 'revision' | 'practice' | 'rest'>('study');
+  const [editTaskMins, setEditTaskMins] = useState(60);
+  const [editTaskPriority, setEditTaskPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [editTaskSubjectId, setEditTaskSubjectId] = useState('');
+  const [editTaskTopicId, setEditTaskTopicId] = useState('');
+  const [editTaskExamId, setEditTaskExamId] = useState('');
+  const [editTaskSubtasks, setEditTaskSubtasks] = useState('');
+  const [editTaskNotes, setEditTaskNotes] = useState('');
+
+  // Edit Monthly Goal / Phase / Exam State
+  const [editingGoalIndex, setEditingGoalIndex] = useState<number | null>(null);
+  const [editingGoalText, setEditingGoalText] = useState('');
+  const [editingPhase, setEditingPhase] = useState<AcademicPhaseItem | null>(null);
+  const [editPhaseName, setEditPhaseName] = useState('');
+  const [editPhaseStart, setEditPhaseStart] = useState('');
+  const [editPhaseEnd, setEditPhaseEnd] = useState('');
+  const [editPhaseAdmission, setEditPhaseAdmission] = useState(false);
+  const [editingExam, setEditingExam] = useState<ExamItem | null>(null);
+  const [editExamName, setEditExamName] = useState('');
+  const [editExamCat, setEditExamCat] = useState('Model Test');
+  const [editExamDate, setEditExamDate] = useState('');
+  const [editExamDeadline, setEditExamDeadline] = useState('');
 
   // AI Auditor State
   const [auditing, setAuditing] = useState(false);
@@ -244,6 +273,113 @@ export const PlannerView: React.FC = () => {
     }
   };
 
+  const openTaskEditor = (task: StudyTaskItem) => {
+    setEditingTask(task);
+    setEditTaskTitle(task.title);
+    setEditTaskDate(task.task_date);
+    setEditTaskBlock(task.time_block);
+    setEditTaskType(task.task_type);
+    setEditTaskMins(task.estimated_minutes);
+    setEditTaskPriority(task.priority);
+    setEditTaskSubjectId(task.subject_id ? String(task.subject_id) : '');
+    setEditTaskTopicId(task.topic_id ? String(task.topic_id) : '');
+    setEditTaskExamId(task.examination_id ? String(task.examination_id) : '');
+    setEditTaskNotes(task.notes || '');
+    try {
+      const parsed = JSON.parse(task.subtasks_json || '[]');
+      setEditTaskSubtasks(
+        Array.isArray(parsed)
+          ? parsed.map((s: { title?: string }) => String(s?.title || '')).filter(Boolean).join(', ')
+          : ''
+      );
+    } catch {
+      setEditTaskSubtasks('');
+    }
+  };
+
+  const saveEditedTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTask) return;
+    if (!editTaskTitle.trim()) {
+      showActionFeedback(isBn ? 'টাস্কের শিরোনাম লিখুন।' : 'Enter a task title.', 'error');
+      return;
+    }
+    const subtasks = editTaskSubtasks
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => ({ title: s, done: false }));
+
+    const res = await apiFetch(`/api/tasks/${editingTask.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: editTaskTitle.trim(),
+        task_date: editTaskDate || editingTask.task_date,
+        time_block: editTaskBlock,
+        task_type: editTaskType,
+        estimated_minutes: Math.max(5, Number(editTaskMins) || 30),
+        priority: editTaskPriority,
+        subject_id: editTaskSubjectId ? Number(editTaskSubjectId) : null,
+        topic_id: editTaskTopicId ? Number(editTaskTopicId) : null,
+        examination_id: editTaskExamId ? Number(editTaskExamId) : null,
+        subtasks,
+        notes: editTaskNotes,
+      }),
+    });
+    if (res.ok) {
+      setEditingTask(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'টাস্ক সফলভাবে আপডেট হয়েছে।' : 'Task updated successfully.');
+    } else {
+      showActionFeedback(isBn ? 'টাস্ক আপডেট করা যায়নি।' : 'Failed to update task.', 'error');
+    }
+  };
+
+  const saveEditedPhase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPhase || !editPhaseName.trim() || !editPhaseStart || !editPhaseEnd) return;
+    const res = await apiFetch(`/api/phases/${editingPhase.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editPhaseName.trim(),
+        start_date: editPhaseStart,
+        end_date: editPhaseEnd,
+        is_admission: editPhaseAdmission,
+      }),
+    });
+    if (res.ok) {
+      setEditingPhase(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'একাডেমিক ধাপ আপডেট হয়েছে।' : 'Academic phase updated.');
+    } else {
+      showActionFeedback(isBn ? 'ধাপ আপডেট করা যায়নি।' : 'Failed to update phase.', 'error');
+    }
+  };
+
+  const saveEditedExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingExam || !editExamName.trim() || !editExamDate) return;
+    const res = await apiFetch(`/api/examinations/${editingExam.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editExamName.trim(),
+        category: editExamCat,
+        exam_date: editExamDate,
+        syllabus_deadline: editExamDeadline || editExamDate,
+      }),
+    });
+    if (res.ok) {
+      setEditingExam(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'পরীক্ষার তথ্য আপডেট হয়েছে।' : 'Examination updated.');
+    } else {
+      showActionFeedback(isBn ? 'পরীক্ষা আপডেট করা যায়নি।' : 'Failed to update examination.', 'error');
+    }
+  };
+
   const confirmDailyPlan = async () => {
     const res = await apiFetch('/api/plans/save', {
       method: 'POST',
@@ -340,6 +476,7 @@ export const PlannerView: React.FC = () => {
   };
 
   const topicsForSelectedSubject = subjects.find((s) => s.id === Number(taskSubjectId))?.chapters.flatMap((c) => c.topics) ?? [];
+  const topicsForEditSubject = subjects.find((s) => s.id === Number(editTaskSubjectId))?.chapters.flatMap((c) => c.topics) ?? [];
   const plannedTotalMins = tasks.reduce((a, x) => a + x.estimated_minutes, 0);
   const actualTotalMins = tasks.reduce((a, x) => a + x.actual_minutes, 0);
 
@@ -728,6 +865,14 @@ export const PlannerView: React.FC = () => {
                                 )}
                                 <button
                                   type="button"
+                                  onClick={() => openTaskEditor(task)}
+                                  title={t('edit')}
+                                  className="min-h-[36px] min-w-[36px] text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={async () => {
                                     await apiFetch(`/api/tasks/${task.id}`, {
                                       method: 'PUT',
@@ -822,9 +967,19 @@ export const PlannerView: React.FC = () => {
                   ) : (
                     <div className="space-y-1.5">
                       {dayTasks.map((tk) => (
-                        <div key={tk.id} className="text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-950">
-                          <p className="font-medium truncate">{tk.title}</p>
-                          <p className="text-slate-500 font-mono tabular-nums">{tk.subject_name || tk.task_type} · {tk.estimated_minutes}m</p>
+                        <div key={tk.id} className="text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-950 flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium truncate">{tk.title}</p>
+                            <p className="text-slate-500 font-mono tabular-nums">{tk.subject_name || tk.task_type} · {tk.estimated_minutes}m</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openTaskEditor(tk)}
+                            title={t('edit')}
+                            className="text-slate-400 hover:text-teal-600 p-1 shrink-0 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -889,18 +1044,64 @@ export const PlannerView: React.FC = () => {
               ) : (
                 monthGoals.map((g, i) => (
                   <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-sm">
-                    <span>{g}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = monthGoals.filter((_, idx) => idx !== i);
-                        setMonthGoals(next);
-                        saveMonthlyPlan(next);
-                      }}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {editingGoalIndex === i ? (
+                      <div className="flex-1 flex items-center gap-2">
+                        <input
+                          value={editingGoalText}
+                          onChange={(e) => setEditingGoalText(e.target.value)}
+                          className="flex-1 min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = editingGoalText.trim();
+                            if (!val) return;
+                            const next = monthGoals.map((item, idx) => (idx === i ? val : item));
+                            setMonthGoals(next);
+                            setEditingGoalIndex(null);
+                            saveMonthlyPlan(next);
+                          }}
+                          className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                        >
+                          {t('save')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingGoalIndex(null)}
+                          className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+                        >
+                          {t('cancel')}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="flex-1">{g}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingGoalIndex(i);
+                              setEditingGoalText(g);
+                            }}
+                            title={t('edit')}
+                            className="text-slate-400 hover:text-teal-600 cursor-pointer p-1"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = monthGoals.filter((_, idx) => idx !== i);
+                              setMonthGoals(next);
+                              saveMonthlyPlan(next);
+                            }}
+                            className="text-slate-400 hover:text-rose-600 cursor-pointer p-1"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ))
               )}
@@ -969,17 +1170,33 @@ export const PlannerView: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{p.name}</p>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiFetch(`/api/phases/${p.id}`, { method: 'DELETE' });
-                          bumpDataVersion();
-                          showActionFeedback(isBn ? 'একাডেমিক ধাপ মুছে ফেলা হয়েছে।' : 'Phase deleted.', 'info');
-                        }}
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingPhase(p);
+                            setEditPhaseName(p.name);
+                            setEditPhaseStart(p.start_date);
+                            setEditPhaseEnd(p.end_date);
+                            setEditPhaseAdmission(Boolean(p.is_admission));
+                          }}
+                          title={t('edit')}
+                          className="text-slate-400 hover:text-teal-600 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiFetch(`/api/phases/${p.id}`, { method: 'DELETE' });
+                            bumpDataVersion();
+                            showActionFeedback(isBn ? 'একাডেমিক ধাপ মুছে ফেলা হয়েছে।' : 'Phase deleted.', 'info');
+                          }}
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                     <p className="text-[11px] font-mono tabular-nums text-slate-500 mt-1">
                       {p.start_date} → {p.end_date}
@@ -1176,17 +1393,33 @@ export const PlannerView: React.FC = () => {
                   >
                     {isBn ? 'প্রস্তুতি ড্যাশবোর্ড খুলুন' : 'Open Exam Preparation Dashboard'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await apiFetch(`/api/examinations/${bundle.exam.id}`, { method: 'DELETE' });
-                      bumpDataVersion();
-                      showActionFeedback(isBn ? `পরীক্ষা মুছে ফেলা হয়েছে: ${bundle.exam.name}` : `Deleted exam: ${bundle.exam.name}`, 'info');
-                    }}
-                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingExam(bundle.exam);
+                        setEditExamName(bundle.exam.name);
+                        setEditExamCat(bundle.exam.category);
+                        setEditExamDate(bundle.exam.exam_date);
+                        setEditExamDeadline(bundle.exam.syllabus_deadline || bundle.exam.exam_date);
+                      }}
+                      title={t('edit')}
+                      className="text-slate-400 hover:text-teal-600 cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/api/examinations/${bundle.exam.id}`, { method: 'DELETE' });
+                        bumpDataVersion();
+                        showActionFeedback(isBn ? `পরীক্ষা মুছে ফেলা হয়েছে: ${bundle.exam.name}` : `Deleted exam: ${bundle.exam.name}`, 'info');
+                      }}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -1300,6 +1533,217 @@ export const PlannerView: React.FC = () => {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={saveEditedTask}
+            className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 max-h-[90vh] overflow-y-auto shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-base font-bold">{isBn ? 'টাস্ক এডিট করুন' : 'Edit Study Task'}</h3>
+              <button type="button" onClick={() => setEditingTask(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              value={editTaskTitle}
+              onChange={(e) => setEditTaskTitle(e.target.value)}
+              placeholder={isBn ? 'টাস্কের শিরোনাম...' : 'Task title...'}
+              className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="date"
+                value={editTaskDate}
+                onChange={(e) => setEditTaskDate(e.target.value)}
+                className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono"
+              />
+              <select
+                value={editTaskBlock}
+                onChange={(e) => setEditTaskBlock(e.target.value as StudyTaskItem['time_block'])}
+                className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="morning">{t('morning')}</option>
+                <option value="afternoon">{t('afternoon')}</option>
+                <option value="evening">{t('evening')}</option>
+                <option value="night">{t('night')}</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <select
+                value={editTaskType}
+                onChange={(e) => setEditTaskType(e.target.value as StudyTaskItem['task_type'])}
+                className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="study">{isBn ? 'পড়াশোনা' : 'Study'}</option>
+                <option value="revision">{isBn ? 'রিভিশন' : 'Revision'}</option>
+                <option value="practice">{isBn ? 'অনুশীলন' : 'Practice'}</option>
+                <option value="rest">{isBn ? 'বিশ্রাম' : 'Rest'}</option>
+              </select>
+              <input
+                type="number"
+                min={5}
+                value={editTaskMins}
+                onChange={(e) => setEditTaskMins(Number(e.target.value))}
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono"
+              />
+              <select
+                value={editTaskPriority}
+                onChange={(e) => setEditTaskPriority(e.target.value as StudyTaskItem['priority'])}
+                className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+            <select
+              value={editTaskSubjectId}
+              onChange={(e) => {
+                setEditTaskSubjectId(e.target.value);
+                setEditTaskTopicId('');
+              }}
+              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            >
+              <option value="">{isBn ? 'বিষয় (ঐচ্ছিক)' : 'Subject (Optional)'}</option>
+              {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            {topicsForEditSubject.length > 0 && (
+              <select
+                value={editTaskTopicId}
+                onChange={(e) => setEditTaskTopicId(e.target.value)}
+                className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="">{isBn ? 'টপিক (ঐচ্ছিক)' : 'Topic (Optional)'}</option>
+                {topicsForEditSubject.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
+              </select>
+            )}
+            <select
+              value={editTaskExamId}
+              onChange={(e) => setEditTaskExamId(e.target.value)}
+              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            >
+              <option value="">{isBn ? 'সংশ্লিষ্ট পরীক্ষা (ঐচ্ছিক)' : 'Examination (Optional)'}</option>
+              {exams.map((ex) => <option key={ex.exam.id} value={ex.exam.id}>{ex.exam.name}</option>)}
+            </select>
+            <input
+              value={editTaskSubtasks}
+              onChange={(e) => setEditTaskSubtasks(e.target.value)}
+              placeholder={isBn ? 'সাব-টাস্ক (কমা দিয়ে আলাদা করুন)' : 'Subtasks (comma separated)'}
+              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            />
+            <textarea
+              rows={2}
+              value={editTaskNotes}
+              onChange={(e) => setEditTaskNotes(e.target.value)}
+              placeholder={isBn ? 'নোট (ঐচ্ছিক)...' : 'Notes (optional)...'}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingTask(null)} className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer">
+                {t('cancel')}
+              </button>
+              <button type="submit" className="min-h-[40px] px-5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer">
+                {t('save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Phase Modal */}
+      {editingPhase && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={saveEditedPhase}
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-base font-bold">{isBn ? 'একাডেমিক ধাপ এডিট করুন' : 'Edit Academic Phase'}</h3>
+              <button type="button" onClick={() => setEditingPhase(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              value={editPhaseName}
+              onChange={(e) => setEditPhaseName(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input type="date" value={editPhaseStart} onChange={(e) => setEditPhaseStart(e.target.value)} className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+              <input type="date" value={editPhaseEnd} onChange={(e) => setEditPhaseEnd(e.target.value)} className="min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+            </div>
+            <label className="flex items-center gap-2 text-xs">
+              <input type="checkbox" checked={editPhaseAdmission} onChange={(e) => setEditPhaseAdmission(e.target.checked)} className="accent-teal-600" />
+              <span>{isBn ? 'এটি অ্যাডমিশন প্রস্তুতি ধাপ' : 'Admission Preparation Phase'}</span>
+            </label>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingPhase(null)} className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer">
+                {t('cancel')}
+              </button>
+              <button type="submit" className="min-h-[40px] px-5 rounded-xl bg-teal-600 text-white text-xs font-semibold cursor-pointer">
+                {t('save')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Edit Exam Modal */}
+      {editingExam && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={saveEditedExam}
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <h3 className="text-base font-bold">{isBn ? 'পরীক্ষার তথ্য এডিট করুন' : 'Edit Examination'}</h3>
+              <button type="button" onClick={() => setEditingExam(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <input
+              value={editExamName}
+              onChange={(e) => setEditExamName(e.target.value)}
+              className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+            />
+            <select
+              value={editExamCat}
+              onChange={(e) => setEditExamCat(e.target.value)}
+              className="w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+            >
+              <option value="Half-Yearly">Half-Yearly</option>
+              <option value="Yearly">Yearly</option>
+              <option value="Model Test">Model Test</option>
+              <option value="Pre-Test">Pre-Test</option>
+              <option value="Board Exam">HSC Board Exam</option>
+              <option value="Admission">University Admission</option>
+              <option value="Custom">Custom</option>
+            </select>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label>
+                {isBn ? 'পরীক্ষার তারিখ' : 'Exam Date'}
+                <input type="date" value={editExamDate} onChange={(e) => setEditExamDate(e.target.value)} className="mt-1 w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950" />
+              </label>
+              <label>
+                {isBn ? 'সিলেবাস ডেডলাইন' : 'Syllabus Deadline'}
+                <input type="date" value={editExamDeadline} onChange={(e) => setEditExamDeadline(e.target.value)} className="mt-1 w-full min-h-[40px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingExam(null)} className="min-h-[40px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer">
+                {t('cancel')}
+              </button>
+              <button type="submit" className="min-h-[40px] px-5 rounded-xl bg-teal-600 text-white text-xs font-semibold cursor-pointer">
+                {t('save')}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

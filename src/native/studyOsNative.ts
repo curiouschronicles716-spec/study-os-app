@@ -11,21 +11,46 @@ export interface NativeCapabilities {
   isNativeAndroid: boolean;
   usageAccessGranted: boolean;
   accessibilityEnabled: boolean;
+  notificationsGranted: boolean;
+  batteryOptimizationIgnored: boolean;
 }
 
 interface StudyOSNativePluginInterface {
   hasUsageAccessPermission(): Promise<{ granted: boolean }>;
   openUsageAccessSettings(): Promise<{ opened: boolean }>;
   getTodayAppUsage(): Promise<{ granted: boolean; apps: NativeAppUsageItem[] }>;
+  getAppUsageRange(options: { days: number }): Promise<{ granted: boolean; days: number; apps: NativeAppUsageItem[] }>;
   isAccessibilityServiceEnabled(): Promise<{ enabled: boolean }>;
   openAccessibilitySettings(): Promise<{ opened: boolean }>;
+  openBatteryOptimizationSettings(): Promise<{ opened: boolean }>;
+  hasNotificationPermission(): Promise<{ granted: boolean }>;
+  requestNotificationPermission(): Promise<{ granted: boolean }>;
+  showLocalNotification(options: {
+    id: number;
+    title: string;
+    body: string;
+    actionTab?: string;
+  }): Promise<{ ok: boolean }>;
+  scheduleLocalNotification(options: {
+    id: number;
+    title: string;
+    body: string;
+    triggerAtMs: number;
+    actionTab?: string;
+    kind?: string;
+  }): Promise<{ ok: boolean }>;
+  cancelLocalNotification(options: { id: number }): Promise<{ ok: boolean }>;
+  showFocusOngoingNotification(options: { title: string; body: string }): Promise<{ ok: boolean }>;
+  cancelFocusOngoingNotification(): Promise<{ ok: boolean }>;
+  consumePendingActionTab(): Promise<{ tab: string }>;
   setFocusLockState(options: {
     active: boolean;
     blockedApps: string[];
     allowedApps: string[];
     taskTitle?: string;
+    unlockUntilMs?: number;
   }): Promise<{ ok: boolean }>;
-  getFocusLockState(): Promise<{ active: boolean; blockedApps: string[]; allowedApps: string[] }>;
+  getFocusLockState(): Promise<{ active: boolean; unlockUntilMs?: number; blockedApps: string[]; allowedApps: string[] }>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
 }
 
@@ -41,6 +66,8 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       isNativeAndroid: false,
       usageAccessGranted: false,
       accessibilityEnabled: false,
+      notificationsGranted: false,
+      batteryOptimizationIgnored: true,
     };
   }
   try {
@@ -50,6 +77,8 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       isNativeAndroid: true,
       usageAccessGranted: false,
       accessibilityEnabled: false,
+      notificationsGranted: false,
+      batteryOptimizationIgnored: false,
     };
   }
 }
@@ -74,6 +103,16 @@ export async function openAccessibilitySettings(): Promise<boolean> {
   }
 }
 
+export async function openBatteryOptimizationSettings(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.openBatteryOptimizationSettings();
+    return Boolean(res?.opened);
+  } catch {
+    return false;
+  }
+}
+
 export async function getTodayNativeAppUsage(): Promise<{ granted: boolean; apps: NativeAppUsageItem[] }> {
   if (!isNativeAndroid()) {
     return { granted: false, apps: [] };
@@ -85,11 +124,25 @@ export async function getTodayNativeAppUsage(): Promise<{ granted: boolean; apps
   }
 }
 
+export async function getNativeAppUsageRange(
+  days: number
+): Promise<{ granted: boolean; days: number; apps: NativeAppUsageItem[] }> {
+  if (!isNativeAndroid()) {
+    return { granted: false, days, apps: [] };
+  }
+  try {
+    return await StudyOSNativePlugin.getAppUsageRange({ days });
+  } catch {
+    return { granted: false, days, apps: [] };
+  }
+}
+
 export async function pushFocusLockToNative(params: {
   active: boolean;
   blockedApps: string[];
   allowedApps: string[];
   taskTitle?: string;
+  unlockUntilMs?: number;
 }): Promise<boolean> {
   if (!isNativeAndroid()) return false;
   try {
@@ -99,3 +152,93 @@ export async function pushFocusLockToNative(params: {
     return false;
   }
 }
+
+export async function requestNativeNotificationPermission(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.requestNotificationPermission();
+    return Boolean(res?.granted);
+  } catch {
+    return false;
+  }
+}
+
+export async function showNativeNotification(params: {
+  id: number;
+  title: string;
+  body: string;
+  actionTab?: string;
+}): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.showLocalNotification(params);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function scheduleNativeNotification(params: {
+  id: number;
+  title: string;
+  body: string;
+  triggerAtMs: number;
+  actionTab?: string;
+  kind?: string;
+}): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    const res = await StudyOSNativePlugin.scheduleLocalNotification(params);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function cancelNativeNotification(id: number): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await StudyOSNativePlugin.cancelLocalNotification({ id });
+  } catch {
+    // ignore
+  }
+}
+
+export async function showNativeFocusOngoingNotification(title: string, body: string): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await StudyOSNativePlugin.showFocusOngoingNotification({ title, body });
+  } catch {
+    // ignore
+  }
+}
+
+export async function cancelNativeFocusOngoingNotification(): Promise<void> {
+  if (!isNativeAndroid()) return;
+  try {
+    await StudyOSNativePlugin.cancelFocusOngoingNotification();
+  } catch {
+    // ignore
+  }
+}
+
+export async function consumePendingNativeActionTab(): Promise<string> {
+  if (!isNativeAndroid()) return '';
+  try {
+    const res = await StudyOSNativePlugin.consumePendingActionTab();
+    return String(res?.tab || '');
+  } catch {
+    return '';
+  }
+}
+
+export function classifyAndroidAppCategory(appName: string, packageName: string): string {
+  const s = `${appName} ${packageName}`.toLowerCase();
+  if (/youtube|netflix|twitch|hotstar|primevideo|vimeo|mxplayer|spotify/.test(s)) return 'Entertainment';
+  if (/facebook|instagram|tiktok|musically|trill|snapchat|twitter|reddit|threads|pinterest/.test(s)) return 'Social Media';
+  if (/whatsapp|telegram|messenger|discord|viber|imo|signal/.test(s)) return 'Communication';
+  if (/game|pubg|freefire|cod|clash|roblox|minecraft|ludo|mobilelegends/.test(s)) return 'Gaming';
+  if (/study|khan|coursera|udemy|duolingo|anki|notion|docs|drive|classroom|acrobat|pdf/.test(s)) return 'Study';
+  return 'Other';
+}
+

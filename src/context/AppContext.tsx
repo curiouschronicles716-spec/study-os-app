@@ -4,10 +4,17 @@ import { BookOpen } from 'lucide-react';
 import { auth } from '../firebase';
 import { translate } from '../i18n/translations';
 import {
+  cancelNativeFocusOngoingNotification,
+  cancelNativeNotification,
+  consumePendingNativeActionTab,
   getNativeCapabilities,
   getTodayNativeAppUsage,
   isNativeAndroid,
   pushFocusLockToNative,
+  requestNativeNotificationPermission,
+  scheduleNativeNotification,
+  showNativeFocusOngoingNotification,
+  showNativeNotification,
   type NativeCapabilities,
 } from '../native/studyOsNative';
 import { FirestoreStore } from '../services/firestoreStore';
@@ -106,7 +113,7 @@ interface AppContextValue {
   deleteNotification: (id: number) => Promise<void>;
   nativeCaps: NativeCapabilities;
   refreshNativeCaps: () => Promise<NativeCapabilities>;
-  syncNativeAppUsage: () => Promise<{ granted: boolean; imported: number }>;
+  syncNativeAppUsage: (silent?: boolean) => Promise<{ granted: boolean; imported: number }>;
   actionFeedback: { id: number; message: string; type: 'success' | 'error' | 'info' } | null;
   showActionFeedback: (message: string, type?: 'success' | 'error' | 'info') => void;
   dismissActionFeedback: () => void;
@@ -243,6 +250,8 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     isNativeAndroid: isNativeAndroid(),
     usageAccessGranted: false,
     accessibilityEnabled: false,
+    notificationsGranted: false,
+    batteryOptimizationIgnored: true,
   }));
   const [actionFeedback, setActionFeedback] = useState<{
     id: number;
@@ -256,6 +265,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
   const breakDoneNotifiedRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
   const actionFeedbackTimerRef = useRef<number | null>(null);
+  const lastAutoUsageSyncRef = useRef<number>(0);
 
   const bumpDataVersion = useCallback(() => setDataVersion((v) => v + 1), []);
 
@@ -341,30 +351,59 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
   const refreshNativeCaps = useCallback(async (): Promise<NativeCapabilities> => {
     const caps = await getNativeCapabilities();
     setNativeCaps(caps);
+    if (caps.isNativeAndroid) {
+      setNotifPermission(caps.notificationsGranted ? 'granted' : 'default');
+    }
     return caps;
   }, []);
 
   useEffect(() => {
     refreshNativeCaps();
+
+    const checkPendingTab = async () => {
+      if (!isNativeAndroid()) return;
+      const tab = await consumePendingNativeActionTab();
+      if (tab && ['home', 'planner', 'academics', 'revision', 'analytics', 'assistant', 'settings'].includes(tab)) {
+        setActiveTab(tab as NavTab);
+      }
+    };
+    checkPendingTab();
+
+    const onOpenTabEvent = (ev: Event) => {
+      const tab = String((ev as CustomEvent<string>).detail || '');
+      if (['home', 'planner', 'academics', 'revision', 'analytics', 'assistant', 'settings'].includes(tab)) {
+        setActiveTab(tab as NavTab);
+      }
+    };
+
     const onFocusOrVisible = () => {
       if (!document.hidden) {
         refreshNativeCaps();
+        checkPendingTab();
       }
     };
+
+    window.addEventListener('studyos-open-tab', onOpenTabEvent);
     window.addEventListener('focus', onFocusOrVisible);
     document.addEventListener('visibilitychange', onFocusOrVisible);
     return () => {
+      window.removeEventListener('studyos-open-tab', onOpenTabEvent);
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
   }, [refreshNativeCaps]);
 
-  // Apply theme cleanly
+  // Apply theme cleanly & lock color-scheme so mobile OS Dark Mode never overrides app Light Mode
   useEffect(() => {
     const applyTheme = (theme: AppTheme) => {
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const shouldDark = theme === 'dark' || (theme === 'system' && prefersDark);
       document.documentElement.classList.toggle('dark', shouldDark);
+      document.documentElement.style.colorScheme = shouldDark ? 'dark' : 'light';
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) {
+        meta.setAttribute('content', shouldDark ? 'dark' : 'light');
+      }
     };
     applyTheme(settings.theme);
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -417,7 +456,17 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         playWebAudioChime(soundType);
       }
 
-      if (!isNativeAndroid() && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      if (isNativeAndroid()) {
+        await showNativeNotification({
+          id: Number(item.id) || Date.now(),
+          title: item.title,
+          body: item.body,
+          actionTab: item.action_tab,
+        });
+        return;
+      }
+
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
           if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.getRegistration();
@@ -446,6 +495,24 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
   );
 
   const requestNotificationPermission = useCallback(async (): Promise<NotificationPermission | 'unsupported'> => {
+    if (isNativeAndroid()) {
+      const granted = await requestNativeNotificationPermission();
+      await refreshNativeCaps();
+      const perm: NotificationPermission = granted ? 'granted' : 'denied';
+      setNotifPermission(perm);
+      showActionFeedback(
+        granted
+          ? settings.language === 'bn'
+            ? 'অ্যান্ড্রয়েড সিস্টেম নোটিফিকেশন চালু হয়েছে।'
+            : 'Android system notifications enabled.'
+          : settings.language === 'bn'
+          ? 'অ্যান্ড্রয়েড নোটিফিকেশন অনুমতি দেওয়া হয়নি — ফোনের App Settings থেকে চালু করুন।'
+          : 'Android notification permission denied — allow in phone App Settings.',
+        granted ? 'success' : 'info'
+      );
+      return perm;
+    }
+
     if (typeof Notification === 'undefined') {
       setNotifPermission('unsupported');
       showActionFeedback(
@@ -471,7 +538,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     } catch {
       return Notification.permission;
     }
-  }, [settings.language, showActionFeedback]);
+  }, [refreshNativeCaps, settings.language, showActionFeedback]);
 
   const loadNotificationFeed = useCallback(async () => {
     if (!storeReady) return;
@@ -610,26 +677,31 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     return () => window.clearInterval(interval);
   }, [storeReady, loadNotificationFeed, evaluateNotifications]);
 
-  // Keep native Android Focus Blocker AccessibilityService synced with live Focus State & blocked apps
+  // Keep native Android Focus Blocker AccessibilityService synced with live Focus State & break auto-relock window
   useEffect(() => {
     if (!isNativeAndroid()) return;
-    const isEffectivelyLocked = Boolean(
+    const wantsLock = Boolean(
       activeFocus &&
         activeFocus.isRunning &&
         !activeFocus.classMode &&
-        !(activeFocus.isBreak && settings.unlock_during_breaks === 1) &&
         (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
     );
+    const inBreakWithUnlock = Boolean(activeFocus?.isBreak && settings.unlock_during_breaks === 1);
+    const nativeActive = wantsLock && (!activeFocus?.isBreak || inBreakWithUnlock);
+    const unlockUntilMs = inBreakWithUnlock ? (activeFocus?.breakEndsAtMs ?? 0) : 0;
+
     pushFocusLockToNative({
-      active: isEffectivelyLocked,
+      active: nativeActive,
       blockedApps: parseJsonStringArray(settings.blocked_apps_json),
       allowedApps: parseJsonStringArray(settings.allowed_apps_json),
       taskTitle: activeFocus?.taskTitle || '',
+      unlockUntilMs,
     });
   }, [
     activeFocus?.sessionId,
     activeFocus?.isRunning,
     activeFocus?.isBreak,
+    activeFocus?.breakEndsAtMs,
     activeFocus?.classMode,
     activeFocus?.enforcementLevel,
     activeFocus?.taskTitle,
@@ -639,75 +711,181 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     settings.allowed_apps_json,
   ]);
 
-  const syncNativeAppUsage = useCallback(async (): Promise<{ granted: boolean; imported: number }> => {
-    if (!isNativeAndroid()) {
-      showActionFeedback(
-        settings.language === 'bn'
-          ? 'অটোমেটিক UsageStatsManager সিঙ্ক শুধু Android APK অ্যাপে কাজ করে।'
-          : 'Automatic UsageStatsManager sync works inside the Android APK.',
-        'info'
-      );
-      return { granted: false, imported: 0 };
+  // Keep native Android ongoing notification & AlarmManager alerts synced for Focus & Break transitions
+  useEffect(() => {
+    if (!isNativeAndroid()) return;
+    const FOCUS_COMPLETE_ALARM_ID = 88001;
+    const BREAK_OVER_ALARM_ID = 88002;
+
+    if (!activeFocus) {
+      cancelNativeFocusOngoingNotification();
+      cancelNativeNotification(FOCUS_COMPLETE_ALARM_ID);
+      cancelNativeNotification(BREAK_OVER_ALARM_ID);
+      return;
     }
 
-    const caps = await refreshNativeCaps();
-    const res = await getTodayNativeAppUsage();
-    if (!res.granted && !caps.usageAccessGranted) {
-      showActionFeedback(
-        settings.language === 'bn'
-          ? 'অ্যাপ ব্যবহার দেখতে সেটিংস থেকে Usage Access অনুমতি চালু করুন।'
-          : 'Please enable Usage Access permission in Android Settings first.',
-        'error'
-      );
-      return { granted: false, imported: 0 };
-    }
+    const bodyText = activeFocus.isBreak
+      ? settings.language === 'bn'
+        ? 'বিরতি চলছে — সময় শেষ হলে অ্যাপ লক স্বয়ংক্রিয়ভাবে চালু হবে'
+        : 'Break active — App Lock auto-resumes when break ends'
+      : !activeFocus.isRunning
+      ? settings.language === 'bn'
+        ? 'ফোকাস সেশন পজ করা আছে'
+        : 'Focus session paused'
+      : activeFocus.classMode
+      ? settings.language === 'bn'
+        ? 'ক্লাস মোড চালু — ব্যাকগ্রাউন্ড টাইমার চলছে'
+        : 'Class Mode ON — background timer running'
+      : settings.language === 'bn'
+      ? 'ফোকাস মোড ও অ্যাপ লক চালু আছে'
+      : 'Focus Mode & App Lock active';
 
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const items = (res.apps || [])
-      .filter((a) => a.minutes > 0)
-      .map((a) => ({
-        app_name: a.appName || a.packageName,
-        package_name: a.packageName,
-        category: classifyAndroidAppCategory(a.appName, a.packageName),
-        duration_minutes: Math.max(1, Math.round(a.minutes)),
-        record_date: todayStr,
-        open_count: 1,
-      }));
+    showNativeFocusOngoingNotification(activeFocus.taskTitle, bodyText);
 
-    if (items.length === 0) {
-      showActionFeedback(
-        settings.language === 'bn' ? 'আজকের কোনো অ্যাপ ব্যবহার পাওয়া যায়নি।' : 'No app usage recorded yet today.',
-        'info'
-      );
-      return { granted: true, imported: 0 };
-    }
-
-    try {
-      const apiRes = await apiFetch('/api/usage/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items, source: 'android_native' }),
+    if (activeFocus.isBreak && activeFocus.breakEndsAtMs && activeFocus.breakEndsAtMs > Date.now() + 2000) {
+      cancelNativeNotification(FOCUS_COMPLETE_ALARM_ID);
+      scheduleNativeNotification({
+        id: BREAK_OVER_ALARM_ID,
+        title: settings.language === 'bn' ? 'বিরতির সময় শেষ! অ্যাপ লক চালু হয়েছে' : 'Break Over! App Lock Active',
+        body:
+          settings.language === 'bn'
+            ? 'বিরতি শেষ হওয়ায় ফোকাস ও অ্যাপ লক আবার সক্রিয় হয়েছে — পড়ায় ফিরে আসুন।'
+            : 'Your break has ended and App Lock is active again. Return to study.',
+        triggerAtMs: activeFocus.breakEndsAtMs,
+        actionTab: 'home',
+        kind: 'break_over',
       });
-      if (!apiRes.ok) throw new Error('Import failed');
-      const out = await apiRes.json();
-      bumpDataVersion();
-      showActionFeedback(
-        settings.language === 'bn'
-          ? `ফোনের ${out.imported}টি অ্যাপের আজকের স্ক্রিন টাইম সিঙ্ক হয়েছে।`
-          : `Synced today's screen time for ${out.imported} Android app(s).`
-      );
-      return { granted: true, imported: Number(out.imported || items.length) };
-    } catch {
-      showActionFeedback(
-        settings.language === 'bn' ? 'স্ক্রিন টাইম সেভ করা যায়নি।' : 'Failed to save synced app usage.',
-        'error'
-      );
-      return { granted: true, imported: 0 };
+    } else {
+      cancelNativeNotification(BREAK_OVER_ALARM_ID);
+      const remainingMs = Math.max(0, (activeFocus.plannedSeconds - activeFocus.elapsedSeconds) * 1000);
+      if (activeFocus.isRunning && !activeFocus.isBreak && remainingMs > 5000) {
+        scheduleNativeNotification({
+          id: FOCUS_COMPLETE_ALARM_ID,
+          title: settings.language === 'bn' ? 'ফোকাস লক্ষ্য সম্পন্ন!' : 'Focus Target Reached!',
+          body:
+            settings.language === 'bn'
+              ? `${activeFocus.taskTitle} সেশনের নির্ধারিত সময় পূর্ণ হয়েছে।`
+              : `Planned focus duration completed for ${activeFocus.taskTitle}.`,
+          triggerAtMs: Date.now() + remainingMs,
+          actionTab: 'home',
+          kind: 'focus_complete',
+        });
+      } else {
+        cancelNativeNotification(FOCUS_COMPLETE_ALARM_ID);
+      }
     }
-  }, [bumpDataVersion, refreshNativeCaps, settings.language, showActionFeedback]);
+  }, [
+    activeFocus?.sessionId,
+    activeFocus?.isRunning,
+    activeFocus?.isBreak,
+    activeFocus?.breakEndsAtMs,
+    activeFocus?.classMode,
+    activeFocus?.taskTitle,
+    settings.language,
+  ]);
 
-  // Focus Timer Tick (wall-clock anchored so leaving the app or background throttling never stops counting)
+  const syncNativeAppUsage = useCallback(
+    async (silent = false): Promise<{ granted: boolean; imported: number }> => {
+      if (!isNativeAndroid()) {
+        if (!silent) {
+          showActionFeedback(
+            settings.language === 'bn'
+              ? 'অটোমেটিক UsageStatsManager সিঙ্ক শুধু Android APK অ্যাপে কাজ করে।'
+              : 'Automatic UsageStatsManager sync works inside the Android APK.',
+            'info'
+          );
+        }
+        return { granted: false, imported: 0 };
+      }
+
+      const caps = await refreshNativeCaps();
+      const res = await getTodayNativeAppUsage();
+      if (!res.granted && !caps.usageAccessGranted) {
+        if (!silent) {
+          showActionFeedback(
+            settings.language === 'bn'
+              ? 'অ্যাপ ব্যবহার দেখতে সেটিংস থেকে Usage Access অনুমতি চালু করুন।'
+              : 'Please enable Usage Access permission in Android Settings first.',
+            'error'
+          );
+        }
+        return { granted: false, imported: 0 };
+      }
+
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      const items = (res.apps || [])
+        .filter((a) => a.minutes > 0)
+        .map((a) => ({
+          app_name: a.appName || a.packageName,
+          package_name: a.packageName,
+          category: classifyAndroidAppCategory(a.appName, a.packageName),
+          duration_minutes: Math.max(1, Math.round(a.minutes)),
+          record_date: todayStr,
+          open_count: 1,
+          source: 'android_native',
+        }));
+
+      if (items.length === 0) {
+        if (!silent) {
+          showActionFeedback(
+            settings.language === 'bn' ? 'আজকের কোনো অ্যাপ ব্যবহার পাওয়া যায়নি।' : 'No app usage recorded yet today.',
+            'info'
+          );
+        }
+        return { granted: true, imported: 0 };
+      }
+
+      try {
+        const apiRes = await apiFetch('/api/usage/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items, source: 'android_native' }),
+        });
+        if (!apiRes.ok) throw new Error('Import failed');
+        const out = await apiRes.json();
+        lastAutoUsageSyncRef.current = Date.now();
+        bumpDataVersion();
+        if (!silent) {
+          showActionFeedback(
+            settings.language === 'bn'
+              ? `ফোনের ${out.imported}টি অ্যাপের আজকের স্ক্রিন টাইম সিঙ্ক হয়েছে।`
+              : `Synced today's screen time for ${out.imported} Android app(s).`
+          );
+        }
+        return { granted: true, imported: Number(out.imported || items.length) };
+      } catch {
+        if (!silent) {
+          showActionFeedback(
+            settings.language === 'bn' ? 'স্ক্রিন টাইম সেভ করা যায়নি।' : 'Failed to save synced app usage.',
+            'error'
+          );
+        }
+        return { granted: true, imported: 0 };
+      }
+    },
+    [bumpDataVersion, refreshNativeCaps, settings.language, showActionFeedback]
+  );
+
+  // Auto-sync today's Android UsageStats silently on startup & resume (every >= 2 mins)
+  useEffect(() => {
+    if (!storeReady || !isNativeAndroid()) return;
+    const maybeAutoSync = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastAutoUsageSyncRef.current < 120_000) return;
+      lastAutoUsageSyncRef.current = Date.now();
+      syncNativeAppUsage(true).catch(() => {});
+    };
+    maybeAutoSync();
+    window.addEventListener('focus', maybeAutoSync);
+    document.addEventListener('visibilitychange', maybeAutoSync);
+    return () => {
+      window.removeEventListener('focus', maybeAutoSync);
+      document.removeEventListener('visibilitychange', maybeAutoSync);
+    };
+  }, [storeReady, syncNativeAppUsage]);
+
+  // Focus Timer Tick (wall-clock anchored; break time never adds to study elapsed time and auto-resumes lock at 0)
   useEffect(() => {
     if (!activeFocus) return;
     const syncTick = () => {
@@ -717,19 +895,31 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         const next = computeFocusSnapshot(prev, nowMs);
 
         if (next.isBreak) {
-          if (next.breakRemainingSeconds === 0 && !breakDoneNotifiedRef.current) {
-            breakDoneNotifiedRef.current = true;
-            triggerCustomNotification({
-              category: 'focus_session',
-              title: settings.language === 'bn' ? 'বিরতির সময় শেষ!' : 'Break Time Over!',
-              body:
-                settings.language === 'bn'
-                  ? 'এখন আবার ফোকাস সেশনে ফিরে আসুন।'
-                  : 'Time to resume your focus session.',
-              actionTab: 'home',
-              bypassQuiet: true,
-              soundType: 'complete',
-            });
+          if (next.breakRemainingSeconds === 0) {
+            if (!breakDoneNotifiedRef.current) {
+              breakDoneNotifiedRef.current = true;
+              window.setTimeout(() => {
+                triggerCustomNotification({
+                  category: 'focus_session',
+                  title: settings.language === 'bn' ? 'বিরতির সময় শেষ! অ্যাপ লক চালু হয়েছে' : 'Break Time Over! App Lock Resumed',
+                  body:
+                    settings.language === 'bn'
+                      ? 'বিরতি শেষ হওয়ায় ফোকাস ও অ্যাপ লক স্বয়ংক্রিয়ভাবে চালু হয়েছে।'
+                      : 'Your break ended and focus + App Lock resumed automatically.',
+                  actionTab: 'home',
+                  bypassQuiet: true,
+                  soundType: 'complete',
+                });
+              }, 0);
+            }
+            return {
+              ...next,
+              isBreak: false,
+              breakEndsAtMs: null,
+              breakRemainingSeconds: 0,
+              segmentStartedAtMs: next.isRunning ? nowMs : null,
+              pausedAtMs: next.isRunning ? null : nowMs,
+            };
           }
           return next;
         }
@@ -1044,11 +1234,17 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         const elapsedTotalMs = cur.isRunning
           ? (cur.accumulatedElapsedMs ?? cur.elapsedSeconds * 1000) + (cur.segmentStartedAtMs ? Math.max(0, nowMs - cur.segmentStartedAtMs) : 0)
           : (cur.accumulatedElapsedMs ?? cur.elapsedSeconds * 1000);
+        const pausedTotalMs = !cur.isRunning
+          ? (cur.accumulatedPausedMs ?? cur.pausedSeconds * 1000) + (cur.pausedAtMs ? Math.max(0, nowMs - cur.pausedAtMs) : 0)
+          : (cur.accumulatedPausedMs ?? cur.pausedSeconds * 1000);
         return {
           ...cur,
+          isRunning: true,
           isBreak: true,
           accumulatedElapsedMs: elapsedTotalMs,
           elapsedSeconds: Math.floor(elapsedTotalMs / 1000),
+          accumulatedPausedMs: pausedTotalMs,
+          pausedSeconds: Math.floor(pausedTotalMs / 1000),
           segmentStartedAtMs: null,
           pausedAtMs: null,
           breakEndsAtMs: nowMs + mins * 60 * 1000,

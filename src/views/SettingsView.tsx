@@ -1,9 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  BatteryCharging,
   Bell,
   CheckCircle2,
   Database,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   Lock,
   LogOut,
   Plus,
@@ -18,7 +22,12 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PWAInstallButton } from '../components/PWAInstallButton';
-import { openAccessibilitySettings, openUsageAccessSettings } from '../native/studyOsNative';
+import {
+  openAccessibilitySettings,
+  openBatteryOptimizationSettings,
+  openUsageAccessSettings,
+} from '../native/studyOsNative';
+import { clearStoredGeminiApiKey, getStoredGeminiApiKey, setStoredGeminiApiKey } from '../services/clientAi';
 import { apiFetch } from '../utils/apiClient';
 import { safeFetch } from '../utils/safeFetch';
 
@@ -80,6 +89,8 @@ export const SettingsView: React.FC = () => {
   const [backupMsg, setBackupMsg] = useState('');
   const [confirmClear, setConfirmClear] = useState<'none' | 'usage' | 'all'>('none');
   const [syncingNativeUsage, setSyncingNativeUsage] = useState(false);
+  const [geminiKeyInput, setGeminiKeyInput] = useState(() => getStoredGeminiApiKey());
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
 
   // App Blocker Inputs
   const [customBlockedApp, setCustomBlockedApp] = useState('');
@@ -604,8 +615,8 @@ export const SettingsView: React.FC = () => {
             </div>
             <p className="text-slate-500">
               {isBn
-                ? 'ফোকাস মোড চলাকালীন ব্লক করা সোশ্যাল মিডিয়া অ্যাপ খুললেই সাথে সাথে হোম স্ক্রিনে পাঠিয়ে দেয়।'
-                : 'Detects selected social media apps during Focus Mode and immediately returns to Home Screen.'}
+                ? 'ফোকাস মোড চলাকালীন ব্লক করা সোশ্যাল মিডিয়া অ্যাপ খুললেই সাথে সাথে হোম স্ক্রিনে পাঠিয়ে দেয়। যদি পরের দিন কাজ না করে তবে নিচের Battery Optimization বন্ধ করে Accessibility আবার অন-অফ করুন।'
+                : 'Detects blocked apps during Focus Mode and returns to Home Screen. If Android stops it overnight, disable Battery Optimization below and re-toggle Accessibility.'}
             </p>
             <button
               type="button"
@@ -616,10 +627,44 @@ export const SettingsView: React.FC = () => {
               {isBn ? 'Accessibility সেটিংস খুলুন' : 'Open Accessibility Settings'}
             </button>
           </div>
+
+          {/* 3. Battery Optimization / Background Persistence */}
+          <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <BatteryCharging className="w-4 h-4 text-teal-600 shrink-0" />
+                <p className="font-semibold text-slate-800 dark:text-slate-100">
+                  {isBn ? '৩. ব্যাকগ্রাউন্ড অ্যাপ লক সুরক্ষা (Battery Optimization)' : '3. Background App Lock Persistence (Battery Optimization)'}
+                </p>
+                {nativeCaps.isNativeAndroid && (
+                  <span
+                    className={`font-mono text-[11px] font-semibold ${
+                      nativeCaps.batteryOptimizationIgnored ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {nativeCaps.batteryOptimizationIgnored ? (isBn ? 'সুরক্ষিত ✓' : 'Unrestricted ✓') : (isBn ? 'সীমিত (বন্ধ করুন)' : 'Restricted')}
+                  </span>
+                )}
+              </div>
+              <p className="text-slate-500">
+                {isBn
+                  ? 'অনেক ফোনে (Xiaomi/Samsung/Realme) রাতের পর Accessibility ও ব্যাকগ্রাউন্ড টাইমার বন্ধ হয়ে যায়। অ্যাপ লক প্রতিদিন চালু রাখতে Unrestricted / No Restrictions নির্বাচন করুন।'
+                  : 'Android battery savers can kill Accessibility overnight. Set Study OS to Unrestricted so App Lock keeps working every day.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!nativeCaps.isNativeAndroid}
+              onClick={() => openBatteryOptimizationSettings()}
+              className="min-h-[36px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-40 font-medium shrink-0 cursor-pointer"
+            >
+              {isBn ? 'Battery সেটিংস খুলুন' : 'Disable Battery Saver'}
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* AI Configuration (Server-Side Secrets) */}
+      {/* AI Configuration (Personal Client-Side API Key + Server Fallback) */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold flex items-center gap-2">
@@ -637,21 +682,91 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
 
+        {/* Client-side API Key Field (saved in localStorage for personal APK use) */}
+        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 space-y-2.5">
+          <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-teal-600" />
+            <span>{isBn ? 'আপনার ব্যক্তিগত Gemini API Key (সরাসরি ডিভাইস থেকে কল হবে)' : 'Personal Gemini API Key (Saved Locally in Device)'}</span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <div className="relative flex-1 min-w-[200px]">
+              <input
+                type={showGeminiKey ? 'text' : 'password'}
+                value={geminiKeyInput}
+                onChange={(e) => setGeminiKeyInput(e.target.value)}
+                placeholder="AIzaSy..."
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => setShowGeminiKey((v) => !v)}
+                aria-label={showGeminiKey ? 'Hide API Key' : 'Show API Key'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const trimmed = geminiKeyInput.trim();
+                if (!trimmed) {
+                  showActionFeedback(isBn ? 'একটি বৈধ Gemini API Key লিখুন।' : 'Enter a valid Gemini API Key.', 'error');
+                  return;
+                }
+                setStoredGeminiApiKey(trimmed);
+                setAiTestMsg('');
+                loadExtra();
+                showActionFeedback(
+                  isBn
+                    ? 'Gemini API Key ডিভাইসে সংরক্ষিত হয়েছে — এখন সরাসরি AI ব্যবহার করতে পারবেন।'
+                    : 'Gemini API Key saved to device localStorage.'
+                );
+              }}
+              className="min-h-[42px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer"
+            >
+              {isBn ? 'কী সেভ করুন' : 'Save Key'}
+            </button>
+            {getStoredGeminiApiKey() && (
+              <button
+                type="button"
+                onClick={() => {
+                  clearStoredGeminiApiKey();
+                  setGeminiKeyInput('');
+                  setAiTestMsg('');
+                  loadExtra();
+                  showActionFeedback(isBn ? 'লোকাল Gemini API Key মুছে ফেলা হয়েছে।' : 'Local Gemini API Key removed.', 'info');
+                }}
+                className="min-h-[42px] px-3 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs font-medium cursor-pointer"
+              >
+                {isBn ? 'মুছুন' : 'Clear'}
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            {isBn
+              ? 'আলাদা ব্যাকএন্ড সার্ভার ছাড়াই APK থেকে সরাসরি AI চালানোর জন্য এই কী আপনার ফোনের localStorage-এ সংরক্ষিত থাকে। সতর্কতা: ব্যক্তিগত ব্যবহারের বাইরে কোনো পাবলিক অ্যাপ বা শেয়ার্ড ব্রাউজারে API কী সেভ করবেন না।'
+              : 'Stored locally in browser/WebView localStorage so AI calls Google Gemini directly without deploying an Express server. Security note: intended strictly for personal use—do not enter keys on shared devices.'}
+          </p>
+        </div>
+
         <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-start gap-2">
             <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${aiStatus?.keyConfigured ? 'text-emerald-600' : 'text-amber-500'}`} />
             <span>
-              {aiStatus?.keyConfigured
+              {getStoredGeminiApiKey()
                 ? isBn
-                  ? 'সার্ভার-সাইড Gemini API কী সংযুক্ত আছে (Settings > Secrets)'
-                  : 'Server-side Gemini API key active (managed via Secrets)'
-                : nativeCaps.isNativeAndroid
+                  ? 'ব্যক্তিগত Gemini API কী সংযুক্ত আছে (সরাসরি ক্লায়েন্ট-সাইড কল সক্রিয় ✓)'
+                  : 'Personal Gemini API key configured (Direct client-side AI active ✓)'
+                : aiStatus?.keyConfigured
                 ? isBn
-                  ? 'Android APK-তে AI ব্যবহার করতে ব্যাকএন্ড সার্ভার ডিপ্লয় করে (GEMINI_API_KEY সহ) GitHub Secrets-এ VITE_API_BASE_URL সেট করুন।'
-                  : 'For AI inside the Android APK, deploy the backend server (with GEMINI_API_KEY) and set VITE_API_BASE_URL in GitHub Secrets.'
+                  ? 'সার্ভার-সাইড Gemini API কী সংযুক্ত আছে'
+                  : 'Server-side Gemini API key active'
                 : isBn
-                ? 'GEMINI_API_KEY সেট করা নেই — Settings > Secrets থেকে সার্ভার সিক্রেটে সেট করুন'
-                : 'GEMINI_API_KEY not found in server Secrets — configure it in Settings > Secrets'}
+                ? 'কোনো Gemini API কী সেভ করা নেই — উপরে আপনার ব্যক্তিগত কী পেস্ট করে সেভ করুন।'
+                : 'No Gemini API key configured yet — paste your personal key above and save.'}
             </span>
           </div>
           {aiStatus && (
@@ -738,7 +853,11 @@ export const SettingsView: React.FC = () => {
                   ? 'ডিভাইস নোটিফিকেশন চালু ✓'
                   : 'Device Alerts Active ✓'
                 : notifPermission === 'denied'
-                ? isBn
+                ? nativeCaps.isNativeAndroid
+                  ? isBn
+                    ? 'অ্যাপ সেটিংস থেকে চালু করুন'
+                    : 'Enable in App Settings'
+                  : isBn
                   ? 'ব্রাউজারে ব্লক করা'
                   : 'Blocked in Browser'
                 : isBn

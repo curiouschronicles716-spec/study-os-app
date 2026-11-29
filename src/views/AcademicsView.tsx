@@ -96,6 +96,7 @@ export const AcademicsView: React.FC = () => {
 
   // Custom Target Plan Builder
   const [showCustomPlanBuilder, setShowCustomPlanBuilder] = useState(false);
+  const [editingCustomPlanId, setEditingCustomPlanId] = useState<number | null>(null);
   const [customPlanName, setCustomPlanName] = useState('');
   const [customPlanDurationLabel, setCustomPlanDurationLabel] = useState(isBn ? '১ বছর' : '1 Year');
   const [customPlanDate, setCustomPlanDate] = useState(() => {
@@ -317,8 +318,9 @@ export const AcademicsView: React.FC = () => {
     }
     setSavingCustomPlan(true);
     try {
-      const res = await apiFetch('/api/custom-plans', {
-        method: 'POST',
+      const isEdit = editingCustomPlanId !== null;
+      const res = await apiFetch(isEdit ? `/api/custom-plans/${editingCustomPlanId}` : '/api/custom-plans', {
+        method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: customPlanName.trim(),
@@ -328,11 +330,16 @@ export const AcademicsView: React.FC = () => {
         }),
       });
       if (!res.ok) throw new Error('Failed');
+      setEditingCustomPlanId(null);
       setCustomPlanName('');
       setCustomPlanChapterIds(new Set());
       setShowCustomPlanBuilder(false);
       bumpDataVersion();
-      showActionFeedback(isBn ? 'কাস্টম টার্গেট প্ল্যান তৈরি হয়েছে!' : 'Custom target plan created!');
+      showActionFeedback(
+        isEdit
+          ? isBn ? 'কাস্টম টার্গেট প্ল্যান আপডেট হয়েছে!' : 'Custom target plan updated!'
+          : isBn ? 'কাস্টম টার্গেট প্ল্যান তৈরি হয়েছে!' : 'Custom target plan created!'
+      );
     } catch {
       showActionFeedback(isBn ? 'কাস্টম প্ল্যান সংরক্ষণ করা যায়নি।' : 'Could not save custom plan.', 'error');
     } finally {
@@ -1806,6 +1813,13 @@ export const AcademicsView: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
+                    if (showCustomPlanBuilder && editingCustomPlanId !== null) {
+                      setEditingCustomPlanId(null);
+                      setCustomPlanName('');
+                      setCustomPlanChapterIds(new Set(allChapterIds));
+                      return;
+                    }
+                    setEditingCustomPlanId(null);
                     setShowCustomPlanBuilder((v) => !v);
                     if (!showCustomPlanBuilder && customPlanChapterIds.size === 0 && allChapterIds.length > 0) {
                       setCustomPlanChapterIds(new Set(allChapterIds));
@@ -1969,7 +1983,10 @@ export const AcademicsView: React.FC = () => {
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowCustomPlanBuilder(false)}
+                      onClick={() => {
+                        setShowCustomPlanBuilder(false);
+                        setEditingCustomPlanId(null);
+                      }}
                       className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
                     >
                       {t('cancel')}
@@ -1979,7 +1996,11 @@ export const AcademicsView: React.FC = () => {
                       disabled={savingCustomPlan}
                       className="min-h-[40px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
                     >
-                      {savingCustomPlan ? t('loading') : isBn ? 'টার্গেট প্ল্যান সংরক্ষণ' : 'Save Target Plan'}
+                      {savingCustomPlan
+                        ? t('loading')
+                        : editingCustomPlanId !== null
+                        ? isBn ? 'প্ল্যান আপডেট করুন' : 'Update Target Plan'
+                        : isBn ? 'টার্গেট প্ল্যান সংরক্ষণ' : 'Save Target Plan'}
                     </button>
                   </div>
                 </form>
@@ -2013,6 +2034,14 @@ export const AcademicsView: React.FC = () => {
                             ? 'এই কাস্টম প্ল্যানের নির্বাচিত অধ্যায়গুলো মাস্টার সিলেবাসে পাওয়া যায়নি।'
                             : 'Selected chapters for this plan were not found in Master Syllabus.'
                         }
+                        onEdit={() => {
+                          setEditingCustomPlanId(plan.id);
+                          setCustomPlanName(plan.name);
+                          setCustomPlanDate(plan.target_date);
+                          setCustomPlanDurationLabel(plan.duration_label || '');
+                          setCustomPlanChapterIds(new Set(parsedIds));
+                          setShowCustomPlanBuilder(true);
+                        }}
                         onDelete={() => deleteCustomPlan(plan.id, plan.name)}
                         onAddPeriodToPlanner={pushPeriodToPlanner}
                       />

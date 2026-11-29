@@ -1,5 +1,6 @@
 package com.studyos.app
 
+import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
@@ -9,19 +10,32 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.core.app.NotificationManagerCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
 import org.json.JSONArray
 import java.util.Calendar
 
-@CapacitorPlugin(name = "StudyOSNative")
+@CapacitorPlugin(
+    name = "StudyOSNative",
+    permissions = [
+        Permission(
+            strings = [Manifest.permission.POST_NOTIFICATIONS],
+            alias = "notifications"
+        )
+    ]
+)
 class StudyOSNativePlugin : Plugin() {
 
     companion object {
@@ -30,6 +44,7 @@ class StudyOSNativePlugin : Plugin() {
         const val KEY_BLOCKED_APPS = "blocked_apps_json"
         const val KEY_ALLOWED_APPS = "allowed_apps_json"
         const val KEY_TASK_TITLE = "task_title"
+        const val KEY_UNLOCK_UNTIL_MS = "unlock_until_ms"
     }
 
     private fun hasUsageAccessInternal(): Boolean {
@@ -50,7 +65,7 @@ class StudyOSNativePlugin : Plugin() {
         }
         if (mode == AppOpsManager.MODE_ALLOWED) return true
         if (mode == AppOpsManager.MODE_DEFAULT) {
-            return context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
+            return context.checkCallingOrSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) == PackageManager.PERMISSION_GRANTED
         }
         return false
     }
@@ -58,23 +73,34 @@ class StudyOSNativePlugin : Plugin() {
     private fun isAccessibilityEnabledInternal(): Boolean {
         val am = context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
         val enabledServices = am?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+        var listedInActiveManager = false
         if (enabledServices != null) {
             for (info in enabledServices) {
                 val svcId = info.id ?: ""
                 if (svcId.contains(context.packageName) && svcId.contains("FocusBlockerAccessibilityService")) {
-                    return true
+                    listedInActiveManager = true
+                    break
                 }
             }
         }
-        val enabledSetting = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        val targetFull = "${context.packageName}/${FocusBlockerAccessibilityService::class.java.name}"
-        val targetShort = "${context.packageName}/.FocusBlockerAccessibilityService"
-        return enabledSetting.split(":").any {
-            it.equals(targetFull, ignoreCase = true) || it.equals(targetShort, ignoreCase = true)
+        if (listedInActiveManager && FocusBlockerAccessibilityService.isServiceConnected) {
+            return true
         }
+        return FocusBlockerAccessibilityService.isServiceConnected || listedInActiveManager
+    }
+
+    private fun hasNotificationPermissionInternal(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = getPermissionState("notifications") == PermissionState.GRANTED
+            if (!granted) return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    private fun isIgnoringBatteryOptimizationsInternal(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     @PluginMethod
@@ -131,82 +157,229 @@ class StudyOSNativePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun openBatteryOptimizationSettings(call: PluginCall) {
+        val ret = JSObject()
+        try {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            ret.put("opened", true)
+        } catch (_: Exception) {
+            try {
+                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(fallback)
+                ret.put("opened", true)
+            } catch (_: Exception) {
+                ret.put("opened", false)
+            }
+        }
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun getNativeCapabilities(call: PluginCall) {
         val ret = JSObject()
         ret.put("isNativeAndroid", true)
         ret.put("usageAccessGranted", hasUsageAccessInternal())
         ret.put("accessibilityEnabled", isAccessibilityEnabledInternal())
+        ret.put("notificationsGranted", hasNotificationPermissionInternal())
+        ret.put("batteryOptimizationIgnored", isIgnoringBatteryOptimizationsInternal())
         call.resolve(ret)
     }
 
     @PluginMethod
-    fun getTodayAppUsage(call: PluginCall) {
+    fun hasNotificationPermission(call: PluginCall) {
         val ret = JSObject()
-        if (!hasUsageAccessInternal()) {
-            ret.put("granted", false)
-            ret.put("apps", JSArray())
-            call.resolve(ret)
+        ret.put("granted", hasNotificationPermissionInternal())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestNotificationPermission(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED) {
+            requestPermissionForAlias("notifications", call, "notificationsPermissionCallback")
             return
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            try {
+                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                // ignore
+            }
+        }
+        val ret = JSObject()
+        ret.put("granted", hasNotificationPermissionInternal())
+        call.resolve(ret)
+    }
 
+    @PermissionCallback
+    private fun notificationsPermissionCallback(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("granted", hasNotificationPermissionInternal())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun showLocalNotification(call: PluginCall) {
+        val id = call.getInt("id") ?: (System.currentTimeMillis() % 100000).toInt()
+        val title = call.getString("title") ?: "Study OS"
+        val body = call.getString("body") ?: ""
+        val actionTab = call.getString("actionTab") ?: "home"
+        StudyOSNotificationHelper.showNotification(context, id, title, body, actionTab)
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun scheduleLocalNotification(call: PluginCall) {
+        val id = call.getInt("id") ?: (System.currentTimeMillis() % 100000).toInt()
+        val title = call.getString("title") ?: "Study OS"
+        val body = call.getString("body") ?: ""
+        val triggerAtMs = call.getDouble("triggerAtMs")?.toLong() ?: (System.currentTimeMillis() + 60000L)
+        val actionTab = call.getString("actionTab") ?: "home"
+        val kind = call.getString("kind") ?: "general"
+        StudyOSNotificationHelper.scheduleNotification(context, id, title, body, triggerAtMs, actionTab, kind)
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun cancelLocalNotification(call: PluginCall) {
+        val id = call.getInt("id") ?: 0
+        if (id != 0) {
+            StudyOSNotificationHelper.cancelScheduledNotification(context, id)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun showFocusOngoingNotification(call: PluginCall) {
+        val title = call.getString("title") ?: "Study OS Focus Active"
+        val body = call.getString("body") ?: ""
+        StudyOSNotificationHelper.showOngoingFocusNotification(context, title, body)
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun cancelFocusOngoingNotification(call: PluginCall) {
+        StudyOSNotificationHelper.cancelOngoingFocusNotification(context)
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun consumePendingActionTab(call: PluginCall) {
+        val prefs = context.getSharedPreferences(StudyOSNotificationHelper.PREFS_LAUNCH, Context.MODE_PRIVATE)
+        val tab = prefs.getString(StudyOSNotificationHelper.KEY_PENDING_TAB, "") ?: ""
+        if (tab.isNotEmpty()) {
+            prefs.edit().remove(StudyOSNotificationHelper.KEY_PENDING_TAB).apply()
+        }
+        val ret = JSObject()
+        ret.put("tab", tab)
+        call.resolve(ret)
+    }
+
+    private fun queryUsageForDays(days: Int): JSArray {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+            if (days > 1) {
+                add(Calendar.DAY_OF_YEAR, -(days - 1))
+            }
         }
-        val startOfDay = cal.timeInMillis
+        val startMs = cal.timeInMillis
         val now = System.currentTimeMillis()
 
-        val foregroundStart = HashMap<String, Long>()
         val totalForegroundMs = HashMap<String, Long>()
         val lastUsedMap = HashMap<String, Long>()
 
-        try {
-            val events = usm.queryEvents(startOfDay, now)
-            val event = UsageEvents.Event()
-            while (events.hasNextEvent()) {
-                events.getNextEvent(event)
-                val pkg = event.packageName ?: continue
-                if (pkg == context.packageName) continue
+        if (days <= 1) {
+            val foregroundStart = HashMap<String, Long>()
+            try {
+                val events = usm.queryEvents(startMs, now)
+                val event = UsageEvents.Event()
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(event)
+                    val pkg = event.packageName ?: continue
+                    if (pkg == context.packageName) continue
 
-                @Suppress("DEPRECATION")
-                val isResumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                    event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
-                @Suppress("DEPRECATION")
-                val isPaused = event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
-                    event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND ||
-                    event.eventType == UsageEvents.Event.ACTIVITY_STOPPED
+                    @Suppress("DEPRECATION")
+                    val isResumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                        event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+                    @Suppress("DEPRECATION")
+                    val isPaused = event.eventType == UsageEvents.Event.ACTIVITY_PAUSED ||
+                        event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND ||
+                        event.eventType == UsageEvents.Event.ACTIVITY_STOPPED
 
-                if (isResumed) {
-                    foregroundStart[pkg] = event.timeStamp
-                    lastUsedMap[pkg] = maxOf(lastUsedMap[pkg] ?: 0L, event.timeStamp)
-                } else if (isPaused) {
-                    val startTs = foregroundStart.remove(pkg)
-                    if (startTs != null && event.timeStamp >= startTs) {
-                        totalForegroundMs[pkg] = (totalForegroundMs[pkg] ?: 0L) + (event.timeStamp - startTs)
+                    if (isResumed) {
+                        foregroundStart[pkg] = event.timeStamp
                         lastUsedMap[pkg] = maxOf(lastUsedMap[pkg] ?: 0L, event.timeStamp)
+                    } else if (isPaused) {
+                        val startTs = foregroundStart.remove(pkg)
+                        if (startTs != null && event.timeStamp >= startTs) {
+                            totalForegroundMs[pkg] = (totalForegroundMs[pkg] ?: 0L) + (event.timeStamp - startTs)
+                            lastUsedMap[pkg] = maxOf(lastUsedMap[pkg] ?: 0L, event.timeStamp)
+                        }
                     }
                 }
-            }
-            for ((pkg, startTs) in foregroundStart) {
-                if (now > startTs) {
-                    totalForegroundMs[pkg] = (totalForegroundMs[pkg] ?: 0L) + (now - startTs)
+                for ((pkg, startTs) in foregroundStart) {
+                    if (now > startTs) {
+                        totalForegroundMs[pkg] = (totalForegroundMs[pkg] ?: 0L) + (now - startTs)
+                    }
                 }
+            } catch (_: Exception) {
+                // Fall back to aggregated usage stats below
             }
-        } catch (_: Exception) {
-            // Fall back to aggregated usage stats below
+        } else {
+            try {
+                val agg = usm.queryAndAggregateUsageStats(startMs, now)
+                if (agg != null) {
+                    for ((pkg, u) in agg) {
+                        if (pkg == context.packageName) continue
+                        if (u.totalTimeInForeground > 0) {
+                            totalForegroundMs[pkg] = u.totalTimeInForeground
+                            lastUsedMap[pkg] = maxOf(lastUsedMap[pkg] ?: 0L, u.lastTimeUsed)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fall back to daily list below
+            }
         }
 
         if (totalForegroundMs.isEmpty()) {
-            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startOfDay, now)
+            val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, startMs, now)
             if (stats != null) {
                 for (u in stats) {
                     val pkg = u.packageName ?: continue
                     if (pkg == context.packageName) continue
                     if (u.totalTimeInForeground > 0) {
-                        totalForegroundMs[pkg] = maxOf(totalForegroundMs[pkg] ?: 0L, u.totalTimeInForeground)
+                        totalForegroundMs[pkg] = (totalForegroundMs[pkg] ?: 0L) + u.totalTimeInForeground
                         lastUsedMap[pkg] = maxOf(lastUsedMap[pkg] ?: 0L, u.lastTimeUsed)
                     }
                 }
@@ -239,9 +412,37 @@ class StudyOSNativePlugin : Plugin() {
             item.put("lastTimeUsed", lastUsedMap[pkg] ?: 0L)
             appsArray.put(item)
         }
+        return appsArray
+    }
 
+    @PluginMethod
+    fun getTodayAppUsage(call: PluginCall) {
+        val ret = JSObject()
+        if (!hasUsageAccessInternal()) {
+            ret.put("granted", false)
+            ret.put("apps", JSArray())
+            call.resolve(ret)
+            return
+        }
         ret.put("granted", true)
-        ret.put("apps", appsArray)
+        ret.put("apps", queryUsageForDays(1))
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun getAppUsageRange(call: PluginCall) {
+        val days = (call.getInt("days") ?: 1).coerceIn(1, 90)
+        val ret = JSObject()
+        if (!hasUsageAccessInternal()) {
+            ret.put("granted", false)
+            ret.put("days", days)
+            ret.put("apps", JSArray())
+            call.resolve(ret)
+            return
+        }
+        ret.put("granted", true)
+        ret.put("days", days)
+        ret.put("apps", queryUsageForDays(days))
         call.resolve(ret)
     }
 
@@ -251,6 +452,7 @@ class StudyOSNativePlugin : Plugin() {
         val blocked = call.getArray("blockedApps") ?: JSArray()
         val allowed = call.getArray("allowedApps") ?: JSArray()
         val taskTitle = call.getString("taskTitle") ?: ""
+        val unlockUntilMs = call.getDouble("unlockUntilMs")?.toLong() ?: 0L
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -258,7 +460,8 @@ class StudyOSNativePlugin : Plugin() {
             .putString(KEY_BLOCKED_APPS, blocked.toString())
             .putString(KEY_ALLOWED_APPS, allowed.toString())
             .putString(KEY_TASK_TITLE, taskTitle)
-            .apply()
+            .putLong(KEY_UNLOCK_UNTIL_MS, unlockUntilMs)
+            .commit()
 
         val ret = JSObject()
         ret.put("ok", true)
@@ -269,6 +472,7 @@ class StudyOSNativePlugin : Plugin() {
     fun getFocusLockState(call: PluginCall) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val active = prefs.getBoolean(KEY_FOCUS_ACTIVE, false)
+        val unlockUntilMs = prefs.getLong(KEY_UNLOCK_UNTIL_MS, 0L)
         val blocked = try {
             JSArray(JSONArray(prefs.getString(KEY_BLOCKED_APPS, "[]")).toString())
         } catch (_: Exception) {
@@ -281,6 +485,7 @@ class StudyOSNativePlugin : Plugin() {
         }
         val ret = JSObject()
         ret.put("active", active)
+        ret.put("unlockUntilMs", unlockUntilMs)
         ret.put("blockedApps", blocked)
         ret.put("allowedApps", allowed)
         call.resolve(ret)

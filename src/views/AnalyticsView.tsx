@@ -1,7 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, BarChart3, Clock, Flame, Play, Plus, RefreshCw, ShieldCheck, Smartphone, Sparkles, Square, Trash2, Upload } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { openUsageAccessSettings } from '../native/studyOsNative';
+import {
+  classifyAndroidAppCategory,
+  getNativeAppUsageRange,
+  openUsageAccessSettings,
+} from '../native/studyOsNative';
 import { apiFetch } from '../utils/apiClient';
 import { safeFetch } from '../utils/safeFetch';
 
@@ -71,6 +75,10 @@ export const AnalyticsView: React.FC = () => {
   const [syncingUsage, setSyncingUsage] = useState(false);
 
   const [range, setRange] = useState<'7d' | '30d'>('7d');
+  const [usageRange, setUsageRange] = useState<'daily' | 'weekly' | 'monthly'>('daily');
+  const usageDays = usageRange === 'daily' ? 1 : usageRange === 'weekly' ? 7 : 30;
+  const didMountSyncRef = useRef(false);
+
   const [data, setData] = useState<AnalyticsPayload | null>(null);
   const [focusHistory, setFocusHistory] = useState<Array<Record<string, unknown>>>([]);
   const [usageData, setUsageData] = useState<{
@@ -108,19 +116,126 @@ export const AnalyticsView: React.FC = () => {
       const [an, fh, us] = await Promise.all([
         safeFetch(`/api/analytics/overview?range=${range}`),
         safeFetch('/api/focus/history'),
-        safeFetch('/api/usage?days=14'),
+        safeFetch(`/api/usage?days=${usageDays}`),
       ]);
       if (an?.ok) setData(await an.json());
       if (fh?.ok) setFocusHistory((await fh.json()).sessions || []);
-      if (us?.ok) setUsageData(await us.json());
+
+      let finalUsage = us?.ok
+        ? await us.json()
+        : {
+            records: [],
+            byCategory: [],
+            byApp: [],
+            totals: { total_minutes: 0, focus_minutes: 0, distracting_minutes: 0 },
+          };
+
+      // For Weekly (7d) & Monthly (30d) on Android, query UsageStatsManager directly for accurate multi-day OS stats
+      if (nativeCaps.isNativeAndroid && nativeCaps.usageAccessGranted && usageDays > 1) {
+        const nativeRange = await getNativeAppUsageRange(usageDays);
+        if (nativeRange.granted && Array.isArray(nativeRange.apps) && nativeRange.apps.length > 0) {
+          const manualRecords = ((finalUsage.records || []) as Array<Record<string, unknown>>).filter(
+            (r) => String(r.source || '') !== 'android_native'
+          );
+          const catMap = new Map<string, { category: string; total_minutes: number; focus_minutes: number }>();
+          const appMap = new Map<string, UsageAppSummary>();
+          let totalMinutes = 0;
+          let focusMinutes = 0;
+          let distractingMinutes = 0;
+
+          for (const a of nativeRange.apps) {
+            const mins = Math.max(0, Math.round(Number(a.minutes || 0)));
+            if (mins <= 0) continue;
+            const name = a.appName || a.packageName;
+            const cat = classifyAndroidAppCategory(name, a.packageName);
+            totalMinutes += mins;
+            if (cat === 'Entertainment' || cat === 'Social Media' || cat === 'Gaming') {
+              distractingMinutes += mins;
+            }
+            const cEntry = catMap.get(cat) ?? { category: cat, total_minutes: 0, focus_minutes: 0 };
+            cEntry.total_minutes += mins;
+            catMap.set(cat, cEntry);
+
+            const key = name.toLowerCase();
+            const existing = appMap.get(key);
+            if (existing) {
+              existing.total_minutes += mins;
+            } else {
+              appMap.set(key, {
+                app_name: name,
+                package_name: a.packageName,
+                category: cat,
+                source: 'android_native',
+                total_minutes: mins,
+                focus_minutes: 0,
+                open_count: 1,
+              });
+            }
+          }
+
+          for (const r of manualRecords) {
+            const mins = Number(r.durationMinutes || 0);
+            const cat = String(r.category || 'Other');
+            const focusM = r.duringFocus ? mins : 0;
+            totalMinutes += mins;
+            focusMinutes += focusM;
+            if (cat === 'Entertainment' || cat === 'Social Media' || cat === 'Gaming') {
+              distractingMinutes += mins;
+            }
+            const cEntry = catMap.get(cat) ?? { category: cat, total_minutes: 0, focus_minutes: 0 };
+            cEntry.total_minutes += mins;
+            cEntry.focus_minutes += focusM;
+            catMap.set(cat, cEntry);
+
+            const rName = String(r.appName || 'App');
+            const key = rName.toLowerCase();
+            const existing = appMap.get(key);
+            if (existing) {
+              existing.total_minutes += mins;
+              existing.focus_minutes += focusM;
+              existing.open_count += Number(r.openCount || 1);
+            } else {
+              appMap.set(key, {
+                app_name: rName,
+                package_name: String(r.packageName || ''),
+                category: cat,
+                source: String(r.source || 'manual'),
+                total_minutes: mins,
+                focus_minutes: focusM,
+                open_count: Number(r.openCount || 1),
+              });
+            }
+          }
+
+          finalUsage = {
+            records: finalUsage.records || [],
+            byCategory: Array.from(catMap.values()).sort((a, b) => b.total_minutes - a.total_minutes),
+            byApp: Array.from(appMap.values()).sort((a, b) => b.total_minutes - a.total_minutes).slice(0, 35),
+            totals: {
+              total_minutes: totalMinutes,
+              focus_minutes: focusMinutes,
+              distracting_minutes: distractingMinutes,
+            },
+          };
+        }
+      }
+
+      setUsageData(finalUsage);
     } catch {
       // ignore transient network errors
     }
-  }, [range]);
+  }, [nativeCaps.isNativeAndroid, nativeCaps.usageAccessGranted, range, usageDays]);
 
   useEffect(() => {
     loadAnalytics();
   }, [loadAnalytics, dataVersion]);
+
+  // Silently sync today's native Android UsageStats when Analytics opens
+  useEffect(() => {
+    if (!nativeCaps.isNativeAndroid || !nativeCaps.usageAccessGranted || didMountSyncRef.current) return;
+    didMountSyncRef.current = true;
+    syncNativeAppUsage(true).catch(() => {});
+  }, [nativeCaps.isNativeAndroid, nativeCaps.usageAccessGranted, syncNativeAppUsage]);
 
   useEffect(() => {
     if (!timerRunning) return;
@@ -508,17 +623,48 @@ export const AnalyticsView: React.FC = () => {
             </div>
           </div>
 
+          {/* Daily / Weekly / Monthly Selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+              {([
+                ['daily', isBn ? 'আজ (Daily)' : 'Today'],
+                ['weekly', isBn ? 'সাপ্তাহিক (৭ দিন)' : 'Weekly (7d)'],
+                ['monthly', isBn ? 'মাসিক (৩০ দিন)' : 'Monthly (30d)'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setUsageRange(key)}
+                  className={`min-h-[32px] px-3 rounded-lg font-medium cursor-pointer transition-colors ${
+                    usageRange === key
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-300'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-slate-400 font-mono">
+              {usageRange === 'daily'
+                ? isBn ? 'আজকের ডেটা' : 'Today only'
+                : usageRange === 'weekly'
+                ? isBn ? 'গত ৭ দিন' : 'Last 7 days'
+                : isBn ? 'গত ৩০ দিন' : 'Last 30 days'}
+            </span>
+          </div>
+
           <p className="text-xs text-slate-500 leading-relaxed">
             {nativeCaps.isNativeAndroid
               ? isBn
-                ? 'অ্যান্ড্রয়েড UsageStatsManager থেকে আজকের ইনস্টল করা অ্যাপগুলোর স্ক্রিন টাইম সরাসরি সিঙ্ক করুন অথবা লাইভ স্টপওয়াচ ও CSV/JSON ব্যবহার করুন।'
-                : 'Sync today’s foreground screen time directly from Android UsageStatsManager, or import CSV/JSON & use the live stopwatch.'
+                ? 'অ্যান্ড্রয়েড UsageStatsManager থেকে দৈনিক, সাপ্তাহিক ও মাসিক স্ক্রিন টাইম সরাসরি সিঙ্ক হচ্ছে। চাইলে স্টপওয়াচ ও CSV/JSON ব্যবহার করতে পারেন।'
+                : 'Showing Daily, Weekly & Monthly screen time directly from Android UsageStatsManager, plus live stopwatch and CSV/JSON.'
               : isBn
               ? 'অ্যান্ড্রয়েড APK ইনস্টল করলে ফোনের আসল UsageStatsManager স্ক্রিন টাইম অটো-সিঙ্ক হবে। ওয়েবে CSV/JSON ইমপোর্ট ও লাইভ স্টপওয়াচ ব্যবহার করুন।'
               : 'Install the Android APK for automatic UsageStatsManager screen time sync, or use CSV/JSON import & the live stopwatch on web.'}
           </p>
 
-          {/* 14-Day Usage Totals */}
+          {/* Usage Totals */}
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950">
               <span className="text-slate-400 block">{isBn ? 'মোট স্ক্রিন টাইম' : 'Total Tracked'}</span>
@@ -640,7 +786,11 @@ export const AnalyticsView: React.FC = () => {
           {usageData.byApp && usageData.byApp.length > 0 && (
             <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {isBn ? 'অ্যাপ অনুযায়ী সময় (গত ১৪ দিন)' : 'Top Apps Used (Last 14 Days)'}
+                {usageRange === 'daily'
+                  ? isBn ? 'অ্যাপ অনুযায়ী সময় (আজ)' : 'Top Apps Used (Today)'
+                  : usageRange === 'weekly'
+                  ? isBn ? 'অ্যাপ অনুযায়ী সময় (গত ৭ দিন)' : 'Top Apps Used (Last 7 Days)'
+                  : isBn ? 'অ্যাপ অনুযায়ী সময় (গত ৩০ দিন)' : 'Top Apps Used (Last 30 Days)'}
               </p>
               <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
                 {usageData.byApp.map((app) => {
