@@ -2113,16 +2113,38 @@ export function createApiRouter() {
     }
   });
 
-  router.post('/ai/suggest-flashcards', async (req, res) => {
+  router.post('/ai/suggest-flashcards', upload.array('images', 4), async (req, res) => {
+    const uploadedFiles = (req.files as Express.Multer.File[] | undefined) || [];
     try {
+      const noteImages = uploadedFiles
+        .filter((f) => f.mimetype.startsWith('image/') && fs.existsSync(f.path))
+        .map((f) => ({
+          base64: fs.readFileSync(f.path).toString('base64'),
+          mimeType: f.mimetype || 'image/jpeg',
+        }));
+
+      const b = req.body ?? {};
+      const count = b.count !== undefined ? Number(b.count) : undefined;
       const result = await suggestFlashcardsWithGemini(
-        String(req.body?.topicName || ''),
-        String(req.body?.material || ''),
-        parseClientSettings(req.body?.clientSettings)
+        String(b.topicName || ''),
+        String(b.material || ''),
+        parseClientSettings(b.clientSettings),
+        count,
+        noteImages.length > 0 ? noteImages : Array.isArray(b.noteImages) ? b.noteImages : undefined
       );
       res.json(result);
     } catch (err) {
       res.status(502).json({ error: (err as Error).message });
+    } finally {
+      for (const f of uploadedFiles) {
+        if (f?.path && fs.existsSync(f.path)) {
+          try {
+            fs.unlinkSync(f.path);
+          } catch {
+            // ignore cleanup failure
+          }
+        }
+      }
     }
   });
 

@@ -589,15 +589,46 @@ ${langDirective(settings.language)}`;
   }
 }
 
-export async function suggestFlashcardsWithGemini(topicName: string, material: string, clientSettings?: ClientAiSettings) {
+export async function suggestFlashcardsWithGemini(
+  topicName: string,
+  material: string,
+  clientSettings?: ClientAiSettings,
+  count?: number,
+  noteImages?: Array<{ base64: string; mimeType: string }>
+) {
   const settings = getAiSettings(clientSettings);
   checkAndLogQuota('suggest_flashcards', settings.model, clientSettings);
   const ai = getClient();
 
+  const desiredCount = Number.isFinite(count) && Number(count) > 0 ? Math.min(25, Math.max(1, Math.round(Number(count)))) : 0;
+  const imgs = Array.isArray(noteImages) ? noteImages.filter((i) => Boolean(i?.base64)) : [];
+  const hasImages = imgs.length > 0;
+  const countInstruction =
+    desiredCount > 0
+      ? `Target up to ${desiredCount} concise, distinct active-recall flashcards ONLY if the provided notes/images contain enough distinct concepts. If the supplied material supports fewer than ${desiredCount} genuine cards, return fewer cards instead of forcing, repeating, or inventing filler questions.`
+      : 'Generate concise, distinct active-recall flashcards (typically 4 to 8, or fewer if the material is short) strictly from the distinct concepts in the provided material/images.';
+
+  const prompt = `Topic / Chapter: "${topicName}"
+${countInstruction}
+${material ? `Student notes:\n${material}\n` : ''}${
+    hasImages
+      ? `The student attached ${imgs.length} note image(s). Read every handwritten/printed concept, formula, definition, and diagram carefully and build flashcards strictly from them and any notes above.\n`
+      : ''
+  }${langDirective(settings.language)}`;
+
+  const contents = hasImages
+    ? {
+        parts: [
+          ...imgs.map((img) => ({ inlineData: { mimeType: img.mimeType || 'image/jpeg', data: img.base64 } })),
+          { text: prompt },
+        ],
+      }
+    : prompt;
+
   try {
     const res = await ai.models.generateContent({
       model: settings.model,
-      contents: `Generate 4 concise active-recall flashcards for "${topicName}" strictly from the following student material:\n${material}\n${langDirective(settings.language)}`,
+      contents,
       config: {
         responseMimeType: 'application/json',
         responseSchema: {

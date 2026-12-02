@@ -12,6 +12,7 @@ import {
   Link2,
   ListChecks,
   Lock,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -19,6 +20,7 @@ import {
   Target,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { ChapterItem, CustomTargetPlanItem, ExamItem, SubjectItem, TopicItem } from '../types/study';
@@ -27,6 +29,7 @@ import { safeFetch } from '../utils/safeFetch';
 import {
   computeChapterProgress,
   type ChapterProgressSummary,
+  type ProgressCalcMode,
   type SuggestedPeriodBlock,
 } from '../utils/examPlanEngine';
 import { TargetPlanCard } from '../components/TargetPlanCard';
@@ -82,9 +85,15 @@ export const AcademicsView: React.FC = () => {
   const [expandedSubjects, setExpandedSubjects] = useState<Record<number, boolean>>({});
   const [expandedChapters, setExpandedChapters] = useState<Record<number, boolean>>({});
 
-  // Add Subject / Chapter / Topic forms
+  // Add & Edit Subject / Chapter / Topic forms
   const [newSubjectName, setNewSubjectName] = useState('');
   const [newSubjectCode, setNewSubjectCode] = useState('');
+  const [editingSubjectId, setEditingSubjectId] = useState<number | null>(null);
+  const [editSubjName, setEditSubjName] = useState('');
+  const [editSubjCode, setEditSubjCode] = useState('');
+  const [editSubjColor, setEditSubjColor] = useState('#0D9488');
+  const [editingChapterId, setEditingChapterId] = useState<number | null>(null);
+  const [editChapName, setEditChapName] = useState('');
   const [addingChapterFor, setAddingChapterFor] = useState<number | null>(null);
   const [newChapterName, setNewChapterName] = useState('');
   const [newChapterSize, setNewChapterSize] = useState<'small' | 'medium' | 'large'>('medium');
@@ -93,9 +102,26 @@ export const AcademicsView: React.FC = () => {
   const [newTopicName, setNewTopicName] = useState('');
   const [newTopicMins, setNewTopicMins] = useState(90);
 
-  // Progression filters
+  // Progression filters & Target Plan Calculation Mode
   const [progSubjectFilter, setProgSubjectFilter] = useState<string>('');
   const [progOnlyIncomplete, setProgOnlyIncomplete] = useState(false);
+  const [examPlanMode, setExamPlanMode] = useState<ProgressCalcMode>(() => {
+    try {
+      return localStorage.getItem('study_os_target_progress_mode') === 'class_practice'
+        ? 'class_practice'
+        : 'full';
+    } catch {
+      return 'full';
+    }
+  });
+  const handleChangeExamPlanMode = (mode: ProgressCalcMode) => {
+    setExamPlanMode(mode);
+    try {
+      localStorage.setItem('study_os_target_progress_mode', mode);
+    } catch {
+      // ignore storage failure
+    }
+  };
 
   // Custom Target Plan Builder
   const [showCustomPlanBuilder, setShowCustomPlanBuilder] = useState(false);
@@ -249,6 +275,48 @@ export const AcademicsView: React.FC = () => {
       showActionFeedback(isBn ? `অধ্যায় যোগ হয়েছে: ${name}` : `Chapter added: ${name}`);
     } else {
       showActionFeedback(isBn ? 'অধ্যায় যোগ করা যায়নি।' : 'Could not add chapter.', 'error');
+    }
+  };
+
+  const saveSubjectEdit = async (subjectId: number) => {
+    if (!editSubjName.trim()) {
+      showActionFeedback(isBn ? 'বিষয়ের নাম লিখুন।' : 'Enter subject name.', 'error');
+      return;
+    }
+    const res = await apiFetch(`/api/subjects/${subjectId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: editSubjName.trim(),
+        code: editSubjCode.trim(),
+        color: editSubjColor,
+      }),
+    });
+    if (res.ok) {
+      setEditingSubjectId(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'বিষয়ের তথ্য আপডেট হয়েছে।' : 'Subject updated.');
+    } else {
+      showActionFeedback(isBn ? 'বিষয় আপডেট ব্যর্থ হয়েছে।' : 'Failed to update subject.', 'error');
+    }
+  };
+
+  const saveChapterName = async (chapterId: number) => {
+    if (!editChapName.trim()) {
+      showActionFeedback(isBn ? 'অধ্যায়ের নাম লিখুন।' : 'Enter chapter name.', 'error');
+      return;
+    }
+    const res = await apiFetch(`/api/chapters/${chapterId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: editChapName.trim() }),
+    });
+    if (res.ok) {
+      setEditingChapterId(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'অধ্যায়ের নাম আপডেট হয়েছে।' : 'Chapter renamed.');
+    } else {
+      showActionFeedback(isBn ? 'অধ্যায় আপডেট ব্যর্থ হয়েছে।' : 'Failed to rename chapter.', 'error');
     }
   };
 
@@ -1179,13 +1247,23 @@ export const AcademicsView: React.FC = () => {
             {tree.map((subj) => {
               const isSubjOpen = expandedSubjects[subj.id] ?? false;
               const subjTopics = subj.chapters.flatMap((c) => c.topics);
-              const subjComp = subjTopics.length
+              const subjComp = subj.chapters.length
+                ? Math.round(
+                    subj.chapters.reduce((acc, c) => {
+                      const stagePct = computeChapterProgress(c, subj).progressPercent;
+                      const tAvg = c.topics.length
+                        ? Math.round(c.topics.reduce((a, tp) => a + tp.completion_percent, 0) / c.topics.length)
+                        : 0;
+                      return acc + (c.topics.length > 0 && tAvg > 0 ? Math.max(tAvg, stagePct) : stagePct);
+                    }, 0) / subj.chapters.length
+                  )
+                : subjTopics.length
                 ? Math.round(subjTopics.reduce((a, t) => a + t.completion_percent, 0) / subjTopics.length)
                 : 0;
 
               return (
                 <div key={subj.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-                  <div className="px-4 py-3.5 flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800">
+                  <div className="px-4 py-3.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => setExpandedSubjects((p) => ({ ...p, [subj.id]: !isSubjOpen }))}
@@ -1194,23 +1272,46 @@ export const AcademicsView: React.FC = () => {
                       {isSubjOpen ? <ChevronDown className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />}
                       <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: subj.color }} />
                       <div className="min-w-0">
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">{subj.name}</h3>
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          {subj.name}
+                          {subj.code ? (
+                            <span className="ml-1.5 text-xs font-mono text-slate-400">({subj.code})</span>
+                          ) : null}
+                        </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                           {subj.chapters.length} {isBn ? 'অধ্যায়' : 'chapters'} · {subjTopics.length} {t('topics')} · {subjComp}%
                         </p>
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => {
                           setExpandedSubjects((p) => ({ ...p, [subj.id]: true }));
                           setAddingChapterFor(subj.id);
                         }}
-                        className="min-h-[40px] px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                        className="min-h-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium cursor-pointer"
                       >
                         + {isBn ? 'অধ্যায়' : 'Chapter'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingSubjectId === subj.id) {
+                            setEditingSubjectId(null);
+                          } else {
+                            setEditingSubjectId(subj.id);
+                            setEditSubjName(subj.name);
+                            setEditSubjCode(subj.code || '');
+                            setEditSubjColor(subj.color || '#0D9488');
+                          }
+                        }}
+                        aria-label={isBn ? 'বিষয় এডিট করুন' : 'Edit subject'}
+                        title={isBn ? 'বিষয় এডিট' : 'Edit Subject'}
+                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                      >
+                        <Pencil className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
@@ -1220,12 +1321,65 @@ export const AcademicsView: React.FC = () => {
                           showActionFeedback(isBn ? `বিষয় মুছে ফেলা হয়েছে: ${subj.name}` : `Deleted subject: ${subj.name}`, 'info');
                         }}
                         aria-label="Delete subject"
-                        className="min-h-[40px] min-w-[40px] rounded-lg text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
+
+                  {editingSubjectId === subj.id && (
+                    <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          value={editSubjName}
+                          onChange={(e) => setEditSubjName(e.target.value)}
+                          placeholder={isBn ? 'বিষয়ের নাম' : 'Subject name'}
+                          className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                        />
+                        <input
+                          value={editSubjCode}
+                          onChange={(e) => setEditSubjCode(e.target.value)}
+                          placeholder={isBn ? 'কোড' : 'Code'}
+                          className="w-24 min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                        />
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-slate-500">{isBn ? 'রং:' : 'Color:'}</span>
+                          {['#0D9488', '#2563EB', '#7C3AED', '#D97706', '#16A34A', '#DC2626', '#DB2777'].map((clr) => (
+                            <button
+                              key={clr}
+                              type="button"
+                              onClick={() => setEditSubjColor(clr)}
+                              aria-label={clr}
+                              className={`w-6 h-6 rounded-full cursor-pointer border-2 ${
+                                editSubjColor === clr ? 'border-slate-900 dark:border-white scale-110' : 'border-transparent'
+                              }`}
+                              style={{ backgroundColor: clr }}
+                            />
+                          ))}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => saveSubjectEdit(subj.id)}
+                            className="min-h-[36px] px-3.5 rounded-xl bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{t('save')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingSubjectId(null)}
+                            className="min-h-[36px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+                          >
+                            {t('cancel')}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {isSubjOpen && (
                     <div className="p-4 space-y-3">
@@ -1302,15 +1456,50 @@ export const AcademicsView: React.FC = () => {
                         return (
                           <div key={chap.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3 last:pb-0">
                             <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => setExpandedChapters((p) => ({ ...p, [chap.id]: !isChapOpen }))}
-                                className="flex items-center gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1"
-                              >
-                                {isChapOpen ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
-                                <span className="truncate">{chap.name}</span>
-                              </button>
+                              {editingChapterId === chap.id ? (
+                                <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                                  <input
+                                    value={editChapName}
+                                    onChange={(e) => setEditChapName(e.target.value)}
+                                    className="flex-1 min-h-[34px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => saveChapterName(chap.id)}
+                                    className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs cursor-pointer"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingChapterId(null)}
+                                    className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedChapters((p) => ({ ...p, [chap.id]: !isChapOpen }))}
+                                  className="flex items-center gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1"
+                                >
+                                  {isChapOpen ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
+                                  <span className="truncate">{chap.name}</span>
+                                </button>
+                              )}
                               <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingChapterId(chap.id);
+                                    setEditChapName(chap.name);
+                                  }}
+                                  aria-label={isBn ? 'অধ্যায় এডিট' : 'Rename chapter'}
+                                  className="min-h-[30px] min-w-[30px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
                                 <select
                                   value={chap.size_level || 'medium'}
                                   onChange={(e) =>
@@ -1901,17 +2090,47 @@ export const AcademicsView: React.FC = () => {
           <div className="space-y-6 min-w-0">
             {/* Section 1: Auto-Generated Plans per Exam */}
             <div className="space-y-4 min-w-0">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <Target className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" />
                     <span>{isBn ? 'পরীক্ষাভিত্তিক অটো এক্সাম প্ল্যান' : 'Auto-Generated Exam Plans'}</span>
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {isBn
-                      ? 'সিলেবাস প্রগ্রেশন ও পরীক্ষার বাকি সময় অনুযায়ী স্বয়ংক্রিয়ভাবে সাপ্তাহিক বা মাসিক টার্গেট এবং ব্যালান্সড কম্বিনেশন তৈরি হয়।'
-                      : 'Automatically calculates weekly or monthly subject targets and balanced chapter combinations from Syllabus Progression.'}
+                    {examPlanMode === 'class_practice'
+                      ? isBn
+                        ? 'মোড ২ চালু: ক্লাস + প্র্যাকটিস শেষ হলেই অধ্যায় সম্পূর্ণ ধরে টার্গেট ও প্রগ্রেস হিসাব করা হচ্ছে।'
+                        : 'Mode 2 active: Chapters count as 100% done once Class + Practice are completed.'
+                      : isBn
+                        ? 'সিলেবাস প্রগ্রেশন ও পরীক্ষার বাকি সময় অনুযায়ী স্বয়ংক্রিয়ভাবে সাপ্তাহিক বা মাসিক টার্গেট এবং ব্যালান্সড কম্বিনেশন তৈরি হয়।'
+                        : 'Automatically calculates weekly or monthly subject targets and balanced chapter combinations from Syllabus Progression.'}
                   </p>
+                </div>
+
+                {/* Progress Mode Switcher */}
+                <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 p-1 shrink-0 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => handleChangeExamPlanMode('full')}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      examPlanMode === 'full'
+                        ? 'bg-white dark:bg-slate-800 text-teal-700 dark:text-teal-300 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {isBn ? '৫ ধাপ (পূর্ণ)' : '5-Stage (Full)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleChangeExamPlanMode('class_practice')}
+                    className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                      examPlanMode === 'class_practice'
+                        ? 'bg-white dark:bg-slate-800 text-teal-700 dark:text-teal-300 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {isBn ? 'ক্লাস + প্র্যাকটিস' : 'Class + Practice'}
+                  </button>
                 </div>
               </div>
 
@@ -1939,7 +2158,7 @@ export const AcademicsView: React.FC = () => {
                     const examChapters: ChapterProgressSummary[] = Array.from(chapIdSet)
                       .map((cid) => chapterLookup.get(cid))
                       .filter((x): x is { chap: ChapterItem; subj: SubjectItem } => Boolean(x))
-                      .map(({ chap, subj }) => computeChapterProgress(chap, subj));
+                      .map(({ chap, subj }) => computeChapterProgress(chap, subj, examPlanMode));
 
                     const targetDate = exam.syllabus_deadline || exam.exam_date;
 
@@ -1951,6 +2170,8 @@ export const AcademicsView: React.FC = () => {
                         targetDate={targetDate}
                         chapters={examChapters}
                         isBn={isBn}
+                        calcMode={examPlanMode}
+                        onChangeCalcMode={handleChangeExamPlanMode}
                         emptyActionLabel={isBn ? 'সিলেবাস ম্যাপিং করুন' : 'Map Syllabus'}
                         onEmptyAction={() => {
                           setSubTab('exams');
@@ -2187,7 +2408,7 @@ export const AcademicsView: React.FC = () => {
                     const planChapters = parsedIds
                       .map((cid) => chapterLookup.get(cid))
                       .filter((x): x is { chap: ChapterItem; subj: SubjectItem } => Boolean(x))
-                      .map(({ chap, subj }) => computeChapterProgress(chap, subj));
+                      .map(({ chap, subj }) => computeChapterProgress(chap, subj, examPlanMode));
 
                     return (
                       <TargetPlanCard
@@ -2197,6 +2418,8 @@ export const AcademicsView: React.FC = () => {
                         targetDate={plan.target_date}
                         chapters={planChapters}
                         isBn={isBn}
+                        calcMode={examPlanMode}
+                        onChangeCalcMode={handleChangeExamPlanMode}
                         emptyMessage={
                           isBn
                             ? 'এই কাস্টম প্ল্যানের নির্বাচিত অধ্যায়গুলো মাস্টার সিলেবাসে পাওয়া যায়নি।'

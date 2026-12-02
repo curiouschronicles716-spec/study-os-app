@@ -26,6 +26,8 @@ interface HomeData {
     tasks: StudyTaskItem[];
   };
   syllabus: {
+    totalChapters?: number;
+    completedChapters?: number;
     totalTopics: number;
     completedTopics: number;
     overallCompletionPercent: number;
@@ -35,6 +37,8 @@ interface HomeData {
       subjectId: number;
       subjectName: string;
       color: string;
+      totalChapters?: number;
+      completedChapters?: number;
       avgCompletion: number;
       avgMastery: number;
     }>;
@@ -192,7 +196,7 @@ export const HomeView: React.FC = () => {
       </section>
 
       {/* First-run / Empty Master Syllabus Callout */}
-      {data && data.syllabus.totalTopics === 0 && (
+      {data && data.syllabus.totalTopics === 0 && (data.syllabus.totalChapters ?? 0) === 0 && (
         <section className="rounded-2xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/30 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -477,8 +481,10 @@ export const HomeView: React.FC = () => {
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">{t('syllabusOverview')}</h2>
             </div>
             <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {data?.syllabus.completedTopics ?? 0}/{data?.syllabus.totalTopics ?? 0} {t('topics')} ·{' '}
-              {Math.round((data?.syllabus.remainingEstimatedMinutes ?? 0) / 60)} {t('hours')} {isBn ? 'বাকি' : 'left'}
+              {(data?.syllabus.totalChapters ?? 0) > 0
+                ? `${data?.syllabus.completedChapters ?? 0}/${data?.syllabus.totalChapters ?? 0} ${isBn ? 'অধ্যায়' : 'ch'}`
+                : `${data?.syllabus.completedTopics ?? 0}/${data?.syllabus.totalTopics ?? 0} ${t('topics')}`}{' '}
+              · {Math.round((data?.syllabus.remainingEstimatedMinutes ?? 0) / 60)} {t('hours')} {isBn ? 'বাকি' : 'left'}
             </span>
           </div>
 

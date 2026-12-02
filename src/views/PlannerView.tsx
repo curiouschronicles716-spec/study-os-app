@@ -46,6 +46,7 @@ interface ExamDetailBundle {
     subject_name: string;
     chapter_name: string;
     global_status: string;
+    global_completion?: number;
     exam_readiness_percent: number;
     is_prepared: number;
   }>;
@@ -107,7 +108,9 @@ export const PlannerView: React.FC = () => {
   const [newExamCat, setNewExamCat] = useState('Model Test');
   const [newExamDate, setNewExamDate] = useState('');
   const [newExamDeadline, setNewExamDeadline] = useState('');
-  const [selectedExamDetail, setSelectedExamDetail] = useState<ExamDetailBundle | null>(null);
+  const [selectedExamDetailId, setSelectedExamDetailId] = useState<number | null>(null);
+  const [readinessDrafts, setReadinessDrafts] = useState<Record<number, string>>({});
+  const selectedExamDetail = exams.find((b) => b.exam.id === selectedExamDetailId) ?? null;
 
   // Recovery Study Debt
   const [debtItems, setDebtItems] = useState<Array<StudyTaskItem & { remainingMinutes: number; todayWorkload: { projectedMinutes: number; overloadWarning: boolean } }>>([]);
@@ -1388,7 +1391,10 @@ export const PlannerView: React.FC = () => {
                 <div className="flex justify-between items-center pt-1">
                   <button
                     type="button"
-                    onClick={() => setSelectedExamDetail(bundle)}
+                    onClick={() => {
+                      setSelectedExamDetailId(bundle.exam.id);
+                      setReadinessDrafts({});
+                    }}
                     className="text-xs font-semibold text-teal-600 dark:text-teal-400 hover:underline cursor-pointer"
                   >
                     {isBn ? 'প্রস্তুতি ড্যাশবোর্ড খুলুন' : 'Open Exam Preparation Dashboard'}
@@ -1412,6 +1418,7 @@ export const PlannerView: React.FC = () => {
                       type="button"
                       onClick={async () => {
                         await apiFetch(`/api/examinations/${bundle.exam.id}`, { method: 'DELETE' });
+                        if (selectedExamDetailId === bundle.exam.id) setSelectedExamDetailId(null);
                         bumpDataVersion();
                         showActionFeedback(isBn ? `পরীক্ষা মুছে ফেলা হয়েছে: ${bundle.exam.name}` : `Deleted exam: ${bundle.exam.name}`, 'info');
                       }}
@@ -1431,41 +1438,76 @@ export const PlannerView: React.FC = () => {
                 <div>
                   <h3 className="text-base font-bold">{selectedExamDetail.exam.name} — {isBn ? 'প্রস্তুতি ড্যাশবোর্ড' : 'Preparation Dashboard'}</h3>
                   <p className="text-xs text-slate-500 font-mono tabular-nums">
-                    {Math.round(selectedExamDetail.remainingWorkloadMinutes / 60)}h remaining · {selectedExamDetail.revisionPendingCount} pending revisions
+                    {selectedExamDetail.globalCompletedCount}/{selectedExamDetail.totalItems} {isBn ? 'সম্পূর্ণ' : 'done'} ·{' '}
+                    {selectedExamDetail.avgExamReadiness}% {isBn ? 'প্রস্তুতি' : 'readiness'} ·{' '}
+                    {Math.round(selectedExamDetail.remainingWorkloadMinutes / 60)}h remaining
                   </p>
                 </div>
-                <button type="button" onClick={() => setSelectedExamDetail(null)} className="text-xs text-slate-500 cursor-pointer">
+                <button type="button" onClick={() => setSelectedExamDetailId(null)} className="text-xs text-slate-500 cursor-pointer">
                   <X className="w-5 h-5" />
                 </button>
               </div>
               <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
-                {selectedExamDetail.items.map((item) => (
-                  <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-medium truncate">{item.current_topic_name}</p>
-                      <p className="text-slate-500">{item.subject_name} · {item.chapter_name} · Global: {item.global_status}</p>
+                {selectedExamDetail.items.map((item) => {
+                  const draftVal = readinessDrafts[item.id] ?? String(item.exam_readiness_percent);
+                  const commitReadiness = async (valStr: string) => {
+                    const num = Math.max(0, Math.min(100, Math.round(Number(valStr) || 0)));
+                    await apiFetch(`/api/examinations/${selectedExamDetail.exam.id}/items/${item.id}`, {
+                      method: 'PUT',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ exam_readiness_percent: num }),
+                    });
+                    setReadinessDrafts((p) => {
+                      const next = { ...p };
+                      delete next[item.id];
+                      return next;
+                    });
+                    bumpDataVersion();
+                    showActionFeedback(isBn ? 'প্রস্তুতি শতাংশ আপডেট হয়েছে।' : 'Exam readiness updated.');
+                  };
+                  const dirty = readinessDrafts[item.id] !== undefined && readinessDrafts[item.id] !== String(item.exam_readiness_percent);
+
+                  return (
+                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-medium truncate">{item.current_topic_name}</p>
+                        <p className="text-slate-500">
+                          {item.subject_name} · {item.chapter_name} · Global: {item.global_completion ?? 0}% ({item.global_status})
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={draftVal}
+                          onChange={(e) => setReadinessDrafts((p) => ({ ...p, [item.id]: e.target.value }))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              commitReadiness(draftVal);
+                            }
+                          }}
+                          onBlur={() => {
+                            if (dirty) commitReadiness(draftVal);
+                          }}
+                          className="w-14 min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono tabular-nums"
+                        />
+                        <span>%</span>
+                        {dirty && (
+                          <button
+                            type="button"
+                            onClick={() => commitReadiness(draftVal)}
+                            aria-label={t('save')}
+                            className="min-h-[32px] min-w-[32px] rounded-lg bg-teal-600 text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        defaultValue={item.exam_readiness_percent}
-                        onBlur={async (e) => {
-                          await apiFetch(`/api/examinations/${selectedExamDetail.exam.id}/items/${item.id}`, {
-                            method: 'PUT',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ exam_readiness_percent: Number(e.target.value) }),
-                          });
-                          bumpDataVersion();
-                          showActionFeedback(isBn ? 'প্রস্তুতি শতাংশ আপডেট হয়েছে।' : 'Exam readiness updated.');
-                        }}
-                        className="w-14 min-h-[32px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono tabular-nums"
-                      />
-                      <span>%</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

@@ -607,11 +607,51 @@ ${langDirective(settings.language)}`;
     if (pathname === '/api/ai/suggest-flashcards') {
       enforceDailyLimit(settings.dailyLimit, settings.language);
       const ai = getClient(settings.language);
-      const topicName = String(bodyObj.topicName || '');
-      const material = String(bodyObj.material || '');
+      const topicName = String((formData ? formData.get('topicName') : bodyObj.topicName) || '');
+      const material = String((formData ? formData.get('material') : bodyObj.material) || '');
+      const rawCount = Number((formData ? formData.get('count') : bodyObj.count) || 0);
+      const desiredCount = Number.isFinite(rawCount) && rawCount > 0 ? Math.min(25, Math.max(1, Math.round(rawCount))) : 0;
+
+      const noteImages: Array<{ base64: string; mimeType: string }> = [];
+      if (formData) {
+        const files = formData.getAll('images');
+        for (const f of files) {
+          if (f instanceof File && f.type.startsWith('image/')) {
+            noteImages.push({ base64: await fileToBase64(f), mimeType: f.type || 'image/jpeg' });
+          }
+        }
+      } else if (Array.isArray(bodyObj.noteImages)) {
+        for (const img of bodyObj.noteImages as Array<{ base64?: string; mimeType?: string }>) {
+          if (img?.base64) noteImages.push({ base64: img.base64, mimeType: img.mimeType || 'image/jpeg' });
+        }
+      }
+
+      const hasImages = noteImages.length > 0;
+      const countInstruction =
+        desiredCount > 0
+          ? `Target up to ${desiredCount} concise, distinct active-recall flashcards ONLY if the provided notes/images contain enough distinct concepts. If the supplied material supports fewer than ${desiredCount} genuine cards, return fewer cards instead of forcing, repeating, or inventing filler questions.`
+          : 'Generate concise, distinct active-recall flashcards (typically 4 to 8, or fewer if the material is short) strictly from the distinct concepts in the provided material/images.';
+
+      const prompt = `Topic / Chapter: "${topicName}"
+${countInstruction}
+${material ? `Student notes:\n${material}\n` : ''}${
+        hasImages
+          ? `The student attached ${noteImages.length} note image(s). Read every handwritten/printed concept, formula, definition, and diagram carefully and build flashcards strictly from them and any notes above.\n`
+          : ''
+      }${langDirective(settings.language)}`;
+
+      const contents = hasImages
+        ? {
+            parts: [
+              ...noteImages.map((img) => ({ inlineData: { mimeType: img.mimeType, data: img.base64 } })),
+              { text: prompt },
+            ],
+          }
+        : prompt;
+
       const res = await ai.models.generateContent({
         model: settings.model,
-        contents: `Generate 4 concise active-recall flashcards for "${topicName}" strictly from the following student material:\n${material}\n${langDirective(settings.language)}`,
+        contents,
         config: {
           responseMimeType: 'application/json',
           responseSchema: {
@@ -680,6 +720,7 @@ ${history.map((h) => `${String(h.role || 'user').toUpperCase()}: ${String(h.cont
 Latest student message: ${message}
 
 Rules:
+- Use all subjects and chapters present in "masterSyllabus", "incompleteChapters", and "syllabusOverview" (many subjects track progress at the chapter level without sub-topics, so check chapter names and chapter completion percentages across every subject).
 - Never invent syllabus topics, exam dates, study hours, or completion percentages not present in the context above.
 - If needed data is not in the shared context, inform the student which scope toggle to enable.
 - You may propose optional actions (e.g., schedule revision, adjust task) which the student must explicitly confirm before saving.

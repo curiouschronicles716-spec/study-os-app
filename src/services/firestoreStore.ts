@@ -504,6 +504,18 @@ export class FirestoreStore {
   }
 
   // Metric Computations (mirroring src/server/metrics.ts)
+  private computeChapterStagePercent(c: AnyDoc): number {
+    const bookScore = (c.progBook1 ? 0.5 : 0) + (c.progBook2 ? 0.5 : 0);
+    const revScore = Math.min(1, Math.max(0, Number(c.progRevCount ?? 0)) / 3);
+    const stageScore =
+      (c.progClass ? 1 : 0) +
+      (c.progNote ? 1 : 0) +
+      bookScore +
+      (c.progPractice ? 1 : 0) +
+      revScore;
+    return Math.round((stageScore / 5) * 100);
+  }
+
   public computeSyllabusOverview() {
     const subjMap = new Map(this.subjects.map((s) => [Number(s.id), s]));
     const chapMap = new Map(this.chapters.map((c) => [Number(c.id), c]));
@@ -525,22 +537,118 @@ export class FirestoreStore {
       .filter((x): x is AnyDoc => Boolean(x))
       .sort((a, b) => a.subjectOrder - b.subjectOrder || a.chapterOrder - b.chapterOrder || Number(a.sortOrder) - Number(b.sortOrder));
 
+    const topicsByChapter = new Map<number, AnyDoc[]>();
+    for (const t of enrichedTopics) {
+      const cid = Number(t.chapterId);
+      const arr = topicsByChapter.get(cid) ?? [];
+      arr.push(t);
+      topicsByChapter.set(cid, arr);
+    }
+
     const totalTopics = enrichedTopics.length;
     const completedTopics = enrichedTopics.filter((t) => t.status === 'completed').length;
     const inProgressTopics = enrichedTopics.filter((t) => t.status === 'in_progress').length;
     const needsRevisionTopics = enrichedTopics.filter((t) => t.status === 'needs_revision').length;
     const remainingTopics = totalTopics - completedTopics;
 
-    const avgCompletion = totalTopics > 0
+    const totalChapters = this.chapters.length;
+    let completedChapters = 0;
+    let totalChapterCompSum = 0;
+    let totalRemainingMinutes = 0;
+
+    const sortedSubjects = [...this.subjects].sort((a, b) => Number(a.sortOrder ?? 1) - Number(b.sortOrder ?? 1));
+    const bySubject = sortedSubjects.map((s) => {
+      const sid = Number(s.id);
+      const sChapters = this.chapters.filter((c) => Number(c.subjectId) === sid);
+      const sTopics = enrichedTopics.filter((t) => t.subjectId === sid);
+
+      let sCompSum = 0;
+      let sCompletedChaps = 0;
+      let sRemMins = 0;
+
+      for (const c of sChapters) {
+        const cTopics = topicsByChapter.get(Number(c.id)) ?? [];
+        const stagePct = this.computeChapterStagePercent(c);
+        const topicAvg =
+          cTopics.length > 0
+            ? Math.round(cTopics.reduce((acc, tp) => acc + Number(tp.completionPercent || 0), 0) / cTopics.length)
+            : 0;
+        const effectivePct = cTopics.length > 0 && topicAvg > 0 ? Math.max(topicAvg, stagePct) : stagePct;
+        const isDone =
+          effectivePct >= 100 || (cTopics.length > 0 && cTopics.every((tp) => tp.status === 'completed'));
+
+        sCompSum += effectivePct;
+        totalChapterCompSum += effectivePct;
+        if (isDone) {
+          sCompletedChaps += 1;
+          completedChapters += 1;
+        }
+
+        if (cTopics.length > 0) {
+          const cRemFromTopics = cTopics
+            .filter((tp) => tp.status !== 'completed')
+            .reduce(
+              (acc, tp) =>
+                acc +
+                Math.max(0, Math.round(Number(tp.estimatedMinutes || 90) * (1 - Number(tp.completionPercent || 0) / 100))),
+              0
+            );
+          const baseMins = c.sizeLevel === 'small' ? 120 : c.sizeLevel === 'large' ? 300 : 210;
+          const diffMul = c.difficulty === 'easy' ? 0.85 : c.difficulty === 'hard' ? 1.25 : 1;
+          const cRemFromStage = Math.max(0, Math.round(baseMins * diffMul * (1 - effectivePct / 100)));
+          const cRem = effectivePct > topicAvg ? cRemFromStage : cRemFromTopics;
+          sRemMins += cRem;
+          totalRemainingMinutes += cRem;
+        } else {
+          const baseMins = c.sizeLevel === 'small' ? 120 : c.sizeLevel === 'large' ? 300 : 210;
+          const diffMul = c.difficulty === 'easy' ? 0.85 : c.difficulty === 'hard' ? 1.25 : 1;
+          const estMins = Math.round(baseMins * diffMul);
+          const cRem = Math.max(0, Math.round(estMins * (1 - effectivePct / 100)));
+          sRemMins += cRem;
+          totalRemainingMinutes += cRem;
+        }
+      }
+
+      const topicAvgComp = sTopics.length
+        ? Math.round(sTopics.reduce((acc, tp) => acc + Number(tp.completionPercent || 0), 0) / sTopics.length)
+        : 0;
+      const avgCompletion = sChapters.length
+        ? Math.round(sCompSum / sChapters.length)
+        : topicAvgComp;
+      const avgMastery = sTopics.length
+        ? Math.max(
+            avgCompletion,
+            Math.round(sTopics.reduce((acc, tp) => acc + Number(tp.masteryLevel || 0), 0) / sTopics.length)
+          )
+        : avgCompletion;
+
+      return {
+        subjectId: sid,
+        subjectName: String(s.name),
+        color: String(s.color || '#0D9488'),
+        totalChapters: sChapters.length,
+        completedChapters: sCompletedChaps,
+        totalTopics: sTopics.length,
+        completedTopics: sTopics.filter((tp) => tp.status === 'completed').length,
+        avgCompletion,
+        avgMastery,
+        remainingMinutes: sRemMins,
+        actualMinutes: sTopics.reduce((acc, tp) => acc + Number(tp.actualMinutes || 0), 0),
+      };
+    });
+
+    const avgTopicCompletion = totalTopics > 0
       ? Math.round(enrichedTopics.reduce((acc, t) => acc + Number(t.completionPercent || 0), 0) / totalTopics)
       : 0;
-    const avgMastery = totalTopics > 0
+    const avgChapterCompletion = totalChapters > 0
+      ? Math.round(totalChapterCompSum / totalChapters)
+      : avgTopicCompletion;
+
+    const avgMastery = bySubject.length > 0
+      ? Math.round(bySubject.reduce((acc, s) => acc + s.avgMastery, 0) / bySubject.length)
+      : totalTopics > 0
       ? Math.round(enrichedTopics.reduce((acc, t) => acc + Number(t.masteryLevel || 0), 0) / totalTopics)
       : 0;
-
-    const remainingEstimatedMinutes = enrichedTopics
-      .filter((t) => t.status !== 'completed')
-      .reduce((acc, t) => acc + Math.max(0, Math.round(Number(t.estimatedMinutes || 90) * (1 - Number(t.completionPercent || 0) / 100))), 0);
 
     const fourteenDaysAgo = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
     const staleTopics = enrichedTopics.filter((t) => {
@@ -549,59 +657,17 @@ export class FirestoreStore {
       return !lastRev || String(lastRev).slice(0, 10) < fourteenDaysAgo;
     });
 
-    const subjectMap = new Map<
-      number,
-      {
-        subjectId: number;
-        subjectName: string;
-        color: string;
-        totalTopics: number;
-        completedTopics: number;
-        avgCompletion: number;
-        avgMastery: number;
-        remainingMinutes: number;
-        actualMinutes: number;
-      }
-    >();
-
-    for (const t of enrichedTopics) {
-      const entry = subjectMap.get(t.subjectId) ?? {
-        subjectId: t.subjectId,
-        subjectName: t.subjectName,
-        color: t.subjectColor,
-        totalTopics: 0,
-        completedTopics: 0,
-        avgCompletion: 0,
-        avgMastery: 0,
-        remainingMinutes: 0,
-        actualMinutes: 0,
-      };
-      entry.totalTopics += 1;
-      if (t.status === 'completed') entry.completedTopics += 1;
-      entry.avgCompletion += Number(t.completionPercent || 0);
-      entry.avgMastery += Number(t.masteryLevel || 0);
-      entry.actualMinutes += Number(t.actualMinutes || 0);
-      if (t.status !== 'completed') {
-        entry.remainingMinutes += Math.max(0, Math.round(Number(t.estimatedMinutes || 90) * (1 - Number(t.completionPercent || 0) / 100)));
-      }
-      subjectMap.set(t.subjectId, entry);
-    }
-
-    const bySubject = Array.from(subjectMap.values()).map((s) => ({
-      ...s,
-      avgCompletion: s.totalTopics ? Math.round(s.avgCompletion / s.totalTopics) : 0,
-      avgMastery: s.totalTopics ? Math.round(s.avgMastery / s.totalTopics) : 0,
-    }));
-
     return {
+      totalChapters,
+      completedChapters,
       totalTopics,
       completedTopics,
       inProgressTopics,
       needsRevisionTopics,
       remainingTopics,
-      overallCompletionPercent: avgCompletion,
+      overallCompletionPercent: avgChapterCompletion,
       overallMasteryPercent: avgMastery,
-      remainingEstimatedMinutes,
+      remainingEstimatedMinutes: totalRemainingMinutes,
       staleRevisionTopicCount: staleTopics.length,
       bySubject,
     };
@@ -625,6 +691,25 @@ export class FirestoreStore {
           const c = chapMap.get(Number(t.chapterId));
           const s = c ? subjMap.get(Number(c.subjectId)) : undefined;
           if (!c || !s) return null;
+          const chapStagePct = this.computeChapterStagePercent(c);
+          const topicComp = Number(t.completionPercent ?? 0);
+          const inferredTopicComp =
+            topicComp > 0
+              ? topicComp
+              : t.status === 'completed'
+              ? 100
+              : t.status === 'in_progress' || t.status === 'needs_revision'
+              ? Math.max(50, chapStagePct)
+              : chapStagePct;
+          const storedReadiness = esi.examReadinessPercent;
+          const effectiveReadiness =
+            storedReadiness === undefined ||
+            storedReadiness === null ||
+            (Number(storedReadiness) === 0 && !esi.isPrepared && inferredTopicComp > 0)
+              ? inferredTopicComp
+              : Number(storedReadiness);
+          const isPrepared = Boolean(esi.isPrepared) || effectiveReadiness >= 100 || t.status === 'completed';
+
           return {
             id: Number(esi.id),
             examination_id: Number(esi.examinationId),
@@ -632,12 +717,12 @@ export class FirestoreStore {
             chapter_id: Number(c.id),
             topic_id: Number(t.id),
             is_chapter_only: 0,
-            exam_readiness_percent: Number(esi.examReadinessPercent ?? 0),
-            is_prepared: esi.isPrepared ? 1 : 0,
+            exam_readiness_percent: effectiveReadiness,
+            is_prepared: isPrepared ? 1 : 0,
             snapshot_topic_name: String(esi.snapshotTopicName || t.name),
             current_topic_name: String(t.name),
             global_status: String(t.status || 'not_started'),
-            global_completion: Number(t.completionPercent ?? 0),
+            global_completion: inferredTopicComp,
             mastery_level: Number(t.masteryLevel ?? 0),
             estimated_minutes: Number(t.estimatedMinutes ?? 90),
             actual_minutes: Number(t.actualMinutes ?? 0),
@@ -654,18 +739,20 @@ export class FirestoreStore {
         const c = chapMap.get(Number(esi.chapterId));
         const s = c ? subjMap.get(Number(c.subjectId)) : undefined;
         if (!c || !s) return null;
-        const steps =
-          (c.progClass ? 1 : 0) +
-          (c.progNote ? 1 : 0) +
-          (c.progBook1 ? 1 : 0) +
-          (c.progBook2 ? 1 : 0) +
-          (c.progPractice ? 1 : 0) +
-          Math.min(3, Number(c.progRevCount ?? 0)) / 3;
-        const chapCompletion = Math.round((steps / 6) * 100);
+        const chapCompletion = this.computeChapterStagePercent(c);
         const chapStatus = chapCompletion >= 100 ? 'completed' : chapCompletion > 0 ? 'in_progress' : 'not_started';
         const baseMins = c.sizeLevel === 'small' ? 120 : c.sizeLevel === 'large' ? 300 : 210;
         const diffMul = c.difficulty === 'easy' ? 0.85 : c.difficulty === 'hard' ? 1.25 : 1;
         const estMins = Math.round(baseMins * diffMul);
+        const storedReadiness = esi.examReadinessPercent;
+        const effectiveReadiness =
+          storedReadiness === undefined ||
+          storedReadiness === null ||
+          (Number(storedReadiness) === 0 && !esi.isPrepared && chapCompletion > 0)
+            ? chapCompletion
+            : Number(storedReadiness);
+        const isPrepared = Boolean(esi.isPrepared) || effectiveReadiness >= 100 || chapCompletion >= 100;
+
         return {
           id: Number(esi.id),
           examination_id: Number(esi.examinationId),
@@ -673,8 +760,8 @@ export class FirestoreStore {
           chapter_id: Number(c.id),
           topic_id: 0,
           is_chapter_only: 1,
-          exam_readiness_percent: Number(esi.examReadinessPercent ?? chapCompletion),
-          is_prepared: esi.isPrepared ? 1 : chapCompletion >= 100 ? 1 : 0,
+          exam_readiness_percent: effectiveReadiness,
+          is_prepared: isPrepared ? 1 : 0,
           snapshot_topic_name: String(esi.snapshotTopicName || c.name),
           current_topic_name: String(c.name),
           global_status: chapStatus,
@@ -694,14 +781,14 @@ export class FirestoreStore {
       .sort((a, b) => a._sOrder - b._sOrder || a._cOrder - b._cOrder || a._tOrder - b._tOrder);
 
     const totalItems = items.length;
-    const globalCompletedCount = items.filter((i) => i.global_status === 'completed').length;
+    const globalCompletedCount = items.filter((i) => i.global_status === 'completed' || i.global_completion >= 100).length;
     const examPreparedCount = items.filter((i) => i.is_prepared === 1).length;
     const avgExamReadiness = totalItems > 0
       ? Math.round(items.reduce((acc, i) => acc + i.exam_readiness_percent, 0) / totalItems)
       : 0;
 
     const remainingWorkloadMinutes = items
-      .filter((i) => i.global_status !== 'completed')
+      .filter((i) => i.global_status !== 'completed' && i.global_completion < 100)
       .reduce((acc, i) => acc + Math.max(0, Math.round(i.estimated_minutes * (1 - i.global_completion / 100))), 0);
 
     const todayMs = new Date(new Date().toISOString().slice(0, 10)).getTime();
@@ -1044,8 +1131,80 @@ export class FirestoreStore {
 
       if (scopes.includes('syllabus') && aiSettings.shareSyllabus) {
         ctx.syllabusOverview = this.computeSyllabusOverview();
+        const sortedSubjects = [...this.subjects].sort((a, b) => Number(a.sortOrder ?? 1) - Number(b.sortOrder ?? 1));
+        const topicsByChap = new Map<number, AnyDoc[]>();
+        for (const t of this.topics) {
+          const cid = Number(t.chapterId);
+          const arr = topicsByChap.get(cid) ?? [];
+          arr.push(t);
+          topicsByChap.set(cid, arr);
+        }
+
+        ctx.masterSyllabus = sortedSubjects.map((s) => {
+          const sid = Number(s.id);
+          const chaps = this.chapters
+            .filter((c) => Number(c.subjectId) === sid)
+            .sort((a, b) => Number(a.sortOrder ?? 1) - Number(b.sortOrder ?? 1));
+          const chapItems = chaps.map((c) => {
+            const pct = this.computeChapterStagePercent(c);
+            const cTopics = topicsByChap.get(Number(c.id)) ?? [];
+            return {
+              id: Number(c.id),
+              name: String(c.name),
+              size: String(c.sizeLevel || 'medium'),
+              difficulty: String(c.difficulty || 'medium'),
+              progressPercent: pct,
+              completed: pct >= 100,
+              stages: {
+                class: Boolean(c.progClass),
+                note: Boolean(c.progNote),
+                book1: Boolean(c.progBook1),
+                book2: Boolean(c.progBook2),
+                practice: Boolean(c.progPractice),
+                revCount: Number(c.progRevCount ?? 0),
+              },
+              ...(cTopics.length > 0
+                ? {
+                    topics: cTopics.map((tp) => ({
+                      id: Number(tp.id),
+                      name: String(tp.name),
+                      status: String(tp.status),
+                      completionPercent: Number(tp.completionPercent ?? 0),
+                    })),
+                  }
+                : {}),
+            };
+          });
+          const subjAvg = chapItems.length
+            ? Math.round(chapItems.reduce((a, ch) => a + ch.progressPercent, 0) / chapItems.length)
+            : 0;
+          return {
+            id: sid,
+            name: String(s.name),
+            code: String(s.code || ''),
+            totalChapters: chapItems.length,
+            completedChapters: chapItems.filter((ch) => ch.completed).length,
+            completionPercent: subjAvg,
+            chapters: chapItems,
+          };
+        });
+
         const chapMap = new Map(this.chapters.map((c) => [Number(c.id), c]));
         const subjMap = new Map(this.subjects.map((s) => [Number(s.id), s]));
+        ctx.incompleteChapters = this.chapters
+          .filter((c) => this.computeChapterStagePercent(c) < 100)
+          .slice(0, 60)
+          .map((c) => {
+            const s = subjMap.get(Number(c.subjectId));
+            return {
+              id: Number(c.id),
+              name: String(c.name),
+              subject_name: String(s?.name || ''),
+              progress_percent: this.computeChapterStagePercent(c),
+              size: String(c.sizeLevel || 'medium'),
+              difficulty: String(c.difficulty || 'medium'),
+            };
+          });
         ctx.incompleteTopicsSample = this.topics
           .filter((t) => t.status !== 'completed')
           .slice(0, 30)
@@ -1749,6 +1908,7 @@ export class FirestoreStore {
       const cur = this.chapters.find((c) => Number(c.id) === id);
       if (!cur) return { status: 404, body: { error: 'Chapter not found' } };
       const b = parseBody();
+      const prevPct = this.computeChapterStagePercent(cur);
       const patch = {
         progClass: b.prog_class !== undefined ? Boolean(b.prog_class) : Boolean(cur.progClass),
         progNote: b.prog_note !== undefined ? Boolean(b.prog_note) : Boolean(cur.progNote),
@@ -1762,6 +1922,18 @@ export class FirestoreStore {
       };
       Object.assign(cur, patch);
       await this.patchDoc('chapters', id, patch);
+
+      const nextPct = this.computeChapterStagePercent(cur);
+      for (const esi of this.examSyllabusItems) {
+        if (Number(esi.chapterId) === id && Number(esi.topicId || 0) === 0) {
+          const curReadiness = Number(esi.examReadinessPercent ?? 0);
+          if (curReadiness === 0 || curReadiness === prevPct) {
+            const esiPatch = { examReadinessPercent: nextPct, isPrepared: nextPct >= 100 };
+            Object.assign(esi, esiPatch);
+            await this.patchDoc('examSyllabusItems', esi.id, esiPatch);
+          }
+        }
+      }
       return { status: 200, body: { ok: true, chapter: this.mapChapter(cur) } };
     }
 
@@ -1837,10 +2009,14 @@ export class FirestoreStore {
       const cur = this.topics.find((t) => Number(t.id) === id);
       if (!cur) return { status: 404, body: { error: 'Topic not found' } };
       const b = parseBody();
+      const prevComp = Number(cur.completionPercent ?? 0);
       const nextStatus = String(b.status ?? cur.status);
-      let nextComp = b.completion_percent !== undefined ? clamp(Number(b.completion_percent), 0, 100) : Number(cur.completionPercent);
+      let nextComp = b.completion_percent !== undefined ? clamp(Number(b.completion_percent), 0, 100) : prevComp;
       if (b.status === 'completed' && b.completion_percent === undefined) nextComp = 100;
       if (b.status === 'not_started' && b.completion_percent === undefined) nextComp = 0;
+      if ((b.status === 'in_progress' || b.status === 'needs_revision') && b.completion_percent === undefined && nextComp === 0) {
+        nextComp = 50;
+      }
 
       const nowDate = new Date().toISOString().slice(0, 10);
       const studiedAt = nextStatus === 'completed' || nextStatus === 'in_progress' ? nowDate : cur.lastStudiedAt;
@@ -1864,6 +2040,17 @@ export class FirestoreStore {
       };
       Object.assign(cur, patch);
       await this.patchDoc('topics', id, patch);
+
+      for (const esi of this.examSyllabusItems) {
+        if (Number(esi.topicId) === id) {
+          const curReadiness = Number(esi.examReadinessPercent ?? 0);
+          if (curReadiness === 0 || curReadiness === prevComp) {
+            const esiPatch = { examReadinessPercent: nextComp, isPrepared: nextStatus === 'completed' || nextComp >= 100 };
+            Object.assign(esi, esiPatch);
+            await this.patchDoc('examSyllabusItems', esi.id, esiPatch);
+          }
+        }
+      }
 
       if (b.name && b.name !== oldName) {
         const linkedExamIds = new Set(this.examSyllabusItems.filter((e) => Number(e.topicId) === id).map((e) => Number(e.examinationId)));
@@ -2162,6 +2349,16 @@ export class FirestoreStore {
         if (!c) continue;
         chaptersWithMappedTopics.add(Number(c.id));
         const prev = prevTopicMap.get(tid);
+        const livePct =
+          Number(t.completionPercent ?? 0) > 0
+            ? Number(t.completionPercent)
+            : t.status === 'completed'
+            ? 100
+            : t.status === 'in_progress'
+            ? 50
+            : 0;
+        const initReadiness = prev ? Number(prev.examReadinessPercent ?? livePct) : livePct;
+        const initPrepared = prev ? Boolean(prev.isPrepared) : livePct >= 100;
         const itemId = this.genId();
         const itemDoc = {
           id: itemId,
@@ -2169,8 +2366,8 @@ export class FirestoreStore {
           subjectId: Number(c.subjectId),
           chapterId: Number(c.id),
           topicId: tid,
-          examReadinessPercent: Number(prev?.examReadinessPercent ?? 0),
-          isPrepared: Boolean(prev?.isPrepared ?? false),
+          examReadinessPercent: initReadiness,
+          isPrepared: initPrepared,
           snapshotTopicName: String(t.name).slice(0, 240),
         };
         this.examSyllabusItems.push(itemDoc);
@@ -2182,6 +2379,10 @@ export class FirestoreStore {
         const c = chapMap.get(cid);
         if (!c) continue;
         const prev = prevChapMap.get(cid);
+        const liveChapPct = this.computeChapterStagePercent(c);
+        const initReadiness =
+          prev && Number(prev.examReadinessPercent ?? 0) > 0 ? Number(prev.examReadinessPercent) : liveChapPct;
+        const initPrepared = prev ? Boolean(prev.isPrepared || initReadiness >= 100) : liveChapPct >= 100;
         const itemId = this.genId();
         const itemDoc = {
           id: itemId,
@@ -2189,8 +2390,8 @@ export class FirestoreStore {
           subjectId: Number(c.subjectId),
           chapterId: cid,
           topicId: 0,
-          examReadinessPercent: Number(prev?.examReadinessPercent ?? 0),
-          isPrepared: Boolean(prev?.isPrepared ?? false),
+          examReadinessPercent: initReadiness,
+          isPrepared: initPrepared,
           snapshotTopicName: String(c.name).slice(0, 240),
         };
         this.examSyllabusItems.push(itemDoc);
@@ -2210,9 +2411,14 @@ export class FirestoreStore {
       const cur = this.examSyllabusItems.find((i) => Number(i.id) === itemId);
       if (!cur) return { status: 404, body: { error: 'Exam syllabus item not found' } };
       const b = parseBody();
+      const nextReadiness =
+        b.exam_readiness_percent !== undefined
+          ? clamp(Number(b.exam_readiness_percent), 0, 100)
+          : Number(cur.examReadinessPercent);
       const patch = {
-        examReadinessPercent: b.exam_readiness_percent !== undefined ? Number(b.exam_readiness_percent) : Number(cur.examReadinessPercent),
-        isPrepared: b.is_prepared !== undefined ? Boolean(b.is_prepared) : Boolean(cur.isPrepared),
+        examReadinessPercent: nextReadiness,
+        isPrepared:
+          b.is_prepared !== undefined ? Boolean(b.is_prepared) : nextReadiness >= 100,
       };
       Object.assign(cur, patch);
       await this.patchDoc('examSyllabusItems', itemId, patch);
@@ -3052,9 +3258,19 @@ export class FirestoreStore {
       if (!card) return { status: 404, body: { error: 'Flashcard not found' } };
       const b = parseBody();
       const patch: AnyDoc = {};
+      if (b.subject_id !== undefined || b.chapter_id !== undefined || b.topic_id !== undefined) {
+        const h = this.resolveHierarchy(
+          b.subject_id !== undefined ? b.subject_id : card.subjectId,
+          b.chapter_id !== undefined ? b.chapter_id : card.chapterId,
+          b.topic_id !== undefined ? b.topic_id : card.topicId
+        );
+        patch.subjectId = h.subjectId;
+        patch.chapterId = h.chapterId;
+        patch.topicId = h.topicId;
+      }
       if (b.stars !== undefined) patch.stars = clamp(Number(b.stars), 0, 5);
-      if (b.question !== undefined) patch.question = String(b.question).slice(0, 4000);
-      if (b.answer !== undefined) patch.answer = String(b.answer).slice(0, 4000);
+      if (b.question !== undefined && String(b.question).trim()) patch.question = String(b.question).trim().slice(0, 4000);
+      if (b.answer !== undefined && String(b.answer).trim()) patch.answer = String(b.answer).trim().slice(0, 4000);
       if (b.difficulty !== undefined) patch.difficulty = String(b.difficulty).slice(0, 24);
       if (b.notes !== undefined) patch.notes = String(b.notes).slice(0, 4000);
       Object.assign(card, patch);

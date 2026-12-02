@@ -61,9 +61,12 @@ export interface ComputedTargetPlan {
   monthlySuggestions: SuggestedPeriodBlock[];
 }
 
+export type ProgressCalcMode = 'full' | 'class_practice';
+
 export function computeChapterProgress(
   chap: ChapterItem,
-  subj: Pick<SubjectItem, 'id' | 'name' | 'color'>
+  subj: Pick<SubjectItem, 'id' | 'name' | 'color'>,
+  mode: ProgressCalcMode = 'full'
 ): ChapterProgressSummary {
   const progClass = Number(chap.prog_class || 0) === 1;
   const progNote = Number(chap.prog_note || 0) === 1;
@@ -72,17 +75,28 @@ export function computeChapterProgress(
   const progPractice = Number(chap.prog_practice || 0) === 1;
   const progRevCount = Math.max(0, Number(chap.prog_rev_count || 0));
 
-  // 5 equal stages (20% each): Class, Note, Book (2x), Practice, Revision (3x)
-  const stageScore =
-    (progClass ? 1 : 0) +
-    (progNote ? 1 : 0) +
-    ((progBook1 ? 0.5 : 0) + (progBook2 ? 0.5 : 0)) +
-    (progPractice ? 1 : 0) +
-    Math.min(1, progRevCount / 3);
+  let progressPercent = 0;
+  let isFullyCompleted = false;
 
-  const progressPercent = Math.round((stageScore / 5) * 100);
-  const isFullyCompleted =
-    progClass && progNote && progBook1 && progBook2 && progPractice && progRevCount >= 3;
+  if (mode === 'class_practice') {
+    // Mode 2: Chapter is complete once Class + Practice (50% + 50%) are done
+    const score = (progClass ? 1 : 0) + (progPractice ? 1 : 0);
+    progressPercent = Math.round((score / 2) * 100);
+    isFullyCompleted = progClass && progPractice;
+  } else {
+    // Mode 1 (Full): 5 equal stages (20% each): Class, Note, Book (2x), Practice, Revision (3x)
+    const stageScore =
+      (progClass ? 1 : 0) +
+      (progNote ? 1 : 0) +
+      ((progBook1 ? 0.5 : 0) + (progBook2 ? 0.5 : 0)) +
+      (progPractice ? 1 : 0) +
+      Math.min(1, progRevCount / 3);
+
+    progressPercent = Math.round((stageScore / 5) * 100);
+    isFullyCompleted =
+      progClass && progNote && progBook1 && progBook2 && progPractice && progRevCount >= 3;
+  }
+
   const remainingFraction = Math.max(0, (100 - progressPercent) / 100);
 
   const sizeLevel = (chap.size_level === 'small' || chap.size_level === 'large' ? chap.size_level : 'medium') as

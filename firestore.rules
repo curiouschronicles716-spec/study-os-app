@@ -755,7 +755,7 @@ service cloud.firestore {
         allow get: if isVerifiedOwner(userId) && isValidId(cardId);
         allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
         allow create: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidOwnerAndTimestampsCreate(incoming()) && hasUserProfile(userId);
-        allow update: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidImmutableOwnerAndUpdateTime() && incoming().diff(existing()).affectedKeys().hasOnly(['reviewCount', 'lastReviewedAt', 'stars', 'question', 'answer', 'difficulty', 'notes', 'updatedAt']);
+        allow update: if isVerifiedOwner(userId) && isValidId(cardId) && isValidFlashcard(incoming()) && hasValidImmutableOwnerAndUpdateTime() && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'chapterId', 'topicId', 'reviewCount', 'lastReviewedAt', 'stars', 'question', 'answer', 'difficulty', 'notes', 'updatedAt']);
         allow delete: if isVerifiedOwner(userId) && isValidId(cardId);
       }
 

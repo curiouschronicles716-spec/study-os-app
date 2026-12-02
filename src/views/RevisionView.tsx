@@ -11,6 +11,7 @@ import {
   GitBranch,
   ImagePlus,
   MessageSquare,
+  Pencil,
   Plus,
   RotateCcw,
   Sparkles,
@@ -107,7 +108,21 @@ export const RevisionView: React.FC = () => {
   const [fcFilterSubjectId, setFcFilterSubjectId] = useState('');
   const [fcFilterChapterId, setFcFilterChapterId] = useState('');
   const [fcSourceMaterial, setFcSourceMaterial] = useState('');
+  const [fcNoteImages, setFcNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
+  const [fcSuggestCount, setFcSuggestCount] = useState('');
   const [suggestedCards, setSuggestedCards] = useState<Array<{ question: string; answer: string; difficulty: string }>>([]);
+  const [selectedSuggestedIdxs, setSelectedSuggestedIdxs] = useState<Set<number>>(new Set());
+  const [editingCard, setEditingCard] = useState<{
+    id: number;
+    subject_id: string;
+    chapter_id: string;
+    topic_id: string;
+    question: string;
+    answer: string;
+    difficulty: string;
+    stars: number;
+  } | null>(null);
+  const [savingEditCard, setSavingEditCard] = useState(false);
 
   // Quick Revision animated deck modal
   const [qrOpen, setQrOpen] = useState(false);
@@ -386,28 +401,49 @@ export const RevisionView: React.FC = () => {
   };
 
   const handleSuggestFlashcards = async () => {
-    if (!fcSourceMaterial.trim()) return;
+    if (!fcSourceMaterial.trim() && fcNoteImages.length === 0) return;
     setRecallLoading(true);
     setAiError('');
     try {
       const topicObj = allTopics.find((tp) => tp.id === Number(fcTopicId));
       const chapObj = allChapters.find((c) => c.id === Number(fcChapterId));
-      const res = await apiFetch('/api/ai/suggest-flashcards', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topicName: topicObj?.name || chapObj?.name || 'Study Chapter',
-          material: fcSourceMaterial,
-        }),
-      });
+      const targetName = topicObj?.name || chapObj?.name || 'Study Chapter';
+      const parsedCount = Number(fcSuggestCount);
+      const hasCount = Number.isFinite(parsedCount) && parsedCount > 0;
+
+      let res: Response;
+      if (fcNoteImages.length > 0) {
+        const fd = new FormData();
+        fd.append('topicName', targetName);
+        fd.append('material', fcSourceMaterial);
+        if (hasCount) fd.append('count', String(Math.round(parsedCount)));
+        for (const item of fcNoteImages) {
+          fd.append('images', item.file);
+        }
+        res = await apiFetch('/api/ai/suggest-flashcards', {
+          method: 'POST',
+          body: fd,
+        });
+      } else {
+        res = await apiFetch('/api/ai/suggest-flashcards', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topicName: targetName,
+            material: fcSourceMaterial,
+            ...(hasCount ? { count: Math.round(parsedCount) } : {}),
+          }),
+        });
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
-      const cardsList = data.cards || [];
+      const cardsList: Array<{ question: string; answer: string; difficulty: string }> = data.cards || [];
       setSuggestedCards(cardsList);
+      setSelectedSuggestedIdxs(new Set(cardsList.map((_, idx) => idx)));
       showActionFeedback(
         isBn
-          ? `${cardsList.length}টি ফ্ল্যাশকার্ড প্রস্তাব করা হয়েছে — অনুমোদন করে সেভ করুন।`
-          : `Suggested ${cardsList.length} flashcards — review and save.`
+          ? `${cardsList.length}টি ফ্ল্যাশকার্ড প্রস্তাব করা হয়েছে — দরকারি কার্ডগুলো সিলেক্ট করে সেভ করুন।`
+          : `Suggested ${cardsList.length} flashcards — select which ones to save.`
       );
     } catch (err) {
       const msg = (err as Error).message;
@@ -415,6 +451,39 @@ export const RevisionView: React.FC = () => {
       showActionFeedback(msg, 'error');
     } finally {
       setRecallLoading(false);
+    }
+  };
+
+  const handleSaveEditedFlashcard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCard) return;
+    if (!editingCard.question.trim() || !editingCard.answer.trim()) {
+      showActionFeedback(isBn ? 'প্রশ্ন এবং উত্তর দুটোই লিখুন।' : 'Enter both question and answer.', 'error');
+      return;
+    }
+    setSavingEditCard(true);
+    try {
+      const res = await apiFetch(`/api/flashcards/${editingCard.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject_id: editingCard.subject_id ? Number(editingCard.subject_id) : null,
+          chapter_id: editingCard.chapter_id ? Number(editingCard.chapter_id) : null,
+          topic_id: editingCard.topic_id ? Number(editingCard.topic_id) : null,
+          question: editingCard.question.trim(),
+          answer: editingCard.answer.trim(),
+          difficulty: editingCard.difficulty || 'medium',
+          stars: editingCard.stars,
+        }),
+      });
+      if (!res.ok) throw new Error('Update failed');
+      setEditingCard(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড আপডেট হয়েছে।' : 'Flashcard updated.');
+    } catch {
+      showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড আপডেট করা যায়নি।' : 'Could not update flashcard.', 'error');
+    } finally {
+      setSavingEditCard(false);
     }
   };
 
@@ -447,10 +516,10 @@ export const RevisionView: React.FC = () => {
 
   const handleAttachNoteImages = async (
     files: FileList | null,
-    target: 'recall' | 'dump'
+    target: 'recall' | 'dump' | 'flashcard'
   ) => {
     if (!files || files.length === 0) return;
-    const current = target === 'recall' ? recallNoteImages : dumpNoteImages;
+    const current = target === 'recall' ? recallNoteImages : target === 'dump' ? dumpNoteImages : fcNoteImages;
     const remainingSlots = Math.max(0, 4 - current.length);
     if (remainingSlots === 0) {
       showActionFeedback(
@@ -470,8 +539,10 @@ export const RevisionView: React.FC = () => {
     );
     if (target === 'recall') {
       setRecallNoteImages((prev) => [...prev, ...prepared].slice(0, 4));
-    } else {
+    } else if (target === 'dump') {
       setDumpNoteImages((prev) => [...prev, ...prepared].slice(0, 4));
+    } else {
+      setFcNoteImages((prev) => [...prev, ...prepared].slice(0, 4));
     }
     if (prepared.length > 0) {
       showActionFeedback(
@@ -482,19 +553,18 @@ export const RevisionView: React.FC = () => {
     }
   };
 
-  const removeAttachedNoteImage = (index: number, target: 'recall' | 'dump') => {
+  const removeAttachedNoteImage = (index: number, target: 'recall' | 'dump' | 'flashcard') => {
+    const updater = (prev: Array<{ file: File; previewUrl: string }>) => {
+      const item = prev[index];
+      if (item) URL.revokeObjectURL(item.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    };
     if (target === 'recall') {
-      setRecallNoteImages((prev) => {
-        const item = prev[index];
-        if (item) URL.revokeObjectURL(item.previewUrl);
-        return prev.filter((_, i) => i !== index);
-      });
+      setRecallNoteImages(updater);
+    } else if (target === 'dump') {
+      setDumpNoteImages(updater);
     } else {
-      setDumpNoteImages((prev) => {
-        const item = prev[index];
-        if (item) URL.revokeObjectURL(item.previewUrl);
-        return prev.filter((_, i) => i !== index);
-      });
+      setFcNoteImages(updater);
     }
   };
 
@@ -1152,7 +1222,7 @@ export const RevisionView: React.FC = () => {
                     {t('save')}
                   </button>
 
-                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
                     <p className="text-xs font-medium text-teal-600 dark:text-teal-400">
                       {isBn ? 'নোট থেকে Gemini ফ্ল্যাশকার্ড প্রস্তাব (সেভ করার আগে যাচাই)' : 'Suggest Flashcards from Notes (Review First)'}
                     </p>
@@ -1160,12 +1230,79 @@ export const RevisionView: React.FC = () => {
                       rows={2}
                       value={fcSourceMaterial}
                       onChange={(e) => setFcSourceMaterial(e.target.value)}
-                      placeholder={isBn ? 'আপনার নোট পেস্ট করুন...' : 'Paste your study notes...'}
+                      placeholder={isBn ? 'আপনার নোট পেস্ট করুন অথবা নিচে নোটের ছবি যুক্ত করুন...' : 'Paste notes or attach note photos below...'}
                       className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
+
+                    {/* Attach Note Photos for Flashcard AI */}
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="min-h-[34px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer hover:border-teal-500">
+                          <ImagePlus className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                          <span>
+                            {isBn
+                              ? `নোটের ছবি যুক্ত করুন (${fcNoteImages.length}/৪)`
+                              : `Attach Photos (${fcNoteImages.length}/4)`}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={(e) => {
+                              handleAttachNoteImages(e.target.files, 'flashcard');
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      {fcNoteImages.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {fcNoteImages.map((img, idx) => (
+                            <div
+                              key={idx}
+                              className="relative w-14 h-14 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 shrink-0"
+                            >
+                              <img src={img.previewUrl} alt={`Note ${idx + 1}`} className="w-full h-full object-cover" />
+                              <button
+                                type="button"
+                                onClick={() => removeAttachedNoteImage(idx, 'flashcard')}
+                                aria-label="Remove note photo"
+                                className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Desired Flashcard Count */}
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] text-slate-600 dark:text-slate-300">
+                        {isBn ? 'কয়টি ফ্ল্যাশকার্ড? (ঐচ্ছিক)' : 'Card count (optional):'}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={25}
+                        value={fcSuggestCount}
+                        onChange={(e) => setFcSuggestCount(e.target.value)}
+                        placeholder={isBn ? 'স্বয়ংক্রিয়' : 'Auto'}
+                        className="w-24 min-h-[34px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <p className="text-[10px] text-slate-400">
+                      {isBn
+                        ? 'নোটে পর্যাপ্ত ধারণা না থাকলে AI অযথা বাড়তি কার্ড বানাবে না।'
+                        : 'AI will return fewer cards if the notes contain fewer distinct concepts.'}
+                    </p>
+
                     <button
                       type="button"
-                      disabled={recallLoading || !fcSourceMaterial.trim()}
+                      disabled={recallLoading || (!fcSourceMaterial.trim() && fcNoteImages.length === 0)}
                       onClick={handleSuggestFlashcards}
                       className="w-full min-h-[38px] rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
@@ -1176,50 +1313,115 @@ export const RevisionView: React.FC = () => {
                 </div>
 
                 <div className="lg:col-span-2 min-w-0 space-y-4">
-                  {suggestedCards.length > 0 && (
-                    <div className="rounded-2xl border border-teal-300 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold">{isBn ? 'প্রস্তাবিত ফ্ল্যাশকার্ড (অনুমোদন করুন)' : 'Proposed Cards — Review Before Saving'}</span>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const res = await apiFetch('/api/flashcards/batch', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                  cards: suggestedCards.map((c) => ({
-                                    ...c,
-                                    subject_id: fcSubjectId ? Number(fcSubjectId) : null,
-                                    chapter_id: fcChapterId ? Number(fcChapterId) : null,
-                                    topic_id: fcTopicId ? Number(fcTopicId) : null,
-                                  })),
-                                }),
-                              });
-                              if (!res.ok) throw new Error('Failed');
-                              const count = suggestedCards.length;
-                              setSuggestedCards([]);
-                              bumpDataVersion();
-                              showActionFeedback(
-                                isBn ? `${count}টি ফ্ল্যাশকার্ড সংরক্ষিত হয়েছে।` : `Saved ${count} flashcards.`
-                              );
-                            } catch {
-                              showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষণ ব্যর্থ হয়েছে।' : 'Failed to save batch.', 'error');
-                            }
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer"
-                        >
-                          {isBn ? 'সব সংরক্ষণ করুন' : 'Approve & Save All'}
-                        </button>
-                      </div>
-                      {suggestedCards.map((sc, i) => (
-                        <div key={i} className="text-xs p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                          <p className="font-semibold">Q: {sc.question}</p>
-                          <p className="text-slate-600 dark:text-slate-300 mt-0.5">A: {sc.answer}</p>
+                  {suggestedCards.length > 0 && (() => {
+                    const allSelected = suggestedCards.every((_, idx) => selectedSuggestedIdxs.has(idx));
+                    const selectedCount = suggestedCards.filter((_, idx) => selectedSuggestedIdxs.has(idx)).length;
+                    return (
+                      <div className="rounded-2xl border border-teal-300 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-semibold">
+                            {isBn
+                              ? `প্রস্তাবিত ফ্ল্যাশকার্ড (${selectedCount}/${suggestedCards.length}টি নির্বাচিত)`
+                              : `Proposed Cards (${selectedCount}/${suggestedCards.length} selected)`}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (allSelected) setSelectedSuggestedIdxs(new Set());
+                                else setSelectedSuggestedIdxs(new Set(suggestedCards.map((_, i) => i)));
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-[11px] font-medium cursor-pointer"
+                            >
+                              {allSelected
+                                ? isBn ? 'সব বাদ' : 'Clear'
+                                : isBn ? 'সব সিলেক্ট' : 'Select All'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={selectedCount === 0}
+                              onClick={async () => {
+                                const toSave = suggestedCards.filter((_, idx) => selectedSuggestedIdxs.has(idx));
+                                if (toSave.length === 0) return;
+                                try {
+                                  const res = await apiFetch('/api/flashcards/batch', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({
+                                      cards: toSave.map((c) => ({
+                                        ...c,
+                                        subject_id: fcSubjectId ? Number(fcSubjectId) : null,
+                                        chapter_id: fcChapterId ? Number(fcChapterId) : null,
+                                        topic_id: fcTopicId ? Number(fcTopicId) : null,
+                                      })),
+                                    }),
+                                  });
+                                  if (!res.ok) throw new Error('Failed');
+                                  const count = toSave.length;
+                                  setSuggestedCards([]);
+                                  setSelectedSuggestedIdxs(new Set());
+                                  bumpDataVersion();
+                                  showActionFeedback(
+                                    isBn ? `নির্বাচিত ${count}টি ফ্ল্যাশকার্ড সংরক্ষিত হয়েছে।` : `Saved ${count} selected flashcard(s).`
+                                  );
+                                } catch {
+                                  showActionFeedback(isBn ? 'ফ্ল্যাশকার্ড সংরক্ষণ ব্যর্থ হয়েছে।' : 'Failed to save selected cards.', 'error');
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                            >
+                              {isBn ? `নির্বাচিত ${selectedCount}টি সেভ করুন` : `Save Selected (${selectedCount})`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSuggestedCards([]);
+                                setSelectedSuggestedIdxs(new Set());
+                              }}
+                              aria-label={t('cancel')}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
+
+                        <div className="space-y-2">
+                          {suggestedCards.map((sc, i) => {
+                            const checked = selectedSuggestedIdxs.has(i);
+                            return (
+                              <label
+                                key={i}
+                                className={`flex items-start gap-2.5 text-xs p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                                  checked
+                                    ? 'bg-white dark:bg-slate-900 border-teal-400 dark:border-teal-700'
+                                    : 'bg-slate-50/70 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800 opacity-65'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    setSelectedSuggestedIdxs((prev) => {
+                                      const next = new Set(prev);
+                                      if (next.has(i)) next.delete(i);
+                                      else next.add(i);
+                                      return next;
+                                    });
+                                  }}
+                                  className="mt-0.5 w-4 h-4 accent-teal-600 shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-semibold">Q: {sc.question}</p>
+                                  <p className="text-slate-600 dark:text-slate-300 mt-0.5">A: {sc.answer}</p>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Subject & Chapter Filter Bar + Quick Revision */}
                   <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
@@ -1378,8 +1580,28 @@ export const RevisionView: React.FC = () => {
                                                   </button>
                                                 ))}
                                               </div>
-                                              <div className="flex items-center gap-1.5 shrink-0">
+                                              <div className="flex items-center gap-1 shrink-0">
                                                 <span className="font-mono tabular-nums">Reviewed {fc.review_count}x</span>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    setEditingCard({
+                                                      id: fc.id,
+                                                      subject_id: fc.subject_id ? String(fc.subject_id) : '',
+                                                      chapter_id: fc.chapter_id ? String(fc.chapter_id) : '',
+                                                      topic_id: fc.topic_id ? String(fc.topic_id) : '',
+                                                      question: fc.question,
+                                                      answer: fc.answer,
+                                                      difficulty: fc.difficulty || 'medium',
+                                                      stars: Number(fc.stars ?? 0),
+                                                    })
+                                                  }
+                                                  aria-label={t('edit')}
+                                                  title={isBn ? 'এডিট করুন' : 'Edit'}
+                                                  className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 cursor-pointer"
+                                                >
+                                                  <Pencil className="w-3.5 h-3.5" />
+                                                </button>
                                                 <button
                                                   type="button"
                                                   onClick={async () => {
@@ -2631,6 +2853,175 @@ export const RevisionView: React.FC = () => {
                 </div>
               )}
             </div>
+          </div>
+        );
+      })()}
+
+      {/* Edit Flashcard Modal */}
+      {editingCard && (() => {
+        const editChapters = allChapters.filter((c) => !editingCard.subject_id || c.subjectId === Number(editingCard.subject_id));
+        const editTopics = allTopics.filter((tp) => !editingCard.chapter_id || tp.chapterId === Number(editingCard.chapter_id));
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSaveEditedFlashcard}
+              className="w-full max-w-lg rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3.5 shadow-2xl max-h-[90vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  {isBn ? 'ফ্ল্যাশকার্ড এডিট করুন' : 'Edit Flashcard'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingCard(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={editingCard.subject_id}
+                  onChange={(e) =>
+                    setEditingCard((p) => (p ? { ...p, subject_id: e.target.value, chapter_id: '', topic_id: '' } : p))
+                  }
+                  className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                >
+                  <option value="">{isBn ? 'সাধারণ / অনির্ধারিত' : 'Unassigned Subject'}</option>
+                  {subjects.map((s) => (
+                    <option key={s.id} value={String(s.id)}>{s.name}</option>
+                  ))}
+                </select>
+
+                <select
+                  value={editingCard.chapter_id}
+                  onChange={(e) => {
+                    const cid = e.target.value;
+                    const found = cid ? allChapters.find((c) => c.id === Number(cid)) : undefined;
+                    setEditingCard((p) =>
+                      p
+                        ? {
+                            ...p,
+                            chapter_id: cid,
+                            topic_id: '',
+                            subject_id: found ? String(found.subjectId) : p.subject_id,
+                          }
+                        : p
+                    );
+                  }}
+                  className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                >
+                  <option value="">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
+                  {editChapters.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {!editingCard.subject_id ? `${c.subjectName} — ${c.name}` : c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <select
+                value={editingCard.topic_id}
+                onChange={(e) => {
+                  const tid = e.target.value;
+                  const found = tid ? allTopics.find((tp) => tp.id === Number(tid)) : undefined;
+                  setEditingCard((p) =>
+                    p
+                      ? {
+                          ...p,
+                          topic_id: tid,
+                          subject_id: found ? String(found.subjectId) : p.subject_id,
+                          chapter_id: found ? String(found.chapterId) : p.chapter_id,
+                        }
+                      : p
+                  );
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+              >
+                <option value="">{isBn ? 'টপিক (ঐচ্ছিক)' : 'Topic (Optional)'}</option>
+                {editTopics.map((tp) => (
+                  <option key={tp.id} value={String(tp.id)}>
+                    {!editingCard.chapter_id ? `${tp.subjectName} · ${tp.chapterName} — ${tp.name}` : tp.name}
+                  </option>
+                ))}
+              </select>
+
+              <div>
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block mb-1">
+                  {isBn ? 'প্রশ্ন' : 'Question'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={editingCard.question}
+                  onChange={(e) => setEditingCard((p) => (p ? { ...p, question: e.target.value } : p))}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block mb-1">
+                  {isBn ? 'উত্তর' : 'Answer'}
+                </label>
+                <textarea
+                  rows={3}
+                  value={editingCard.answer}
+                  onChange={(e) => setEditingCard((p) => (p ? { ...p, answer: e.target.value } : p))}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <select
+                  value={editingCard.difficulty}
+                  onChange={(e) => setEditingCard((p) => (p ? { ...p, difficulty: e.target.value } : p))}
+                  className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                >
+                  <option value="easy">{isBn ? 'সহজ' : 'Easy'}</option>
+                  <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
+                  <option value="hard">{isBn ? 'কঠিন' : 'Hard'}</option>
+                </select>
+
+                <div className="flex items-center gap-0.5">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() =>
+                        setEditingCard((p) => (p ? { ...p, stars: p.stars === n ? 0 : n } : p))
+                      }
+                      aria-label={`${n} stars`}
+                      className="min-h-[34px] min-w-[28px] flex items-center justify-center rounded-md cursor-pointer"
+                    >
+                      <Star
+                        className={`w-4 h-4 ${
+                          n <= editingCard.stars
+                            ? 'text-amber-500 fill-amber-400'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setEditingCard(null)}
+                  className="min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEditCard}
+                  className="min-h-[40px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {savingEditCard ? t('loading') : t('save')}
+                </button>
+              </div>
+            </form>
           </div>
         );
       })()}
