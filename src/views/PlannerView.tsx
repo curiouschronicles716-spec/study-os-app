@@ -26,7 +26,8 @@ import type {
   SubjectItem,
 } from '../types/study';
 import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
+import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
 
 interface ExamDetailBundle {
   exam: ExamItem;
@@ -432,7 +433,12 @@ export const PlannerView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ auditType: type, targetKey: key }),
       });
-      const data = await res.json();
+      const data = await safeReadJson<{
+        reportType: string;
+        riskLevel: string;
+        summary: AuditReportSummary;
+        error?: string;
+      }>(res);
       if (!res.ok) throw new Error(data.error || 'Audit failed');
       setAuditResult(data);
       showActionFeedback(isBn ? 'AI প্ল্যান অডিট রিপোর্ট তৈরি হয়েছে।' : 'AI Plan Audit report ready.');
@@ -711,9 +717,9 @@ export const PlannerView: React.FC = () => {
             {/* Manual Task Authoring Form */}
             <form onSubmit={addTask} className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 h-fit">
               <h2 className="text-base font-semibold">{isBn ? 'নতুন টাস্ক যোগ করুন' : 'Create Study Task'}</h2>
-              <input
+              <AssistiveInput
                 value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
+                onValueChange={setTaskTitle}
                 placeholder={isBn ? 'কাজের শিরোনাম...' : 'Task title...'}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
               />
@@ -787,9 +793,9 @@ export const PlannerView: React.FC = () => {
                 <option value="">{isBn ? 'সংশ্লিষ্ট পরীক্ষা (ঐচ্ছিক)' : 'Examination (Optional)'}</option>
                 {exams.map((ex) => <option key={ex.exam.id} value={ex.exam.id}>{ex.exam.name}</option>)}
               </select>
-              <input
+              <AssistiveInput
                 value={taskSubtasks}
-                onChange={(e) => setTaskSubtasks(e.target.value)}
+                onValueChange={setTaskSubtasks}
                 placeholder={isBn ? 'সাব-টাস্ক (কমা দিয়ে আলাদা করুন)' : 'Subtasks (comma separated)'}
                 className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               />
@@ -1020,11 +1026,12 @@ export const PlannerView: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <input
+              <AssistiveInput
+                wrapperClassName="flex-1 min-w-[180px]"
                 value={monthGoalText}
-                onChange={(e) => setMonthGoalText(e.target.value)}
+                onValueChange={setMonthGoalText}
                 placeholder={isBn ? 'মাসিক সিলেবাস বা পরীক্ষার লক্ষ্য লিখুন...' : 'Add a monthly academic goal...'}
-                className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
               />
               <button
                 type="button"
@@ -1049,10 +1056,11 @@ export const PlannerView: React.FC = () => {
                   <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-sm">
                     {editingGoalIndex === i ? (
                       <div className="flex-1 flex items-center gap-2">
-                        <input
+                        <AssistiveInput
+                          wrapperClassName="flex-1"
                           value={editingGoalText}
-                          onChange={(e) => setEditingGoalText(e.target.value)}
-                          className="flex-1 min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
+                          onValueChange={setEditingGoalText}
+                          className="w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
                         />
                         <button
                           type="button"
@@ -1219,9 +1227,9 @@ export const PlannerView: React.FC = () => {
               </h3>
               {journeys.length === 0 ? (
                 <div className="space-y-2.5">
-                  <input
+                  <AssistiveInput
                     value={newJourneyName}
-                    onChange={(e) => setNewJourneyName(e.target.value)}
+                    onValueChange={setNewJourneyName}
                     placeholder="e.g. HSC + University Admission (2025-2027)"
                     className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
@@ -1250,9 +1258,9 @@ export const PlannerView: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-2.5">
-                  <input
+                  <AssistiveInput
                     value={newPhaseName}
-                    onChange={(e) => setNewPhaseName(e.target.value)}
+                    onValueChange={setNewPhaseName}
                     placeholder={isBn ? 'ধাপের নাম (যেমন: Admission Preparation)' : 'Phase name (e.g. Admission Preparation)'}
                     className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
@@ -1299,9 +1307,10 @@ export const PlannerView: React.FC = () => {
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3">
               <h3 className="text-sm font-semibold">{isBn ? 'নতুন পরীক্ষা মাইলস্টোন যোগ করুন' : 'Add Examination Milestone'}</h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
-                <input
+                <AssistiveInput
+                  wrapperClassName="w-full min-w-0"
                   value={newExamName}
-                  onChange={(e) => setNewExamName(e.target.value)}
+                  onValueChange={setNewExamName}
                   placeholder={isBn ? 'পরীক্ষার নাম (যেমন: Model Test)' : 'Exam Name'}
                   className="w-full min-w-0 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                 />
@@ -1591,9 +1600,9 @@ export const PlannerView: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <input
+            <AssistiveInput
               value={editTaskTitle}
-              onChange={(e) => setEditTaskTitle(e.target.value)}
+              onValueChange={setEditTaskTitle}
               placeholder={isBn ? 'টাস্কের শিরোনাম...' : 'Task title...'}
               className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
@@ -1673,16 +1682,16 @@ export const PlannerView: React.FC = () => {
               <option value="">{isBn ? 'সংশ্লিষ্ট পরীক্ষা (ঐচ্ছিক)' : 'Examination (Optional)'}</option>
               {exams.map((ex) => <option key={ex.exam.id} value={ex.exam.id}>{ex.exam.name}</option>)}
             </select>
-            <input
+            <AssistiveInput
               value={editTaskSubtasks}
-              onChange={(e) => setEditTaskSubtasks(e.target.value)}
+              onValueChange={setEditTaskSubtasks}
               placeholder={isBn ? 'সাব-টাস্ক (কমা দিয়ে আলাদা করুন)' : 'Subtasks (comma separated)'}
               className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
             />
-            <textarea
+            <AssistiveTextarea
               rows={2}
               value={editTaskNotes}
-              onChange={(e) => setEditTaskNotes(e.target.value)}
+              onValueChange={setEditTaskNotes}
               placeholder={isBn ? 'নোট (ঐচ্ছিক)...' : 'Notes (optional)...'}
               className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
             />
@@ -1711,9 +1720,9 @@ export const PlannerView: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <input
+            <AssistiveInput
               value={editPhaseName}
-              onChange={(e) => setEditPhaseName(e.target.value)}
+              onValueChange={setEditPhaseName}
               className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -1749,9 +1758,9 @@ export const PlannerView: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <input
+            <AssistiveInput
               value={editExamName}
-              onChange={(e) => setEditExamName(e.target.value)}
+              onValueChange={setEditExamName}
               className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
             <select

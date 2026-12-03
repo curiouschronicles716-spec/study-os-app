@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { db } from './db.ts';
 import {
   computeDailyMetrics,
@@ -64,6 +64,7 @@ function getClient(): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: 22000,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -110,19 +111,137 @@ function langDirective(lang: string): string {
     : 'Respond in clear, concise English.';
 }
 
+function isTransientAiError(err: unknown): boolean {
+  const errObj = err as { name?: string; message?: string; status?: number };
+  const msg = `${errObj?.name || ''} ${errObj?.message || ''}`;
+  const statusCode = errObj?.status;
+  return (
+    statusCode === 404 ||
+    statusCode === 429 ||
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504 ||
+    /not found|unsupported|unavailable|high demand|quota|resource_exhausted|overloaded|timed out|timeout|abort|etimedout|econnreset|network/i.test(msg)
+  );
+}
+
+function formatGeminiError(err: unknown): Error {
+  const raw = (err as Error)?.message || String(err || 'Gemini AI request failed');
+  let cleanMsg = raw.trim();
+  if (cleanMsg.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(cleanMsg) as { error?: { message?: string; status?: string; code?: number } };
+      if (parsed?.error?.message) {
+        cleanMsg = parsed.error.message;
+      }
+    } catch {
+      // keep raw message
+    }
+  }
+  if (/API key not valid|API_KEY_INVALID|invalid api key/i.test(cleanMsg)) {
+    return new Error('Server GEMINI_API_KEY is invalid or revoked. Update GEMINI_API_KEY in AI Studio Settings -> Secrets.');
+  }
+  if (/high demand|overloaded|UNAVAILABLE/i.test(cleanMsg)) {
+    return new Error('Gemini model is temporarily busy (high demand). Please try again in a few seconds.');
+  }
+  return new Error(cleanMsg || 'Gemini AI request failed');
+}
+
+function parseJsonSafe<T>(rawText: string | undefined, fallback: T): T {
+  let s = (rawText ?? '').trim();
+  if (!s) return fallback;
+  if (s.startsWith('```')) {
+    s = s.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  }
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    const startIdx = s.indexOf('{');
+    const endIdx = s.lastIndexOf('}');
+    if (startIdx >= 0 && endIdx > startIdx) {
+      return JSON.parse(s.slice(startIdx, endIdx + 1)) as T;
+    }
+    throw new Error('AI returned an invalid JSON format. Please try again.');
+  }
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  primaryModel: string,
+  buildParams: (model: string) => Parameters<GoogleGenAI['models']['generateContent']>[0],
+  preferredOrder?: string[]
+) {
+  const candidates = Array.from(
+    new Set([...(preferredOrder ?? []), primaryModel, ...ALLOWED_MODELS])
+  );
+  let lastErr: unknown = null;
+
+  for (let i = 0; i < candidates.length; i++) {
+    const candidateModel = candidates[i];
+    try {
+      const baseParams = buildParams(candidateModel);
+      const timeoutMs = candidateModel.includes('transcribe') ? 15000 : 16000;
+      const existingConfig = (baseParams.config ?? {}) as Record<string, unknown>;
+      const needsDefaultLowThinking =
+        candidateModel === 'gemini-4-hydrogen' && !existingConfig.thinkingConfig;
+      const response = await ai.models.generateContent({
+        ...baseParams,
+        config: {
+          ...existingConfig,
+          ...(needsDefaultLowThinking
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : {}),
+          abortSignal:
+            typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+              ? AbortSignal.timeout(timeoutMs)
+              : undefined,
+        },
+      });
+      return { response, modelUsed: candidateModel };
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientAiError(err)) {
+        throw formatGeminiError(err);
+      }
+      if (i < candidates.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+  }
+
+  throw formatGeminiError(lastErr);
+}
+
 export async function testAiConnection(clientSettings?: ClientAiSettings) {
   const settings = getAiSettings(clientSettings);
   const ai = getClient();
-  const res = await ai.models.generateContent({
-    model: settings.model,
-    contents: 'Reply with OK in one word.',
-  });
-  logOutcome('test_connection', settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
-  return {
-    connected: true,
-    model: settings.model,
-    responseText: (res.text ?? 'OK').trim(),
-  };
+  try {
+    const { response: res, modelUsed } = await generateWithFallback(
+      ai,
+      settings.model,
+      (model) => ({
+        model,
+        contents: 'Reply with OK in one word.',
+        config:
+          model === 'gemini-4-hydrogen'
+            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+            : undefined,
+      }),
+      settings.model === 'gemini-4-hydrogen'
+        ? ['gemini-4-hydrogen', 'gemini-3.1-flash-lite']
+        : ['gemini-3.1-flash-lite', 'gemini-4-hydrogen']
+    );
+    logOutcome('test_connection', modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    return {
+      connected: true,
+      model: modelUsed,
+      responseText: (res.text ?? 'OK').trim(),
+    };
+  } catch (err) {
+    logOutcome('test_connection', settings.model, 'error', 0);
+    throw formatGeminiError(err);
+  }
 }
 
 export async function extractSyllabusWithGemini(input: {
@@ -145,18 +264,19 @@ export async function extractSyllabusWithGemini(input: {
     });
   }
   parts.push({
-    text: `Extract a clean hierarchical academic syllabus (Subject -> Chapter -> Topic) from the provided material.
-Estimate realistic study duration in minutes (default 60-150), difficulty ('easy'|'medium'|'hard'), and importance ('low'|'medium'|'high'|'critical').
+    text: `Extract a clean hierarchical academic syllabus (Subject -> Chapter -> optional Topics) from the provided material.
+Subject and Chapters are important; Topics are OPTIONAL — if the material only lists Subject and Chapters (without sub-topics), leave topics as an empty array [].
+Estimate chapter size_level ('small'|'medium'|'large') and difficulty ('easy'|'medium'|'hard') if clear, and if topics exist estimate duration in minutes (default 60-150), difficulty, and importance ('low'|'medium'|'high'|'critical').
 Do NOT invent chapters or topics that are not present in the provided input.
 ${input.text ? `\nProvided text:\n${input.text}` : ''}`,
   });
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents: { parts },
       config: {
-        systemInstruction: 'You are a strict syllabus parser. Extract only chapters and topics clearly evidenced in the user material.',
+        systemInstruction: 'You are a strict syllabus parser. Extract only subjects, chapters, and optional topics clearly evidenced in the user material.',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,
@@ -174,6 +294,8 @@ ${input.text ? `\nProvided text:\n${input.text}` : ''}`,
                       type: Type.OBJECT,
                       properties: {
                         name: { type: Type.STRING },
+                        size_level: { type: Type.STRING },
+                        difficulty: { type: Type.STRING },
                         topics: {
                           type: Type.ARRAY,
                           items: {
@@ -184,11 +306,11 @@ ${input.text ? `\nProvided text:\n${input.text}` : ''}`,
                               difficulty: { type: Type.STRING },
                               importance: { type: Type.STRING },
                             },
-                            required: ['name', 'estimatedMinutes', 'difficulty', 'importance'],
+                            required: ['name'],
                           },
                         },
                       },
-                      required: ['name', 'topics'],
+                      required: ['name'],
                     },
                   },
                 },
@@ -199,14 +321,14 @@ ${input.text ? `\nProvided text:\n${input.text}` : ''}`,
           required: ['subjects'],
         },
       },
-    });
+    }));
 
-    const parsed = JSON.parse((res.text ?? '{"subjects":[]}').trim());
-    logOutcome('extract_syllabus', settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    const parsed = parseJsonSafe(res.text, { subjects: [] });
+    logOutcome('extract_syllabus', modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
     return parsed;
   } catch (err) {
     logOutcome('extract_syllabus', settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
@@ -264,8 +386,8 @@ Verified deterministic metrics JSON:
 ${JSON.stringify(deterministicData)}`;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents: prompt,
       config: {
         systemInstruction:
@@ -310,11 +432,11 @@ ${JSON.stringify(deterministicData)}`;
           ],
         },
       },
-    });
+    }));
 
-    const summary = JSON.parse((res.text ?? '{}').trim());
+    const summary = parseJsonSafe<Record<string, unknown>>(res.text, {});
     const tokens = res.usageMetadata?.totalTokenCount ?? 0;
-    logOutcome(`audit_${auditType}`, settings.model, 'success', tokens);
+    logOutcome(`audit_${auditType}`, modelUsed, 'success', tokens);
 
     let reportId = Date.now();
     if (!clientContext) {
@@ -341,7 +463,7 @@ ${JSON.stringify(deterministicData)}`;
     };
   } catch (err) {
     logOutcome(`audit_${auditType}`, settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
@@ -390,8 +512,8 @@ Recorded metrics JSON:
 ${JSON.stringify(metrics)}`;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents: prompt,
       config: {
         systemInstruction: 'You are an objective, supportive Study OS Performance Analyst. Separate facts from interpretation.',
@@ -416,10 +538,10 @@ ${JSON.stringify(metrics)}`;
           ],
         },
       },
-    });
+    }));
 
-    const summary = JSON.parse((res.text ?? '{}').trim());
-    logOutcome(`perf_${periodType}`, settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    const summary = parseJsonSafe<Record<string, unknown>>(res.text, {});
+    logOutcome(`perf_${periodType}`, modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
 
     let reportId = Date.now();
     if (!clientContext) {
@@ -439,13 +561,15 @@ ${JSON.stringify(metrics)}`;
     };
   } catch (err) {
     logOutcome(`perf_${periodType}`, settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
 export async function runTopicRecallTurn(input: {
+  chapterName?: string;
   topicName: string;
   subjectName: string;
+  questionType?: 'short_question' | 'mcq_with_option' | 'mcq_no_option' | string;
   notes?: string;
   previousQuestion?: string;
   userAnswer?: string;
@@ -458,20 +582,34 @@ export async function runTopicRecallTurn(input: {
 
   const noteImages = Array.isArray(input.noteImages) ? input.noteImages : [];
   const hasImages = noteImages.length > 0;
+  const questionType =
+    input.questionType === 'mcq_with_option' || input.questionType === 'mcq_no_option'
+      ? input.questionType
+      : 'short_question';
+  const targetLabel = [input.chapterName, input.topicName].filter(Boolean).join(' — ') || 'Selected Chapter';
+
+  const questionStyleInstruction =
+    questionType === 'mcq_with_option'
+      ? 'Question format MUST be MCQ (With Option): generate ONE focused multiple-choice question in "nextQuestion" and provide EXACTLY 4 distinct answer choices in "options" (without A/B/C/D prefixes), plus set "correctOptionIndex" to 0, 1, 2, or 3.'
+      : questionType === 'mcq_no_option'
+      ? 'Question format MUST be MCQ-style WITHOUT options (the student will type the exact short answer): generate ONE crisp factual/conceptual question in "nextQuestion" that has a concise 1-word/phrase/formula answer, do NOT reveal options, set "options" to [] and "correctOptionIndex" to -1.'
+      : 'Question format MUST be Short Question: generate ONE focused short conceptual/analytical question in "nextQuestion" requiring a 1-3 sentence explanation. Set "options" to [] and "correctOptionIndex" to -1.';
 
   const isEvaluating = Boolean(input.previousQuestion && input.userAnswer);
   const prompt = isEvaluating
-    ? `Subject: ${input.subjectName} | Topic: ${input.topicName}
+    ? `Subject: ${input.subjectName} | Chapter/Topic: ${targetLabel}
 Question asked: ${input.previousQuestion}
 Student's answer: ${input.userAnswer}
 ${input.notes ? `Student notes: ${input.notes}` : ''}
 ${hasImages ? `The student attached ${noteImages.length} note image(s). Read all handwritten/printed text, formulas, and diagrams in the attached image(s) carefully.` : ''}
-Evaluate the student's answer concisely, identify missing concepts, provide a brief correction, suggest a weak concept summary if needed, and ask ONE next conceptual recall question.
+Evaluate the student's answer concisely, identify missing concepts, provide a brief correction, suggest a weak concept summary if needed, and ask ONE next recall question.
+${questionStyleInstruction}
 ${langDirective(settings.language)}`
-    : `Subject: ${input.subjectName} | Topic: ${input.topicName}
+    : `Subject: ${input.subjectName} | Chapter/Topic: ${targetLabel}
 ${input.notes ? `Student notes: ${input.notes}` : ''}
 ${hasImages ? `The student attached ${noteImages.length} note image(s). Read all handwritten/printed text, formulas, and diagrams in the attached image(s) carefully and base your recall question on them.` : ''}
-Ask ONE focused active-recall question to test understanding of this topic. Do not ask multiple questions at once.
+Ask ONE focused active-recall question to test understanding of this chapter/topic. Do not ask multiple questions at once.
+${questionStyleInstruction}
 ${langDirective(settings.language)}`;
 
   const contents = hasImages
@@ -489,8 +627,8 @@ ${langDirective(settings.language)}`;
     : prompt;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents,
       config: {
         responseMimeType: 'application/json',
@@ -502,21 +640,33 @@ ${langDirective(settings.language)}`;
             correction: { type: Type.STRING },
             weakConceptSummary: { type: Type.STRING },
             nextQuestion: { type: Type.STRING },
+            options: { type: Type.ARRAY, items: { type: Type.STRING } },
+            correctOptionIndex: { type: Type.INTEGER },
           },
-          required: ['evaluation', 'missingConcepts', 'correction', 'weakConceptSummary', 'nextQuestion'],
+          required: [
+            'evaluation',
+            'missingConcepts',
+            'correction',
+            'weakConceptSummary',
+            'nextQuestion',
+            'options',
+            'correctOptionIndex',
+          ],
         },
       },
-    });
-    logOutcome('topic_recall', settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
-    return JSON.parse((res.text ?? '{}').trim());
+    }));
+    logOutcome('topic_recall', modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    return parseJsonSafe<Record<string, unknown>>(res.text, {});
   } catch (err) {
     logOutcome('topic_recall', settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
 export async function evaluateBrainDumpOrTeachBack(input: {
   mode: 'brain_dump' | 'teach_back';
+  subjectName?: string;
+  chapterName?: string;
   topicName: string;
   referenceNotes: string;
   userText: string;
@@ -529,6 +679,8 @@ export async function evaluateBrainDumpOrTeachBack(input: {
 
   const noteImages = Array.isArray(input.noteImages) ? input.noteImages : [];
   const hasImages = noteImages.length > 0;
+  const targetLabel =
+    [input.subjectName, input.chapterName, input.topicName].filter(Boolean).join(' — ') || 'Selected Chapter';
 
   const referenceBlock = input.referenceNotes
     ? input.referenceNotes
@@ -537,7 +689,7 @@ export async function evaluateBrainDumpOrTeachBack(input: {
     : '(No reference notes supplied; evaluate general conceptual clarity honestly without pretending to read a specific textbook.)';
 
   const prompt = `Mode: ${input.mode === 'brain_dump' ? 'Brain Dump / Blurting' : 'Teach-Back Oral/Text Recall'}
-Topic: ${input.topicName}
+Subject / Chapter / Topic: ${targetLabel}
 Reference learning material provided by student:
 ${referenceBlock}
 ${hasImages ? `Also read every concept, formula, definition, and diagram from the ${noteImages.length} attached note image(s) and compare the student's recall against them accurately.` : ''}
@@ -563,8 +715,8 @@ ${langDirective(settings.language)}`;
     : prompt;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents,
       config: {
         responseMimeType: 'application/json',
@@ -580,12 +732,12 @@ ${langDirective(settings.language)}`;
           required: ['correctlyRecalled', 'missingConcepts', 'incorrectStatements', 'needsFurtherReview', 'summaryFeedback'],
         },
       },
-    });
-    logOutcome(input.mode, settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
-    return JSON.parse((res.text ?? '{}').trim());
+    }));
+    logOutcome(input.mode, modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    return parseJsonSafe<Record<string, unknown>>(res.text, {});
   } catch (err) {
     logOutcome(input.mode, settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
@@ -626,8 +778,8 @@ ${material ? `Student notes:\n${material}\n` : ''}${
     : prompt;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents,
       config: {
         responseMimeType: 'application/json',
@@ -650,12 +802,12 @@ ${material ? `Student notes:\n${material}\n` : ''}${
           required: ['cards'],
         },
       },
-    });
-    logOutcome('suggest_flashcards', settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
-    return JSON.parse((res.text ?? '{"cards":[]}').trim());
+    }));
+    logOutcome('suggest_flashcards', modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    return parseJsonSafe(res.text, { cards: [] });
   } catch (err) {
     logOutcome('suggest_flashcards', settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
@@ -670,8 +822,8 @@ export async function suggestMistakeCategoryWithGemini(
   const ai = getClient();
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents: `Classify this student mistake into one of: conceptual, formula, calculation, reading, logical, recall, careless, time_management.
 Question: ${questionText}
 Attempted: ${attempted}
@@ -688,12 +840,12 @@ Provide a short diagnostic explanation. ${langDirective(settings.language)}`,
           required: ['category', 'explanation'],
         },
       },
-    });
-    logOutcome('mistake_category', settings.model, 'success', res.usageMetadata?.totalTokenCount ?? 0);
-    return JSON.parse((res.text ?? '{}').trim());
+    }));
+    logOutcome('mistake_category', modelUsed, 'success', res.usageMetadata?.totalTokenCount ?? 0);
+    return parseJsonSafe<Record<string, unknown>>(res.text, {});
   } catch (err) {
     logOutcome('mistake_category', settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
   }
 }
 
@@ -784,14 +936,15 @@ ${history.map((h) => `${h.role.toUpperCase()}: ${h.content}`).join('\n')}
 Latest student message: ${input.message}
 
 Rules:
+- Use all subjects and chapters present in "masterSyllabus", "incompleteChapters", and "syllabusOverview" (many subjects track progress at the chapter level without sub-topics, so check chapter names and chapter completion percentages across every subject).
 - Never invent syllabus topics, exam dates, study hours, or completion percentages not present in the context above.
 - If needed data is not in the shared context, inform the student which scope toggle to enable.
 - You may propose optional actions (e.g., schedule revision, adjust task) which the student must explicitly confirm before saving.
 - ${langDirective(settings.language)}`;
 
   try {
-    const res = await ai.models.generateContent({
-      model: settings.model,
+    const { response: res, modelUsed } = await generateWithFallback(ai, settings.model, (model) => ({
+      model,
       contents: prompt,
       config: {
         systemInstruction: 'You are Study OS Assistant — a disciplined, accurate academic coach.',
@@ -818,11 +971,14 @@ Rules:
           required: ['reply', 'proposedActions'],
         },
       },
-    });
+    }));
 
-    const parsed = JSON.parse((res.text ?? '{"reply":"","proposedActions":[]}').trim());
+    const parsed = parseJsonSafe<{ reply: string; proposedActions: Array<Record<string, unknown>> }>(res.text, {
+      reply: '',
+      proposedActions: [],
+    });
     const tokens = res.usageMetadata?.totalTokenCount ?? 0;
-    logOutcome('assistant_chat', settings.model, 'success', tokens);
+    logOutcome('assistant_chat', modelUsed, 'success', tokens);
 
     if (!useClientState) {
       db.prepare(`
@@ -840,6 +996,44 @@ Rules:
     };
   } catch (err) {
     logOutcome('assistant_chat', settings.model, 'error', 0);
-    throw err;
+    throw formatGeminiError(err);
+  }
+}
+
+export async function transcribeAudioWithGemini(input: {
+  audioBase64: string;
+  mimeType: string;
+  clientSettings?: ClientAiSettings;
+}) {
+  const settings = getAiSettings(input.clientSettings);
+  checkAndLogQuota('transcribe', 'gemini-3.5-transcribe', input.clientSettings);
+  const ai = getClient();
+
+  const audioPart = {
+    inlineData: {
+      mimeType: (input.mimeType || 'audio/webm').split(';')[0],
+      data: input.audioBase64,
+    },
+  };
+  const prompt =
+    'Transcribe the spoken speech accurately word-for-word in its spoken language (Bengali / বাংলা, English, or mixed scientific/academic terms). Use proper punctuation (such as ।, ?, ,). Return ONLY the exact transcribed text with no commentary, quotes, or extra labels.';
+
+  try {
+    const { response: res, modelUsed } = await generateWithFallback(
+      ai,
+      settings.model,
+      (model) => ({
+        model,
+        contents: { parts: [audioPart, { text: prompt }] },
+      }),
+      ['gemini-3.5-transcribe']
+    );
+    const text = (res.text ?? '').trim();
+    const tokens = res.usageMetadata?.totalTokenCount ?? 0;
+    logOutcome('transcribe', modelUsed, 'success', tokens);
+    return { text, model: modelUsed };
+  } catch (err) {
+    logOutcome('transcribe', 'gemini-3.5-transcribe', 'error', 0);
+    throw formatGeminiError(err);
   }
 }

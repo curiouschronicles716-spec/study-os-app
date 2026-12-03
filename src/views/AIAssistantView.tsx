@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Bot, Check, Plus, Send, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
+import { AssistiveInput } from '../components/AssistiveInput';
 
 interface Conversation {
   id: number;
@@ -113,7 +114,7 @@ export const AIAssistantView: React.FC = () => {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: msg.slice(0, 40), scopes: selectedScopes }),
         });
-        const cd = await created.json();
+        const cd = await safeReadJson<{ id: number }>(created);
         convId = cd.id;
         setActiveConvId(convId);
         await loadConversations();
@@ -126,7 +127,7 @@ export const AIAssistantView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversationId: convId, message: msg, selectedScopes }),
       });
-      const data = await res.json();
+      const data = await safeReadJson<{ error?: string }>(res);
       if (!res.ok) throw new Error(data.error || 'AI request failed');
       await loadMessages(convId!);
     } catch (err) {
@@ -328,11 +329,12 @@ export const AIAssistantView: React.FC = () => {
             }}
             className="flex gap-2"
           >
-            <input
+            <AssistiveInput
+              wrapperClassName="flex-1 min-w-0"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onValueChange={setInput}
               placeholder={isBn ? 'আপনার পড়াশোনা নিয়ে প্রশ্ন করুন...' : 'Ask about your syllabus, exams, or study plan...'}
-              className="flex-1 min-w-0 min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+              className="w-full min-w-0 min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
             <button
               type="submit"

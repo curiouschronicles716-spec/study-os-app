@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
   BatteryCharging,
   Bell,
   CheckCircle2,
   Database,
   Download,
-  Eye,
-  EyeOff,
-  KeyRound,
   Lock,
   LogOut,
+  Mic,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -28,10 +27,10 @@ import {
   openMiuiPermissionsSettings,
   openOverlayPermissionSettings,
   openUsageAccessSettings,
+  requestNativeMicrophonePermission,
 } from '../native/studyOsNative';
-import { clearStoredGeminiApiKey, getStoredGeminiApiKey, setStoredGeminiApiKey } from '../services/clientAi';
-import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { apiFetch, getConfiguredApiBaseUrl, setConfiguredApiBaseUrl } from '../utils/apiClient';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
 
 interface NotifPref {
   id: number;
@@ -46,6 +45,8 @@ interface NotifPref {
 
 interface AiStatus {
   keyConfigured: boolean;
+  serverReachable?: boolean;
+  error?: string;
   model: string;
   dailyLimit: number;
   usedToday: number;
@@ -88,11 +89,13 @@ export const SettingsView: React.FC = () => {
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
   const [testingAi, setTestingAi] = useState(false);
   const [aiTestMsg, setAiTestMsg] = useState('');
+  const [aiTestOk, setAiTestOk] = useState<boolean | null>(null);
   const [backupMsg, setBackupMsg] = useState('');
   const [confirmClear, setConfirmClear] = useState<'none' | 'usage' | 'all'>('none');
   const [syncingNativeUsage, setSyncingNativeUsage] = useState(false);
-  const [geminiKeyInput, setGeminiKeyInput] = useState(() => getStoredGeminiApiKey());
-  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [micPermissionState, setMicPermissionState] = useState<'granted' | 'denied' | 'prompt' | 'unknown'>('unknown');
+  const [requestingMic, setRequestingMic] = useState(false);
+  const [serverUrlInput, setServerUrlInput] = useState<string>(() => getConfiguredApiBaseUrl());
 
   // App Blocker Inputs
   const [customBlockedApp, setCustomBlockedApp] = useState('');
@@ -123,10 +126,12 @@ export const SettingsView: React.FC = () => {
         safeFetch('/api/ai/status'),
       ]);
       if (setRes?.ok) {
-        setNotifications((await setRes.json()).notifications || []);
+        const sData = await safeReadJson<{ notifications?: NotifPref[] }>(setRes, {});
+        setNotifications(sData.notifications || []);
       }
       if (aiRes?.ok) {
-        setAiStatus(await aiRes.json());
+        const aData = await safeReadJson<AiStatus | null>(aiRes, null);
+        if (aData) setAiStatus(aData);
       }
     } catch {
       // ignore transient network errors
@@ -136,6 +141,55 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     loadExtra();
   }, [loadExtra]);
+
+  useEffect(() => {
+    if (!nativeCaps.isNativeAndroid) return;
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return;
+    navigator.permissions
+      .query({ name: 'microphone' as PermissionName })
+      .then((res) => {
+        setMicPermissionState(res.state);
+        res.onchange = () => setMicPermissionState(res.state);
+      })
+      .catch(() => {
+        setMicPermissionState('unknown');
+      });
+  }, [nativeCaps.isNativeAndroid]);
+
+  const handleRequestMicrophonePermission = async () => {
+    setRequestingMic(true);
+    try {
+      let androidOk = true;
+      if (nativeCaps.isNativeAndroid) {
+        androidOk = await requestNativeMicrophonePermission();
+        await refreshNativeCaps();
+      }
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach((tr) => tr.stop());
+        setMicPermissionState('granted');
+        showActionFeedback(
+          isBn ? 'মাইক্রোফোন অনুমতি চালু হয়েছে — এখন সব ইনপুটে ভয়েস টাইপিং কাজ করবে।' : 'Microphone permission granted for voice typing.'
+        );
+      } else if (androidOk) {
+        showActionFeedback(isBn ? 'অ্যান্ড্রয়েড মাইক্রোফোন অনুমতি চালু আছে।' : 'Android microphone permission granted.');
+      } else {
+        setMicPermissionState('denied');
+        showActionFeedback(
+          isBn ? 'মাইক্রোফোন অনুমতি দেওয়া হয়নি — অ্যাপ সেটিংস থেকে অনুমোদন দিন।' : 'Microphone permission denied.',
+          'error'
+        );
+      }
+    } catch {
+      setMicPermissionState('denied');
+      showActionFeedback(
+        isBn ? 'মাইক্রোফোন চালু করা যায়নি — অনুগ্রহ করে অনুমতি দিন।' : 'Could not enable microphone permission.',
+        'error'
+      );
+    } finally {
+      setRequestingMic(false);
+    }
+  };
 
   const toggleBlockedApp = (app: string) => {
     const exists = blockedApps.some((a) => a.toLowerCase() === app.toLowerCase());
@@ -176,19 +230,38 @@ export const SettingsView: React.FC = () => {
     showActionFeedback(isBn ? `${app} অনুমোদিত তালিকা থেকে সরানো হয়েছে।` : `Removed ${app} from allowlist.`, 'info');
   };
 
+  const handleSaveServerUrl = () => {
+    const saved = setConfiguredApiBaseUrl(serverUrlInput);
+    setServerUrlInput(saved);
+    showActionFeedback(
+      saved
+        ? isBn
+          ? 'Study OS AI সার্ভার URL সংরক্ষিত হয়েছে — এখন কানেকশন টেস্ট করুন।'
+          : 'AI server URL saved — tap Test Connection to verify.'
+        : isBn
+        ? 'কাস্টম সার্ভার URL রিসেট করা হয়েছে।'
+        : 'Custom server URL cleared.',
+      'info'
+    );
+    void loadExtra();
+  };
+
   const testConnection = async () => {
     setTestingAi(true);
     setAiTestMsg('');
+    setAiTestOk(null);
     try {
       const res = await apiFetch('/api/ai/test', { method: 'POST' });
-      const data = await res.json();
+      const data = await safeReadJson<{ model?: string; responseText?: string; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || 'Connection failed');
       const msg = `${isBn ? 'সংযুক্ত' : 'Connected'} (${data.model}): ${data.responseText}`;
+      setAiTestOk(true);
       setAiTestMsg(msg);
       showActionFeedback(isBn ? `Gemini সংযুক্ত আছে (${data.model})।` : `Gemini connected (${data.model}).`);
-      loadExtra();
+      void loadExtra();
     } catch (err) {
       const msg = (err as Error).message;
+      setAiTestOk(false);
       setAiTestMsg(msg);
       showActionFeedback(msg, 'error');
     } finally {
@@ -712,10 +785,74 @@ export const SettingsView: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {/* 5. Microphone & Voice Dictation Permission (Android App Only) */}
+          {nativeCaps.isNativeAndroid && (
+            <div className="sm:col-span-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Mic className="w-4 h-4 text-teal-600 shrink-0" />
+                  <p className="font-semibold text-slate-800 dark:text-slate-100">
+                    {isBn ? '৫. মাইক্রোফোন ও ভয়েস টাইপিং অনুমতি' : '5. Microphone & Voice Typing Permission'}
+                  </p>
+                </div>
+                {(() => {
+                  const granted = Boolean(nativeCaps.microphoneGranted || micPermissionState === 'granted');
+                  const denied = micPermissionState === 'denied';
+                  return (
+                    <span
+                      className={`font-mono text-[11px] font-semibold ${
+                        granted
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : denied
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {granted
+                        ? isBn ? 'চালু ✓' : 'Granted ✓'
+                        : denied
+                        ? isBn ? 'ব্লকড' : 'Blocked'
+                        : isBn ? 'অনুমতি প্রয়োজন' : 'Needs Permission'}
+                    </span>
+                  );
+                })()}
+              </div>
+              <p className="text-slate-500">
+                {isBn
+                  ? 'ফ্ল্যাশকার্ড, ভুলের খাতা, রিসোর্স ভোল্ট, প্ল্যানার ও AI সহায়কে মাইক আইকনে ট্যাপ করে কথা বললেই AI ছাড়াই লাইভ বাংলা/ইংরেজি টাইপ হবে।'
+                  : 'Enables AI-free live Bengali & English voice typing across flashcards, mistake notebook, resource vault, planner, and AI assistant.'}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={requestingMic}
+                  onClick={handleRequestMicrophonePermission}
+                  className="min-h-[38px] px-3.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {requestingMic
+                      ? t('loading')
+                      : isBn
+                      ? 'মাইক্রোফোন অনুমতি দিন / টেস্ট করুন'
+                      : 'Allow / Test Microphone'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openMiuiPermissionsSettings()}
+                  className="min-h-[38px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-medium cursor-pointer"
+                >
+                  {isBn ? 'অ্যাপ পারমিশন খুলুন' : 'Open App Permissions'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* AI Configuration (Personal Client-Side API Key + Server Fallback) */}
+      {/* AI Configuration */}
       <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold flex items-center gap-2">
@@ -733,91 +870,31 @@ export const SettingsView: React.FC = () => {
           </button>
         </div>
 
-        {/* Client-side API Key Field (saved in localStorage for personal APK use) */}
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950 space-y-2.5">
-          <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-teal-600" />
-            <span>{isBn ? 'আপনার ব্যক্তিগত Gemini API Key (সরাসরি ডিভাইস থেকে কল হবে)' : 'Personal Gemini API Key (Saved Locally in Device)'}</span>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <input
-                type={showGeminiKey ? 'text' : 'password'}
-                value={geminiKeyInput}
-                onChange={(e) => setGeminiKeyInput(e.target.value)}
-                placeholder="AIzaSy..."
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full min-h-[42px] pl-3 pr-10 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
-              />
-              <button
-                type="button"
-                onClick={() => setShowGeminiKey((v) => !v)}
-                aria-label={showGeminiKey ? 'Hide API Key' : 'Show API Key'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                {showGeminiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const trimmed = geminiKeyInput.trim();
-                if (!trimmed) {
-                  showActionFeedback(isBn ? 'একটি বৈধ Gemini API Key লিখুন।' : 'Enter a valid Gemini API Key.', 'error');
-                  return;
-                }
-                setStoredGeminiApiKey(trimmed);
-                setAiTestMsg('');
-                loadExtra();
-                showActionFeedback(
-                  isBn
-                    ? 'Gemini API Key ডিভাইসে সংরক্ষিত হয়েছে — এখন সরাসরি AI ব্যবহার করতে পারবেন।'
-                    : 'Gemini API Key saved to device localStorage.'
-                );
-              }}
-              className="min-h-[42px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              {isBn ? 'কী সেভ করুন' : 'Save Key'}
-            </button>
-            {getStoredGeminiApiKey() && (
-              <button
-                type="button"
-                onClick={() => {
-                  clearStoredGeminiApiKey();
-                  setGeminiKeyInput('');
-                  setAiTestMsg('');
-                  loadExtra();
-                  showActionFeedback(isBn ? 'লোকাল Gemini API Key মুছে ফেলা হয়েছে।' : 'Local Gemini API Key removed.', 'info');
-                }}
-                className="min-h-[42px] px-3 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs font-medium cursor-pointer"
-              >
-                {isBn ? 'মুছুন' : 'Clear'}
-              </button>
-            )}
-          </div>
-          <p className="text-[11px] text-slate-500 leading-relaxed">
-            {isBn
-              ? 'আলাদা ব্যাকএন্ড সার্ভার ছাড়াই APK থেকে সরাসরি AI চালানোর জন্য এই কী আপনার ফোনের localStorage-এ সংরক্ষিত থাকে। সতর্কতা: ব্যক্তিগত ব্যবহারের বাইরে কোনো পাবলিক অ্যাপ বা শেয়ার্ড ব্রাউজারে API কী সেভ করবেন না।'
-              : 'Stored locally in browser/WebView localStorage so AI calls Google Gemini directly without deploying an Express server. Security note: intended strictly for personal use—do not enter keys on shared devices.'}
-          </p>
-        </div>
-
         <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 text-xs flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-start gap-2">
-            <ShieldCheck className={`w-4 h-4 shrink-0 mt-0.5 ${aiStatus?.keyConfigured ? 'text-emerald-600' : 'text-amber-500'}`} />
+            <ShieldCheck
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                aiStatus?.keyConfigured ? 'text-emerald-600' : aiStatus === null ? 'text-slate-400' : 'text-amber-500'
+              }`}
+            />
             <span>
-              {getStoredGeminiApiKey()
+              {aiStatus === null
                 ? isBn
-                  ? 'ব্যক্তিগত Gemini API কী সংযুক্ত আছে (সরাসরি ক্লায়েন্ট-সাইড কল সক্রিয় ✓)'
-                  : 'Personal Gemini API key configured (Direct client-side AI active ✓)'
-                : aiStatus?.keyConfigured
+                  ? 'সার্ভার-সাইড AI স্ট্যাটাস যাচাই হচ্ছে...'
+                  : 'Checking server-side AI status...'
+                : aiStatus.keyConfigured
                 ? isBn
-                  ? 'সার্ভার-সাইড Gemini API কী সংযুক্ত আছে'
-                  : 'Server-side Gemini API key active'
+                  ? 'সার্ভার-সাইড Gemini AI সংযুক্ত আছে ✓'
+                  : 'Server-side Gemini AI active ✓'
+                : aiStatus.serverReachable === false
+                ? isBn
+                  ? nativeCaps.isNativeAndroid
+                    ? 'Android APK থেকে AI সার্ভারে সংযোগ হয়নি — নিচে Study OS Server URL সেট করে "কানেকশন টেস্ট" চাপুন।'
+                    : aiStatus.error || 'AI সার্ভারে সংযোগ পাওয়া যাচ্ছে না — অনুগ্রহ করে "কানেকশন টেস্ট" চাপুন বা একটু পর রিফ্রেশ করুন।'
+                  : aiStatus.error || 'AI server temporarily unreachable'
                 : isBn
-                ? 'কোনো Gemini API কী সেভ করা নেই — উপরে আপনার ব্যক্তিগত কী পেস্ট করে সেভ করুন।'
-                : 'No Gemini API key configured yet — paste your personal key above and save.'}
+                ? 'সার্ভারে GEMINI_API_KEY সেট করা নেই — AI Studio Settings > Secrets থেকে GEMINI_API_KEY যোগ করুন।'
+                : 'GEMINI_API_KEY is not set in AI Studio Settings > Secrets.'}
             </span>
           </div>
           {aiStatus && (
@@ -827,9 +904,41 @@ export const SettingsView: React.FC = () => {
           )}
         </div>
 
+        {nativeCaps.isNativeAndroid && (
+          <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+            <span className="font-medium text-slate-700 dark:text-slate-200 block">
+              {isBn ? 'Study OS AI সার্ভার URL (Android APK-এর জন্য)' : 'Study OS AI Server URL (for Android APK)'}
+            </span>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <input
+                type="url"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="https://your-study-os-server.run.app"
+                className="flex-1 min-w-0 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onClick={handleSaveServerUrl}
+                className="min-h-[40px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isBn ? 'URL সংরক্ষণ' : 'Save URL'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {aiTestMsg && (
-          <p className="text-xs font-medium text-teal-700 dark:text-teal-300 flex items-center gap-1.5">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <p
+            className={`text-xs font-medium flex items-center gap-1.5 ${
+              aiTestOk === false ? 'text-rose-600 dark:text-rose-400' : 'text-teal-700 dark:text-teal-300'
+            }`}
+          >
+            {aiTestOk === false ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
             <span>{aiTestMsg}</span>
           </p>
         )}

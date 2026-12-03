@@ -1,5 +1,4 @@
 import { isNativeAndroid } from '../native/studyOsNative';
-import { getLocalAiUsageStats, getStoredGeminiApiKey, runClientAiEndpoint } from '../services/clientAi';
 import type { FirestoreStore } from '../services/firestoreStore';
 
 let activeStore: FirestoreStore | null = null;
@@ -12,9 +11,35 @@ export function getActiveFirestoreStore(): FirestoreStore | null {
   return activeStore;
 }
 
-function getApiBaseUrl(): string {
+const API_BASE_OVERRIDE_KEY = 'studyos_api_base_url';
+
+export function getConfiguredApiBaseUrl(): string {
+  try {
+    const saved = localStorage.getItem(API_BASE_OVERRIDE_KEY) || '';
+    if (saved.trim()) return saved.trim().replace(/\/$/, '');
+  } catch {
+    // ignore storage access errors
+  }
   const raw = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL || '';
   return String(raw).trim().replace(/\/$/, '');
+}
+
+export function setConfiguredApiBaseUrl(url: string): string {
+  const cleaned = url.trim().replace(/\/$/, '');
+  try {
+    if (cleaned) {
+      localStorage.setItem(API_BASE_OVERRIDE_KEY, cleaned);
+    } else {
+      localStorage.removeItem(API_BASE_OVERRIDE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return cleaned;
+}
+
+function getApiBaseUrl(): string {
+  return getConfiguredApiBaseUrl();
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -24,7 +49,78 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-const LOCAL_AI_ROUTES = new Set(['/api/ai/status', '/api/ai/conversations', '/api/ai/apply-audit-action']);
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchServerJson(
+  url: string,
+  init?: RequestInit,
+  maxRetries = 3
+): Promise<{ status: number; ok: boolean; data: Record<string, unknown> | null; networkError?: string }> {
+  let lastErrMsg = 'Server warming up or unreachable';
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const remote = await fetch(url, init);
+      const rawText = await remote.text().catch(() => '');
+      const trimmed = rawText.trim();
+      let parsed: Record<string, unknown> | null = null;
+      if (trimmed) {
+        try {
+          const obj = JSON.parse(trimmed);
+          if (obj && typeof obj === 'object') {
+            parsed = obj as Record<string, unknown>;
+          }
+        } catch {
+          parsed = null;
+        }
+      }
+
+      if (parsed) {
+        return { status: remote.status, ok: remote.ok, data: parsed };
+      }
+
+      // Handle non-JSON responses (HTML warmup page, static 404 page, or 502/503 proxy page)
+      const isHtml = /^<!doctype|<html/i.test(trimmed);
+      if (remote.status === 404) {
+        lastErrMsg = isNativeAndroid()
+          ? 'Configured AI backend server URL returned 404. Verify your Study OS server URL in Settings.'
+          : 'AI server endpoint not found (404). Open from the active Dev Preview (not static Shared Preview) or restart the server.';
+        return {
+          status: 404,
+          ok: false,
+          data: null,
+          networkError: lastErrMsg,
+        };
+      }
+
+      lastErrMsg = isHtml
+        ? 'AI server is starting up. Please try again in a few seconds.'
+        : `AI server returned non-JSON response (${remote.status}).`;
+
+      if (attempt < maxRetries) {
+        await sleep(700 * (attempt + 1));
+        continue;
+      }
+
+      return {
+        status: remote.status >= 400 ? remote.status : 503,
+        ok: false,
+        data: null,
+        networkError: lastErrMsg,
+      };
+    } catch (err) {
+      lastErrMsg = (err as Error)?.message || 'Network connection failed';
+      if (attempt < maxRetries) {
+        await sleep(700 * (attempt + 1));
+        continue;
+      }
+    }
+  }
+  return { status: 503, ok: false, data: null, networkError: lastErrMsg };
+}
+
+const LOCAL_AI_ROUTES = new Set(['/api/ai/conversations', '/api/ai/apply-audit-action']);
 
 function isLocalAiManagementPath(pathname: string): boolean {
   if (LOCAL_AI_ROUTES.has(pathname)) return true;
@@ -53,52 +149,67 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
     }
   }
 
-  // Handle AI status using local key first, falling back to optional server status if available
+  // Server-side AI status endpoint
   if (pathname === '/api/ai/status') {
     const s = store?.getSettingsDto();
-    const localKey = getStoredGeminiApiKey();
-    const localStats = getLocalAiUsageStats();
-
-    if (localKey) {
+    const baseUrl = getApiBaseUrl();
+    if (isNativeAndroid() && !baseUrl) {
       return jsonResponse({
-        keyConfigured: true,
-        source: 'local',
+        keyConfigured: false,
+        serverReachable: false,
+        source: 'server',
         model: s?.ai_model || 'gemini-4-hydrogen',
         dailyLimit: s?.ai_daily_limit || 60,
-        usedToday: localStats.usedToday,
-        logs: localStats.logs,
+        usedToday: 0,
+        logs: [],
+        error: 'Android APK থেকে সার্ভার-সাইড AI চালাতে Settings -> AI Configuration-এ Server URL দিন অথবা VITE_API_BASE_URL দিয়ে বিল্ড করুন।',
       });
     }
 
-    const baseUrl = getApiBaseUrl();
     let keyConfigured = false;
+    let serverReachable = false;
     let serverUsed = 0;
     let serverLogs: unknown[] = [];
-    if (!isNativeAndroid() || baseUrl) {
-      try {
-        const remote = await fetch(`${baseUrl}/api/ai/status`);
-        if (remote.ok) {
-          const d = await remote.json();
-          keyConfigured = Boolean(d.keyConfigured);
-          serverUsed = Number(d.usedToday || 0);
-          serverLogs = Array.isArray(d.logs) ? d.logs : [];
-        }
-      } catch {
-        keyConfigured = false;
-      }
+    let statusError: string | undefined;
+
+    const remote = await fetchServerJson(`${baseUrl}/api/ai/status`, undefined, 2);
+    if (remote.ok && remote.data && 'keyConfigured' in remote.data) {
+      serverReachable = true;
+      keyConfigured = Boolean(remote.data.keyConfigured);
+      serverUsed = Number(remote.data.usedToday || 0);
+      serverLogs = Array.isArray(remote.data.logs) ? remote.data.logs : [];
+    } else {
+      serverReachable = false;
+      keyConfigured = false;
+      statusError =
+        String(remote.data?.error || remote.networkError || 'Unable to reach AI server.');
     }
+
     return jsonResponse({
       keyConfigured,
-      source: keyConfigured ? 'server' : 'none',
+      serverReachable,
+      source: 'server',
       model: s?.ai_model || 'gemini-4-hydrogen',
       dailyLimit: s?.ai_daily_limit || 60,
-      usedToday: serverUsed || localStats.usedToday,
-      logs: serverLogs.length > 0 ? serverLogs : localStats.logs,
+      usedToday: serverUsed,
+      logs: serverLogs,
+      ...(statusError ? { error: statusError } : {}),
     });
   }
 
-  // Gemini AI endpoints: execute directly client-side if GEMINI_API_KEY is saved in localStorage (or if running standalone on Android without a remote VITE_API_BASE_URL)
+  // All Gemini AI endpoints run exclusively on the server
   if (pathname.startsWith('/api/ai/') && !isLocalAiManagementPath(pathname)) {
+    const baseUrl = getApiBaseUrl();
+    if (isNativeAndroid() && !baseUrl) {
+      return jsonResponse(
+        {
+          error:
+            'Android APK থেকে সার্ভার-সাইড AI ব্যবহার করতে Settings -> AI Configuration-এ Study OS Server URL সেট করুন অথবা VITE_API_BASE_URL দিয়ে APK বিল্ড করুন।',
+        },
+        503
+      );
+    }
+
     let parsedReqBody: Record<string, unknown> = {};
     let formData: FormData | undefined;
     let clientSettings: Record<string, unknown> | undefined;
@@ -133,24 +244,6 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
       parsedReqBody = { ...parsedReqBody, clientSettings };
     }
 
-    const localKey = getStoredGeminiApiKey();
-    const baseUrl = getApiBaseUrl();
-    const shouldUseClientDirect = Boolean(localKey) || (isNativeAndroid() && !baseUrl);
-
-    if (shouldUseClientDirect) {
-      const result = await runClientAiEndpoint(pathname, parsedReqBody, formData);
-      const res = jsonResponse(result.body, result.status);
-      if (res.ok && store) {
-        try {
-          await store.persistAiResult(pathname, parsedReqBody, result.body as Record<string, unknown>);
-        } catch {
-          // ignore persistence error
-        }
-      }
-      return res;
-    }
-
-    // Fallback to Express backend if running on web/with VITE_API_BASE_URL and no local key is set
     const targetUrl = `${baseUrl}${urlStr}`;
     const nextInit: RequestInit = formData
       ? { ...init, body: formData }
@@ -160,17 +253,26 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
           body: JSON.stringify(parsedReqBody),
         };
 
-    const res = await fetch(targetUrl, nextInit);
-    if (res.ok && store) {
-      const cloned = res.clone();
+    const result = await fetchServerJson(targetUrl, nextInit, 2);
+    if (!result.data) {
+      return jsonResponse(
+        {
+          error:
+            result.networkError ||
+            `AI service temporarily unavailable (${result.status}). Please try again.`,
+        },
+        result.status >= 400 ? result.status : 502
+      );
+    }
+
+    if (result.ok && store) {
       try {
-        const data = await cloned.json();
-        await store.persistAiResult(pathname, parsedReqBody, data);
+        await store.persistAiResult(pathname, parsedReqBody, result.data);
       } catch {
-        // ignore persistence error on non-JSON
+        // ignore persistence error
       }
     }
-    return res;
+    return jsonResponse(result.data, result.status);
   }
 
   // All regular Study OS data endpoints -> FirestoreStore

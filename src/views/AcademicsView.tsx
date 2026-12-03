@@ -25,7 +25,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { ChapterItem, CustomTargetPlanItem, ExamItem, SubjectItem, TopicItem } from '../types/study';
 import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
 import {
   computeChapterProgress,
   type ChapterProgressSummary,
@@ -34,6 +34,18 @@ import {
 } from '../utils/examPlanEngine';
 import { TargetPlanCard } from '../components/TargetPlanCard';
 import { HSC_SYLLABUS_PRESET } from '../data/hscSyllabus';
+import { AttachmentStrip } from '../components/AttachmentStrip';
+import { MediaViewerModal } from '../components/MediaViewerModal';
+import { LinkActionButton } from '../components/LinkActionButton';
+import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
+import {
+  formatFileSize,
+  MAX_MEDIA_FILE_BYTES,
+  parseMediaAttachments,
+  serializeMediaAttachments,
+  type MediaAttachment,
+} from '../utils/localBlobStore';
+import { extractHttpUrlsFromText, isHttpUrl } from '../utils/urlButtonHelper';
 
 interface ExtractedSubject {
   name: string;
@@ -160,8 +172,15 @@ export const AcademicsView: React.FC = () => {
   const [resSubjectId, setResSubjectId] = useState<string>('');
   const [resTopicId, setResTopicId] = useState<string>('');
   const [resFilterSubjectId, setResFilterSubjectId] = useState<string>('');
-  const [resFile, setResFile] = useState<File | null>(null);
-  const [resPreviewUrl, setResPreviewUrl] = useState<string | null>(null);
+  const [resFiles, setResFiles] = useState<
+    Array<{ id: string; file: File; previewUrl: string; kind: 'image' | 'pdf' }>
+  >([]);
+  const [viewerState, setViewerState] = useState<{
+    open: boolean;
+    title: string;
+    attachments: MediaAttachment[];
+    index: number;
+  }>({ open: false, title: '', attachments: [], index: 0 });
   const [resError, setResError] = useState('');
   const [resSaving, setResSaving] = useState(false);
 
@@ -508,15 +527,48 @@ export const AcademicsView: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    if (!resFile || !resFile.type.startsWith('image/')) {
-      setResPreviewUrl(null);
-      return;
+  const handleSelectResourceFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setResError('');
+    const nextItems: Array<{ id: string; file: File; previewUrl: string; kind: 'image' | 'pdf' }> = [];
+    const oversized: string[] = [];
+
+    for (const file of Array.from(fileList)) {
+      if (file.size > MAX_MEDIA_FILE_BYTES) {
+        oversized.push(`${file.name} (${formatFileSize(file.size)})`);
+        continue;
+      }
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isImg = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      if (!isPdf && !isImg) continue;
+      nextItems.push({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl: isImg ? URL.createObjectURL(file) : '',
+        kind: isPdf ? 'pdf' : 'image',
+      });
     }
-    const objUrl = URL.createObjectURL(resFile);
-    setResPreviewUrl(objUrl);
-    return () => URL.revokeObjectURL(objUrl);
-  }, [resFile]);
+
+    if (oversized.length > 0) {
+      const msg = isBn
+        ? `সর্বোচ্চ ৫০০ MB পর্যন্ত ফাইল আপলোড করা যাবে (${oversized[0]})।`
+        : `Max file size is 500 MB (${oversized[0]}).`;
+      setResError(msg);
+      showActionFeedback(msg, 'error');
+    }
+
+    if (nextItems.length > 0) {
+      setResFiles((prev) => [...prev, ...nextItems]);
+    }
+  };
+
+  const removeResourceFile = (id: string) => {
+    setResFiles((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
 
   const offsetDateStr = (days: number) => {
     const dt = new Date();
@@ -694,7 +746,7 @@ export const AcademicsView: React.FC = () => {
       if (bulkText.trim()) fd.append('text', bulkText.trim());
       if (extractFile) fd.append('file', extractFile);
       const res = await apiFetch('/api/ai/extract-syllabus', { method: 'POST', body: fd });
-      const data = await res.json();
+      const data = await safeReadJson<{ subjects?: ExtractedSubject[]; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || 'Extraction failed');
       const extracted = data.subjects || [];
       setExtractedPreview(extracted);
@@ -884,7 +936,9 @@ export const AcademicsView: React.FC = () => {
   const addResource = async (e: React.FormEvent) => {
     e.preventDefault();
     setResError('');
-    const titleToSave = resTitle.trim() || (resFile ? resFile.name.replace(/\.[^/.]+$/, '') : '');
+    const titleToSave =
+      resTitle.trim() ||
+      (resFiles.length > 0 ? resFiles[0].file.name.replace(/\.[^/.]+$/, '') : '');
     if (!titleToSave) {
       const msg = isBn ? 'অনুগ্রহ করে শিরোনাম লিখুন বা ফাইল নির্বাচন করুন।' : 'Please enter a title or attach a file.';
       setResError(msg);
@@ -894,15 +948,27 @@ export const AcademicsView: React.FC = () => {
     setResSaving(true);
     try {
       let urlOrPath = resUrl.trim();
-      if (resFile) {
-        const fd = new FormData();
-        fd.append('file', resFile);
-        const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
-        const uData = await up.json();
-        if (!up.ok) {
-          throw new Error(uData.error || (isBn ? 'ফাইল আপলোড ব্যর্থ হয়েছে' : 'File upload failed'));
+      if (resFiles.length > 0) {
+        const uploadedAttachments: MediaAttachment[] = [];
+        for (let i = 0; i < resFiles.length; i++) {
+          const item = resFiles[i];
+          const fd = new FormData();
+          fd.append('file', item.file);
+          const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
+          const uData = await safeReadJson<{ url: string; error?: string }>(up);
+          if (!up.ok) {
+            throw new Error(uData.error || (isBn ? 'ফাইল আপলোড ব্যর্থ হয়েছে' : 'File upload failed'));
+          }
+          uploadedAttachments.push({
+            id: `${Date.now()}_${i}`,
+            kind: item.kind,
+            name: item.file.name,
+            mimeType: item.file.type || (item.kind === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+            size: item.file.size,
+            url: uData.url,
+          });
         }
-        urlOrPath = uData.url;
+        urlOrPath = serializeMediaAttachments(uploadedAttachments);
       }
       const res = await apiFetch('/api/resources', {
         method: 'POST',
@@ -917,13 +983,16 @@ export const AcademicsView: React.FC = () => {
         }),
       });
       if (!res.ok) {
-        const errData = await res.json();
+        const errData = await safeReadJson<{ error?: string }>(res, {});
         throw new Error(errData.error || 'Failed to save resource');
       }
+      resFiles.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
       setResTitle('');
       setResUrl('');
       setResText('');
-      setResFile(null);
+      setResFiles([]);
       bumpDataVersion();
       showActionFeedback(isBn ? `রিসোর্স ভোল্টে সংরক্ষিত হয়েছে: ${titleToSave}` : `Saved to Resource Vault: ${titleToSave}`);
     } catch (err) {
@@ -1060,10 +1129,10 @@ export const AcademicsView: React.FC = () => {
                   </button>
                 </div>
               </div>
-              <textarea
+              <AssistiveTextarea
                 rows={4}
                 value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
+                onValueChange={setBulkText}
                 placeholder={
                   isBn
                     ? '# পদার্থবিজ্ঞান ১ম পত্র\n## ১ম অধ্যায়: ভৌত জগৎ ও পরিমাপ\n## ২য় অধ্যায়: ভেক্টর\n- ডট ও ক্রস গুণন (টপিক ঐচ্ছিক)\nঅথবা সরাসরি JSON পেস্ট করুন...'
@@ -1212,11 +1281,12 @@ export const AcademicsView: React.FC = () => {
 
           {/* Add Subject Bar */}
           <form onSubmit={addSubject} className="flex flex-wrap gap-2">
-            <input
+            <AssistiveInput
+              wrapperClassName="flex-1 min-w-[200px]"
               value={newSubjectName}
-              onChange={(e) => setNewSubjectName(e.target.value)}
+              onValueChange={setNewSubjectName}
               placeholder={isBn ? 'নতুন বিষয়ের নাম (যেমন: Physics 1st Paper)' : 'New subject name...'}
-              className="flex-1 min-w-[200px] min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm"
+              className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm"
             />
             <input
               value={newSubjectCode}
@@ -1331,11 +1401,12 @@ export const AcademicsView: React.FC = () => {
                   {editingSubjectId === subj.id && (
                     <div className="px-4 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
+                        <AssistiveInput
+                          wrapperClassName="flex-1 min-w-[180px]"
                           value={editSubjName}
-                          onChange={(e) => setEditSubjName(e.target.value)}
+                          onValueChange={setEditSubjName}
                           placeholder={isBn ? 'বিষয়ের নাম' : 'Subject name'}
-                          className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                          className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
                         />
                         <input
                           value={editSubjCode}
@@ -1385,11 +1456,12 @@ export const AcademicsView: React.FC = () => {
                     <div className="p-4 space-y-3">
                       {addingChapterFor === subj.id && (
                         <div className="flex flex-wrap items-center gap-2 pb-2">
-                          <input
+                          <AssistiveInput
+                            wrapperClassName="flex-1 min-w-[180px]"
                             value={newChapterName}
-                            onChange={(e) => setNewChapterName(e.target.value)}
+                            onValueChange={setNewChapterName}
                             placeholder={isBn ? 'অধ্যায়ের নাম...' : 'Chapter name...'}
-                            className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                            className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                           />
                           <select
                             value={newChapterSize}
@@ -1458,10 +1530,11 @@ export const AcademicsView: React.FC = () => {
                             <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 min-w-0">
                               {editingChapterId === chap.id ? (
                                 <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
-                                  <input
+                                  <AssistiveInput
+                                    wrapperClassName="flex-1"
                                     value={editChapName}
-                                    onChange={(e) => setEditChapName(e.target.value)}
-                                    className="flex-1 min-h-[34px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
+                                    onValueChange={setEditChapName}
+                                    className="w-full min-h-[34px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
                                   />
                                   <button
                                     type="button"
@@ -1540,11 +1613,12 @@ export const AcademicsView: React.FC = () => {
 
                             {addingTopicFor === chap.id && (
                               <div className="flex flex-wrap gap-2 py-2 pl-5">
-                                <input
+                                <AssistiveInput
+                                  wrapperClassName="flex-1 min-w-[180px]"
                                   value={newTopicName}
-                                  onChange={(e) => setNewTopicName(e.target.value)}
+                                  onValueChange={setNewTopicName}
                                   placeholder={isBn ? 'টপিকের নাম...' : 'Topic name...'}
-                                  className="flex-1 min-w-[180px] min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                                  className="w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                                 />
                                 <input
                                   type="number"
@@ -2231,9 +2305,9 @@ export const AcademicsView: React.FC = () => {
                       <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
                         {isBn ? 'প্ল্যানের নাম' : 'Plan Name'}
                       </label>
-                      <input
+                      <AssistiveInput
                         value={customPlanName}
-                        onChange={(e) => setCustomPlanName(e.target.value)}
+                        onValueChange={setCustomPlanName}
                         placeholder={isBn ? 'যেমন: ১ বছরে ফুল সিলেবাস শেষ' : 'e.g. Finish Full Syllabus in 1 Year'}
                         className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                       />
@@ -2770,9 +2844,9 @@ export const AcademicsView: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
           <form onSubmit={addResource} className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 h-fit">
             <h2 className="text-base font-semibold">{isBn ? 'নতুন রিসোর্স বা ছবি যোগ করুন' : 'Add Study Resource or Photo'}</h2>
-            <input
+            <AssistiveInput
               value={resTitle}
-              onChange={(e) => setResTitle(e.target.value)}
+              onValueChange={setResTitle}
               placeholder={isBn ? 'শিরোনাম (যেমন: ভেক্টর ফর্মুলা শিট / ছবি)' : 'Title (e.g. Vector Formula Sheet)'}
               className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
@@ -2784,57 +2858,100 @@ export const AcademicsView: React.FC = () => {
               }}
               className="w-full min-w-0 max-w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm truncate"
             >
-              <option value="image">{isBn ? 'ছবি (Image / Diagram)' : 'Image / Diagram'}</option>
-              <option value="handwritten">{isBn ? 'হাতে লেখা নোটের ছবি (Handwritten Note)' : 'Handwritten Note Photo'}</option>
-              <option value="pdf">{isBn ? 'PDF ফাইল' : 'PDF File'}</option>
+              <option value="image">{isBn ? 'ছবি (একাধিক Image / Diagram)' : 'Images (Multiple)'}</option>
+              <option value="handwritten">{isBn ? 'হাতে লেখা নোটের ছবি (একাধিক)' : 'Handwritten Note Photos'}</option>
+              <option value="pdf">{isBn ? 'PDF ফাইল (সর্বোচ্চ ৫০০ MB)' : 'PDF File (up to 500 MB)'}</option>
               <option value="youtube">{isBn ? 'YouTube লিংক' : 'YouTube Link'}</option>
-              <option value="link">{isBn ? 'ওয়েবসাইট লিংক' : 'Website Link'}</option>
+              <option value="link">{isBn ? 'ওয়েবসাইট / Drive লিংক' : 'Website / Drive Link'}</option>
               <option value="formula">{isBn ? 'ফর্মুলা / টেক্সট নোট' : 'Formula Sheet / Text Note'}</option>
             </select>
             {(resType === 'youtube' || resType === 'link') && (
-              <input
+              <AssistiveInput
+                disableMath
+                disableMic
                 value={resUrl}
-                onChange={(e) => setResUrl(e.target.value)}
+                onValueChange={setResUrl}
                 placeholder="https://..."
                 className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
               />
             )}
             {(resType === 'pdf' || resType === 'image' || resType === 'handwritten') && (
-              <div className="space-y-2">
-                <label className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 flex items-center gap-2 text-xs cursor-pointer">
-                  <ImageIcon className="w-4 h-4 text-teal-600 shrink-0" />
-                  <span className="truncate">
-                    {resFile
-                      ? resFile.name
-                      : resType === 'pdf'
-                      ? isBn ? 'PDF ফাইল নির্বাচন করুন' : 'Choose PDF File'
-                      : isBn ? 'ছবি নির্বাচন করুন (PNG, JPG, WEBP)' : 'Choose Image (PNG, JPG, WEBP)'}
+              <div className="space-y-2.5">
+                <label className="w-full min-h-[48px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <ImageIcon className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span className="truncate">
+                      {resFiles.length > 0
+                        ? isBn
+                          ? `${resFiles.length}টি ফাইল নির্বাচিত — আরও যোগ করুন`
+                          : `${resFiles.length} file(s) selected — add more`
+                        : resType === 'pdf'
+                        ? isBn ? 'PDF বা ছবি নির্বাচন করুন (সর্বোচ্চ ৫০০ MB)' : 'Choose PDF/Images (max 500 MB)'
+                        : isBn ? 'একাধিক ছবি বা PDF নির্বাচন করুন (৫০০ MB পর্যন্ত)' : 'Choose Multiple Images or PDFs (up to 500 MB)'}
+                    </span>
                   </span>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0">≤500MB</span>
                   <input
                     type="file"
-                    accept={resType === 'pdf' ? 'application/pdf,.pdf' : 'image/*'}
+                    multiple
+                    accept={resType === 'pdf' ? 'application/pdf,.pdf,image/*' : 'image/*,application/pdf,.pdf'}
                     className="hidden"
                     onChange={(e) => {
-                      const f = e.target.files?.[0] ?? null;
-                      setResFile(f);
-                      setResError('');
+                      handleSelectResourceFiles(e.target.files);
+                      e.target.value = '';
                     }}
                   />
                 </label>
-                {resPreviewUrl && (
-                  <img
-                    src={resPreviewUrl}
-                    alt="Preview"
-                    className="w-full max-h-44 object-contain rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950"
-                  />
+
+                {resFiles.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      {resFiles.map((item) =>
+                        item.kind === 'image' && item.previewUrl ? (
+                          <div
+                            key={item.id}
+                            className="relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                          >
+                            <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => removeResourceFile(item.id)}
+                              aria-label="Remove file"
+                              className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-950/80 text-white flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div
+                            key={item.id}
+                            className="inline-flex items-center gap-2 min-h-[36px] px-2.5 py-1 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-xs max-w-full"
+                          >
+                            <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                            <span className="truncate max-w-[140px]">{item.file.name}</span>
+                            <span className="text-[10px] font-mono opacity-75 shrink-0">
+                              {formatFileSize(item.file.size)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeResourceFile(item.id)}
+                              className="text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </div>
                 )}
               </div>
             )}
-            <textarea
+            <AssistiveTextarea
               rows={3}
               value={resText}
-              onChange={(e) => setResText(e.target.value)}
-              placeholder={isBn ? 'নোট বা সূত্র লিখুন...' : 'Notes or formulas...'}
+              onValueChange={setResText}
+              placeholder={isBn ? 'নোট, সূত্র বা ব্যাখ্যা লিখুন...' : 'Notes or formulas...'}
               className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
             />
             <select
@@ -2971,11 +3088,16 @@ export const AcademicsView: React.FC = () => {
 
                           <div className="divide-y divide-slate-100 dark:divide-slate-800">
                             {group.items.map((r) => {
+                              const attachments = parseMediaAttachments(r.url_or_path, r.title);
+                              const directLink =
+                                attachments.length === 0 && isHttpUrl(r.url_or_path) ? r.url_or_path : '';
+                              const textLinks = extractHttpUrlsFromText(r.content_text || '').filter(
+                                (u) => u !== directLink
+                              );
                               const isImage =
-                                Boolean(r.url_or_path) &&
-                                (r.resource_type === 'image' ||
-                                  r.resource_type === 'handwritten' ||
-                                  /\.(png|jpe?g|webp|gif)$/i.test(r.url_or_path));
+                                attachments.some((a) => a.kind === 'image') ||
+                                r.resource_type === 'image' ||
+                                r.resource_type === 'handwritten';
                               return (
                                 <div key={r.id} className="py-3.5 first:pt-2 last:pb-0 flex items-start justify-between gap-3">
                                   <div className="space-y-2 min-w-0 flex-1">
@@ -2993,30 +3115,31 @@ export const AcademicsView: React.FC = () => {
                                       {[r.resource_type, r.chapter_name, r.topic_name].filter(Boolean).join(' · ')}
                                     </p>
                                     {r.content_text && (
-                                      <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap">
+                                      <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words">
                                         {r.content_text}
                                       </p>
                                     )}
-                                    {isImage && r.url_or_path && (
-                                      <a href={r.url_or_path} target="_blank" rel="noreferrer" className="block w-fit">
-                                        <img
-                                          src={r.url_or_path}
-                                          alt={r.title}
-                                          className="max-h-56 rounded-xl border border-slate-200 dark:border-slate-800 object-contain bg-slate-50 dark:bg-slate-950"
-                                        />
-                                      </a>
+                                    {attachments.length > 0 && (
+                                      <AttachmentStrip
+                                        attachments={attachments}
+                                        isBn={isBn}
+                                        onOpenViewer={(index) =>
+                                          setViewerState({
+                                            open: true,
+                                            title: r.title,
+                                            attachments,
+                                            index,
+                                          })
+                                        }
+                                      />
                                     )}
-                                    {!isImage && r.url_or_path && (
-                                      <a
-                                        href={r.url_or_path}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="inline-block text-xs font-medium text-teal-600 dark:text-teal-400 hover:underline"
-                                      >
-                                        {r.resource_type === 'pdf'
-                                          ? isBn ? 'PDF খুলুন / ডাউনলোড' : 'Open PDF'
-                                          : r.url_or_path}
-                                      </a>
+                                    {(directLink || textLinks.length > 0) && (
+                                      <div className="flex flex-wrap gap-2 pt-0.5">
+                                        {directLink && <LinkActionButton url={directLink} isBn={isBn} />}
+                                        {textLinks.map((lnk) => (
+                                          <LinkActionButton key={lnk} url={lnk} isBn={isBn} />
+                                        ))}
+                                      </div>
                                     )}
                                   </div>
                                   <button
@@ -3044,6 +3167,15 @@ export const AcademicsView: React.FC = () => {
           </div>
         </div>
       )}
+
+      <MediaViewerModal
+        open={viewerState.open}
+        onClose={() => setViewerState((p) => ({ ...p, open: false }))}
+        title={viewerState.title}
+        attachments={viewerState.attachments}
+        initialIndex={viewerState.index}
+        isBn={isBn}
+      />
     </div>
   );
 };

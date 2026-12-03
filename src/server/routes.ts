@@ -22,6 +22,7 @@ import {
   suggestFlashcardsWithGemini,
   suggestMistakeCategoryWithGemini,
   testAiConnection,
+  transcribeAudioWithGemini,
 } from './ai.ts';
 
 const ALLOWED_UPLOAD_MIMES = new Set([
@@ -34,6 +35,11 @@ const ALLOWED_UPLOAD_MIMES = new Set([
   'text/markdown',
   'text/csv',
   'application/json',
+  'audio/webm',
+  'audio/mp4',
+  'audio/ogg',
+  'audio/wav',
+  'audio/mpeg',
 ]);
 
 const ALLOWED_UPLOAD_EXTS = new Set([
@@ -47,6 +53,11 @@ const ALLOWED_UPLOAD_EXTS = new Set([
   '.md',
   '.csv',
   '.json',
+  '.webm',
+  '.m4a',
+  '.ogg',
+  '.wav',
+  '.mp3',
 ]);
 
 const storage = multer.diskStorage({
@@ -60,13 +71,14 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 },
+  limits: { fileSize: 500 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase();
-    if (ALLOWED_UPLOAD_MIMES.has(file.mimetype) || ALLOWED_UPLOAD_EXTS.has(ext)) {
+    const baseMime = (file.mimetype || '').split(';')[0].trim().toLowerCase();
+    if (ALLOWED_UPLOAD_MIMES.has(baseMime) || baseMime.startsWith('audio/') || ALLOWED_UPLOAD_EXTS.has(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Unsupported file type. Allowed: PNG, JPG, WEBP, GIF, PDF, JSON, TXT.'));
+      cb(new Error('Unsupported file type. Allowed: PNG, JPG, WEBP, GIF, PDF, JSON, TXT, Audio.'));
     }
   },
 });
@@ -1857,6 +1869,19 @@ export function createApiRouter() {
     });
   });
 
+  router.post('/upload/batch', upload.array('files', 20), (req, res) => {
+    const files = (req.files as Express.Multer.File[] | undefined) || [];
+    if (files.length === 0) return res.status(400).json({ error: 'No files uploaded' });
+    res.json({
+      files: files.map((f) => ({
+        filename: f.originalname || f.filename,
+        url: `/api/uploads/${f.filename}`,
+        mimeType: f.mimetype,
+        size: f.size,
+      })),
+    });
+  });
+
   router.get('/uploads/:filename', (req, res) => {
     const safeFile = path.basename(String(req.params.filename || ''));
     const resolved = path.resolve(UPLOADS_DIR, safeFile);
@@ -2054,8 +2079,10 @@ export function createApiRouter() {
 
       const b = req.body ?? {};
       const result = await runTopicRecallTurn({
+        chapterName: typeof b.chapterName === 'string' ? b.chapterName : undefined,
         topicName: String(b.topicName || ''),
         subjectName: String(b.subjectName || ''),
+        questionType: typeof b.questionType === 'string' ? b.questionType : undefined,
         notes: typeof b.notes === 'string' ? b.notes : undefined,
         previousQuestion: typeof b.previousQuestion === 'string' && b.previousQuestion ? b.previousQuestion : undefined,
         userAnswer: typeof b.userAnswer === 'string' && b.userAnswer ? b.userAnswer : undefined,
@@ -2091,7 +2118,9 @@ export function createApiRouter() {
       const b = req.body ?? {};
       const result = await evaluateBrainDumpOrTeachBack({
         mode: b.mode === 'teach_back' ? 'teach_back' : 'brain_dump',
-        topicName: String(b.topicName || 'Selected Topic'),
+        subjectName: typeof b.subjectName === 'string' ? b.subjectName : undefined,
+        chapterName: typeof b.chapterName === 'string' ? b.chapterName : undefined,
+        topicName: String(b.topicName || ''),
         referenceNotes: String(b.referenceNotes || ''),
         userText: String(b.userText || ''),
         noteImages: noteImages.length > 0 ? noteImages : Array.isArray(b.noteImages) ? b.noteImages : undefined,
@@ -2202,6 +2231,34 @@ export function createApiRouter() {
       res.json(result);
     } catch (err) {
       res.status(502).json({ error: (err as Error).message });
+    }
+  });
+
+  router.post('/ai/transcribe', upload.single('audio'), async (req, res) => {
+    try {
+      let audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
+      let mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        audioBase64 = fs.readFileSync(req.file.path).toString('base64');
+        mimeType = req.file.mimetype || 'audio/webm';
+      }
+      if (!audioBase64) return res.status(400).json({ error: 'Audio is required' });
+      const result = await transcribeAudioWithGemini({
+        audioBase64,
+        mimeType,
+        clientSettings: parseClientSettings(req.body?.clientSettings),
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(502).json({ error: (err as Error).message });
+    } finally {
+      if (req.file?.path && fs.existsSync(req.file.path)) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {
+          // ignore cleanup failure
+        }
+      }
     }
   });
 
@@ -2346,6 +2403,13 @@ export function createApiRouter() {
     });
     tx();
     res.json({ ok: true });
+  });
+
+  router.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const message = (err as Error)?.message || 'Server error';
+    if (!res.headersSent) {
+      res.status(400).json({ error: message });
+    }
   });
 
   return router;

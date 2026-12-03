@@ -36,8 +36,16 @@ async function startServer() {
     }
     return next();
   });
-  app.use(express.json({ limit: '12mb' }));
+  app.use(express.json({ limit: '25mb' }));
   app.use('/api', createApiRouter());
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const errObj = err as { status?: number; statusCode?: number; message?: string };
+    const status = Number(errObj?.status || errObj?.statusCode || 500);
+    const message = errObj?.message || 'Server error';
+    if (!res.headersSent) {
+      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+    }
+  });
 
   const isProd = process.env.NODE_ENV === 'production';
   const distDir = path.resolve(process.cwd(), 'dist');

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppProvider, useApp } from './context/AppContext';
+import { InputAssistProvider } from './context/InputAssistContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthGate } from './components/AuthGate';
 import { AppShell } from './components/layout/AppShell';
@@ -35,7 +36,9 @@ export default function App() {
       <AuthGate>
         {(user) => (
           <AppProvider user={user}>
-            <MainWorkspace />
+            <InputAssistProvider>
+              <MainWorkspace />
+            </InputAssistProvider>
           </AppProvider>
         )}
       </AuthGate>

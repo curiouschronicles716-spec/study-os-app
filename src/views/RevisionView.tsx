@@ -7,6 +7,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  FileText,
   FlipHorizontal,
   GitBranch,
   ImagePlus,
@@ -25,7 +26,19 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import type { SubjectItem } from '../types/study';
 import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
+import { AttachmentStrip } from '../components/AttachmentStrip';
+import { MediaViewerModal } from '../components/MediaViewerModal';
+import { LinkActionButton } from '../components/LinkActionButton';
+import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
+import {
+  formatFileSize,
+  MAX_MEDIA_FILE_BYTES,
+  parseMediaAttachments,
+  serializeMediaAttachments,
+  type MediaAttachment,
+} from '../utils/localBlobStore';
+import { extractHttpUrlsFromText } from '../utils/urlButtonHelper';
 
 interface RevisionItem {
   id: number;
@@ -188,7 +201,15 @@ export const RevisionView: React.FC = () => {
   const [mTopicId, setMTopicId] = useState('');
   const [mFilterSubjectId, setMFilterSubjectId] = useState('');
   const [mFilterChapterId, setMFilterChapterId] = useState('');
-  const [mImage, setMImage] = useState<File | null>(null);
+  const [mAttachments, setMAttachments] = useState<
+    Array<{ id: string; file: File; previewUrl: string; kind: 'image' | 'pdf' }>
+  >([]);
+  const [viewerState, setViewerState] = useState<{
+    open: boolean;
+    title: string;
+    attachments: MediaAttachment[];
+    index: number;
+  }>({ open: false, title: '', attachments: [], index: 0 });
   const [aiError, setAiError] = useState('');
 
   const loadAll = useCallback(async () => {
@@ -309,6 +330,15 @@ export const RevisionView: React.FC = () => {
   const sortByStarsDesc = (a: Flashcard, b: Flashcard) =>
     Number(b.stars ?? 0) - Number(a.stars ?? 0) || b.id - a.id;
 
+  const shuffleArray = <T,>(items: T[]): T[] => {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+
   const updateFlashcardStars = async (cardId: number, nextStars: number) => {
     const clamped = Math.max(0, Math.min(5, Math.round(nextStars)));
     const prevCards = flashcards;
@@ -345,25 +375,30 @@ export const RevisionView: React.FC = () => {
   };
 
   const startQuickRevisionDeck = (subjectIdStr: string, chapterIdStr: string) => {
-    const cards = flashcards
-      .filter((fc) => {
-        if (chapterIdStr && chapterIdStr !== '__all__') {
-          return String(fc.chapter_id || '') === chapterIdStr;
-        }
-        if (subjectIdStr) {
-          return String(fc.subject_id || '') === subjectIdStr;
-        }
-        return false;
-      })
-      .sort(sortByStarsDesc);
+    const matching = flashcards.filter((fc) => {
+      if (chapterIdStr && chapterIdStr !== '__all__') {
+        return String(fc.chapter_id || '') === chapterIdStr;
+      }
+      if (subjectIdStr) {
+        return String(fc.subject_id || '') === subjectIdStr;
+      }
+      return false;
+    });
 
-    if (cards.length === 0) {
+    if (matching.length === 0) {
       showActionFeedback(
         isBn ? 'এই অধ্যায়ে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।' : 'No flashcards found for this chapter.',
         'error'
       );
       return;
     }
+    const cards = [5, 4, 3, 2, 1, 0].flatMap((starTier) =>
+      shuffleArray(
+        matching.filter(
+          (fc) => Math.max(0, Math.min(5, Math.round(Number(fc.stars ?? 0)))) === starTier
+        )
+      )
+    );
     setQrDeck(cards);
     setQrIndex(0);
     setQrFlipped(false);
@@ -435,7 +470,7 @@ export const RevisionView: React.FC = () => {
           }),
         });
       }
-      const data = await res.json();
+      const data = await safeReadJson<{ cards?: Array<{ question: string; answer: string; difficulty: string }>; error?: string }>(res);
       if (!res.ok) throw new Error(data.error || 'Failed');
       const cardsList: Array<{ question: string; answer: string; difficulty: string }> = data.cards || [];
       setSuggestedCards(cardsList);
@@ -612,9 +647,26 @@ export const RevisionView: React.FC = () => {
           }),
         });
       }
-      const data = await res.json();
+      const data = await safeReadJson<{
+        evaluation: string;
+        missingConcepts: string[];
+        correction: string;
+        weakConceptSummary: string;
+        nextQuestion: string;
+        options?: string[];
+        correctOptionIndex?: number;
+        error?: string;
+      }>(res);
       if (!res.ok) throw new Error(data.error || 'Failed');
-      setRecallFeedback(data);
+      setRecallFeedback({
+        evaluation: data.evaluation || '',
+        missingConcepts: Array.isArray(data.missingConcepts) ? data.missingConcepts : [],
+        correction: data.correction || '',
+        weakConceptSummary: data.weakConceptSummary || '',
+        nextQuestion: data.nextQuestion || '',
+        options: Array.isArray(data.options) ? data.options.map(String) : undefined,
+        correctOptionIndex: data.correctOptionIndex,
+      });
       setRecallCurQ(data.nextQuestion || '');
       setRecallOptions(Array.isArray(data.options) ? data.options.map(String) : []);
       setRecallSelectedOptIdx(null);
@@ -671,9 +723,22 @@ export const RevisionView: React.FC = () => {
           }),
         });
       }
-      const data = await res.json();
+      const data = await safeReadJson<{
+        correctlyRecalled: string[];
+        missingConcepts: string[];
+        incorrectStatements: string[];
+        needsFurtherReview: string[];
+        summaryFeedback: string;
+        error?: string;
+      }>(res);
       if (!res.ok) throw new Error(data.error || 'Failed');
-      setDumpEval(data);
+      setDumpEval({
+        correctlyRecalled: Array.isArray(data.correctlyRecalled) ? data.correctlyRecalled : [],
+        missingConcepts: Array.isArray(data.missingConcepts) ? data.missingConcepts : [],
+        incorrectStatements: Array.isArray(data.incorrectStatements) ? data.incorrectStatements : [],
+        needsFurtherReview: Array.isArray(data.needsFurtherReview) ? data.needsFurtherReview : [],
+        summaryFeedback: data.summaryFeedback || '',
+      });
       await apiFetch('/api/recall/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -704,6 +769,49 @@ export const RevisionView: React.FC = () => {
     }
   };
 
+  const handleSelectMistakeFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const nextItems: Array<{ id: string; file: File; previewUrl: string; kind: 'image' | 'pdf' }> = [];
+    const oversized: string[] = [];
+
+    for (const file of Array.from(fileList)) {
+      if (file.size > MAX_MEDIA_FILE_BYTES) {
+        oversized.push(`${file.name} (${formatFileSize(file.size)})`);
+        continue;
+      }
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const isImg = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      if (!isPdf && !isImg) continue;
+      nextItems.push({
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        file,
+        previewUrl: isImg ? URL.createObjectURL(file) : '',
+        kind: isPdf ? 'pdf' : 'image',
+      });
+    }
+
+    if (oversized.length > 0) {
+      showActionFeedback(
+        isBn
+          ? `সর্বোচ্চ ৫০০ MB পর্যন্ত ফাইল আপলোড করা যাবে (${oversized[0]})।`
+          : `Max file size is 500 MB (${oversized[0]}).`,
+        'error'
+      );
+    }
+
+    if (nextItems.length > 0) {
+      setMAttachments((prev) => [...prev, ...nextItems]);
+    }
+  };
+
+  const removeMistakeAttachment = (id: string) => {
+    setMAttachments((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
   const addMistake = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mQuestion.trim()) {
@@ -712,11 +820,27 @@ export const RevisionView: React.FC = () => {
     }
     try {
       let imagePath: string | null = null;
-      if (mImage) {
-        const fd = new FormData();
-        fd.append('file', mImage);
-        const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
-        if (up.ok) imagePath = (await up.json()).url;
+      if (mAttachments.length > 0) {
+        const uploaded: MediaAttachment[] = [];
+        for (let i = 0; i < mAttachments.length; i++) {
+          const item = mAttachments[i];
+          const fd = new FormData();
+          fd.append('file', item.file);
+          const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
+          const uData = await safeReadJson<{ url: string; error?: string }>(up);
+          if (!up.ok) {
+            throw new Error(uData.error || (isBn ? 'ফাইল আপলোড ব্যর্থ হয়েছে' : 'File upload failed'));
+          }
+          uploaded.push({
+            id: `${Date.now()}_${i}`,
+            kind: item.kind,
+            name: item.file.name,
+            mimeType: item.file.type || (item.kind === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+            size: item.file.size,
+            url: uData.url,
+          });
+        }
+        imagePath = serializeMediaAttachments(uploaded);
       }
       const res = await apiFetch('/api/mistakes', {
         method: 'POST',
@@ -734,15 +858,21 @@ export const RevisionView: React.FC = () => {
         }),
       });
       if (!res.ok) throw new Error('Failed');
+      mAttachments.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
       setMQuestion('');
       setMAttempted('');
       setMCorrect('');
       setMExplain('');
-      setMImage(null);
+      setMAttachments([]);
       bumpDataVersion();
       showActionFeedback(isBn ? 'ভুলের খাতায় রেকর্ড সংরক্ষিত হয়েছে।' : 'Mistake recorded in notebook.');
-    } catch {
-      showActionFeedback(isBn ? 'ভুলের রেকর্ড সংরক্ষণ করা যায়নি।' : 'Could not save mistake record.', 'error');
+    } catch (err) {
+      showActionFeedback(
+        (err as Error).message || (isBn ? 'ভুলের রেকর্ড সংরক্ষণ করা যায়নি।' : 'Could not save mistake record.'),
+        'error'
+      );
     }
   };
 
@@ -890,12 +1020,13 @@ export const RevisionView: React.FC = () => {
                   />
 
                   <div className="flex gap-2">
-                    <input
+                    <AssistiveInput
+                      wrapperClassName="flex-1 min-w-0"
                       type="text"
                       value={schedNotes}
-                      onChange={(e) => setSchedNotes(e.target.value)}
+                      onValueChange={setSchedNotes}
                       placeholder={isBn ? 'নোট (ঐচ্ছিক)' : 'Note (optional)'}
-                      className="flex-1 min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                      className="w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
                     <button
                       type="submit"
@@ -1148,16 +1279,16 @@ export const RevisionView: React.FC = () => {
                     ))}
                   </select>
 
-                  <input
+                  <AssistiveInput
                     value={fcQuestion}
-                    onChange={(e) => setFcQuestion(e.target.value)}
+                    onValueChange={setFcQuestion}
                     placeholder={isBn ? 'প্রশ্ন বা প্রম্পট...' : 'Question or prompt...'}
                     className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
-                  <textarea
+                  <AssistiveTextarea
                     rows={2}
                     value={fcAnswer}
-                    onChange={(e) => setFcAnswer(e.target.value)}
+                    onValueChange={setFcAnswer}
                     placeholder={isBn ? 'উত্তর...' : 'Answer...'}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
@@ -1226,10 +1357,10 @@ export const RevisionView: React.FC = () => {
                     <p className="text-xs font-medium text-teal-600 dark:text-teal-400">
                       {isBn ? 'নোট থেকে Gemini ফ্ল্যাশকার্ড প্রস্তাব (সেভ করার আগে যাচাই)' : 'Suggest Flashcards from Notes (Review First)'}
                     </p>
-                    <textarea
+                    <AssistiveTextarea
                       rows={2}
                       value={fcSourceMaterial}
-                      onChange={(e) => setFcSourceMaterial(e.target.value)}
+                      onValueChange={setFcSourceMaterial}
                       placeholder={isBn ? 'আপনার নোট পেস্ট করুন অথবা নিচে নোটের ছবি যুক্ত করুন...' : 'Paste notes or attach note photos below...'}
                       className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                     />
@@ -1739,10 +1870,10 @@ export const RevisionView: React.FC = () => {
                 </div>
 
                 <div className="space-y-2.5">
-                  <textarea
+                  <AssistiveTextarea
                     rows={2}
                     value={recallNotes}
-                    onChange={(e) => setRecallNotes(e.target.value)}
+                    onValueChange={setRecallNotes}
                     placeholder={isBn ? 'ঐচ্ছিক: আপনার নোট/মূল পয়েন্ট দিন...' : 'Optional: supply notes for grounded questioning...'}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
@@ -1858,18 +1989,18 @@ export const RevisionView: React.FC = () => {
                         })}
                       </div>
                     ) : recallQuestionType === 'mcq_no_option' ? (
-                      <input
+                      <AssistiveInput
                         type="text"
                         value={recallUserAns}
-                        onChange={(e) => setRecallUserAns(e.target.value)}
+                        onValueChange={setRecallUserAns}
                         placeholder={isBn ? 'অপশন ছাড়াই সংক্ষিপ্ত উত্তর লিখুন...' : 'Type your concise answer without options...'}
                         className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                       />
                     ) : (
-                      <textarea
+                      <AssistiveTextarea
                         rows={3}
                         value={recallUserAns}
-                        onChange={(e) => setRecallUserAns(e.target.value)}
+                        onValueChange={setRecallUserAns}
                         placeholder={isBn ? 'আপনার উত্তর লিখুন...' : 'Type your recalled answer...'}
                         className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                       />
@@ -1972,10 +2103,10 @@ export const RevisionView: React.FC = () => {
                 </div>
 
                 <div className="space-y-2.5">
-                  <textarea
+                  <AssistiveTextarea
                     rows={3}
                     value={dumpReference}
-                    onChange={(e) => setDumpReference(e.target.value)}
+                    onValueChange={setDumpReference}
                     placeholder={isBn ? 'তুলনার জন্য আপনার মূল নোট পেস্ট করুন (ঐচ্ছিক)...' : 'Reference notes to compare against (optional)...'}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
                   />
@@ -2029,10 +2160,10 @@ export const RevisionView: React.FC = () => {
                     )}
                   </div>
                 </div>
-                <textarea
+                <AssistiveTextarea
                   rows={5}
                   value={dumpText}
-                  onChange={(e) => setDumpText(e.target.value)}
+                  onValueChange={setDumpText}
                   placeholder={
                     recallMode === 'brain_dump'
                       ? (isBn ? 'বই না দেখে যা মনে আছে সব এখানে লিখুন...' : 'Write everything you remember from memory...')
@@ -2067,9 +2198,9 @@ export const RevisionView: React.FC = () => {
             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 max-w-3xl">
               <h3 className="text-base font-semibold">{isBn ? 'হালকা কনসেপ্ট ম্যাপ নির্মাতা' : 'Lightweight Concept Map'}</h3>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                <input value={cmNodeA} onChange={(e) => setCmNodeA(e.target.value)} placeholder="Concept A" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
-                <input value={cmRelation} onChange={(e) => setCmRelation(e.target.value)} placeholder="relation" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
-                <input value={cmNodeB} onChange={(e) => setCmNodeB(e.target.value)} placeholder="Concept B" className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <AssistiveInput value={cmNodeA} onValueChange={setCmNodeA} placeholder="Concept A" className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <AssistiveInput value={cmRelation} onValueChange={setCmRelation} placeholder="relation" className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
+                <AssistiveInput value={cmNodeB} onValueChange={setCmNodeB} placeholder="Concept B" className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs" />
                 <button
                   type="button"
                   onClick={async () => {
@@ -2218,24 +2349,24 @@ export const RevisionView: React.FC = () => {
                   </option>
                 ))}
               </select>
-              <textarea
+              <AssistiveTextarea
                 rows={2}
                 value={mQuestion}
-                onChange={(e) => setMQuestion(e.target.value)}
+                onValueChange={setMQuestion}
                 placeholder={isBn ? 'প্রশ্ন বা সমস্যা...' : 'Question or problem statement...'}
                 className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               />
-              <textarea
+              <AssistiveTextarea
                 rows={2}
                 value={mAttempted}
-                onChange={(e) => setMAttempted(e.target.value)}
+                onValueChange={setMAttempted}
                 placeholder={isBn ? 'আপনি যা করেছিলেন (ভুল সমাধান)...' : 'Your attempted solution...'}
                 className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               />
-              <textarea
+              <AssistiveTextarea
                 rows={2}
                 value={mCorrect}
-                onChange={(e) => setMCorrect(e.target.value)}
+                onValueChange={setMCorrect}
                 placeholder={isBn ? 'সঠিক সমাধান বা রেফারেন্স...' : 'Correct solution / reference...'}
                 className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               />
@@ -2260,8 +2391,8 @@ export const RevisionView: React.FC = () => {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ questionText: mQuestion, attempted: mAttempted, correct: mCorrect }),
                       });
-                      if (!res.ok) throw new Error('Failed');
-                      const d = await res.json();
+                      const d = await safeReadJson<{ category?: string; explanation?: string; error?: string }>(res);
+                      if (!res.ok) throw new Error(d.error || 'Failed');
                       if (d.category) setMCategory(d.category);
                       if (d.explanation && !mExplain) setMExplain(d.explanation);
                       showActionFeedback(isBn ? `AI ভুলের ধরন প্রস্তাব করেছে: ${d.category || mCategory}` : `AI suggested category: ${d.category || mCategory}`);
@@ -2275,17 +2406,80 @@ export const RevisionView: React.FC = () => {
                   AI
                 </button>
               </div>
-              <input
+              <AssistiveInput
                 value={mExplain}
-                onChange={(e) => setMExplain(e.target.value)}
+                onValueChange={setMExplain}
                 placeholder={isBn ? 'ব্যক্তিগত ব্যাখ্যা...' : 'Personal takeaway...'}
                 className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
               />
-              <label className="w-full min-h-[40px] px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 flex items-center gap-2 text-xs cursor-pointer">
-                <Upload className="w-4 h-4" />
-                <span className="truncate">{mImage ? mImage.name : isBn ? 'প্রশ্নের ছবি আপলোড (ঐচ্ছিক)' : 'Attach Question Image'}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => setMImage(e.target.files?.[0] ?? null)} />
-              </label>
+              <div className="space-y-2">
+                <label className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 flex items-center justify-between gap-2 text-xs cursor-pointer">
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Upload className="w-4 h-4 text-teal-600 shrink-0" />
+                    <span className="truncate">
+                      {mAttachments.length > 0
+                        ? isBn
+                          ? `${mAttachments.length}টি ফাইল যুক্ত — আরও ছবি / PDF যোগ করুন`
+                          : `${mAttachments.length} attached — add more images / PDF`
+                        : isBn
+                          ? 'একাধিক ছবি বা PDF আপলোড করুন (সর্বোচ্চ ৫০০ MB)'
+                          : 'Attach multiple images or PDFs (up to 500 MB)'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-slate-400 shrink-0">≤500MB</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,application/pdf,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleSelectMistakeFiles(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                {mAttachments.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {mAttachments.map((item) =>
+                      item.kind === 'image' && item.previewUrl ? (
+                        <div
+                          key={item.id}
+                          className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"
+                        >
+                          <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() => removeMistakeAttachment(item.id)}
+                            aria-label="Remove attachment"
+                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-950/80 text-white flex items-center justify-center cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div
+                          key={item.id}
+                          className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-xs max-w-full"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                          <span className="truncate max-w-[130px]">{item.file.name}</span>
+                          <span className="text-[10px] font-mono opacity-75 shrink-0">
+                            {formatFileSize(item.file.size)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeMistakeAttachment(item.id)}
+                            className="text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+              </div>
               <button type="submit" className="w-full min-h-[44px] rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer">
                 <Plus className="w-4 h-4" />
                 <span>{t('save')}</span>
@@ -2403,36 +2597,63 @@ export const RevisionView: React.FC = () => {
                               </div>
 
                               <div className="space-y-2.5 min-w-0">
-                                {cGroup.items.map((m) => (
-                                  <div
-                                    key={m.id}
-                                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2 min-w-0 break-words"
-                                  >
-                                    <div className="flex items-start justify-between gap-2 min-w-0">
-                                      <div className="min-w-0 flex-1">
-                                        <p className="text-xs text-slate-500 font-mono tabular-nums truncate">
-                                          {[m.mistake_date, m.category, m.topic_name].filter(Boolean).join(' · ')}
-                                        </p>
-                                        <h4 className="text-sm font-semibold mt-0.5 break-words">{m.question_text}</h4>
+                                {cGroup.items.map((m) => {
+                                  const mFiles = parseMediaAttachments(m.image_path, m.question_text);
+                                  const mLinks = extractHttpUrlsFromText(
+                                    [m.question_text, m.attempted_solution, m.correct_solution, m.personal_explanation]
+                                      .filter(Boolean)
+                                      .join('\n')
+                                  );
+                                  return (
+                                    <div
+                                      key={m.id}
+                                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2 min-w-0 break-words"
+                                    >
+                                      <div className="flex items-start justify-between gap-2 min-w-0">
+                                        <div className="min-w-0 flex-1">
+                                          <p className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                                            {[m.mistake_date, m.category, m.topic_name].filter(Boolean).join(' · ')}
+                                          </p>
+                                          <h4 className="text-sm font-semibold mt-0.5 break-words">{m.question_text}</h4>
+                                        </div>
+                                        <span className={`text-xs font-medium shrink-0 ${m.is_corrected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                          {m.is_corrected ? (isBn ? 'সংশোধিত' : 'Corrected') : (isBn ? 'পুনরায় অনুশীলন প্রয়োজন' : 'Needs Practice')}
+                                        </span>
                                       </div>
-                                      <span className={`text-xs font-medium shrink-0 ${m.is_corrected ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                        {m.is_corrected ? (isBn ? 'সংশোধিত' : 'Corrected') : (isBn ? 'পুনরায় অনুশীলন প্রয়োজন' : 'Needs Practice')}
-                                      </span>
-                                    </div>
-                                    {m.image_path && (
-                                      <img src={m.image_path} alt="Mistake question" className="max-h-40 rounded-lg border border-slate-200 dark:border-slate-800 object-contain" />
-                                    )}
-                                    {m.attempted_solution && (
-                                      <p className="text-xs text-rose-700 dark:text-rose-300">
-                                        <strong>{isBn ? 'ভুল সমাধান:' : 'Attempted:'}</strong> {m.attempted_solution}
-                                      </p>
-                                    )}
-                                    {m.correct_solution && (
-                                      <p className="text-xs text-emerald-700 dark:text-emerald-300">
-                                        <strong>{isBn ? 'সঠিক সমাধান:' : 'Correct:'}</strong> {m.correct_solution}
-                                      </p>
-                                    )}
-                                    {m.personal_explanation && <p className="text-xs text-slate-600 dark:text-slate-300">{m.personal_explanation}</p>}
+                                      {mFiles.length > 0 && (
+                                        <AttachmentStrip
+                                          attachments={mFiles}
+                                          isBn={isBn}
+                                          onOpenViewer={(index) =>
+                                            setViewerState({
+                                              open: true,
+                                              title: m.question_text.slice(0, 60) || (isBn ? 'ভুলের খাতা ফাইল' : 'Mistake Attachment'),
+                                              attachments: mFiles,
+                                              index,
+                                            })
+                                          }
+                                        />
+                                      )}
+                                      {m.attempted_solution && (
+                                        <p className="text-xs text-rose-700 dark:text-rose-300 break-words">
+                                          <strong>{isBn ? 'ভুল সমাধান:' : 'Attempted:'}</strong> {m.attempted_solution}
+                                        </p>
+                                      )}
+                                      {m.correct_solution && (
+                                        <p className="text-xs text-emerald-700 dark:text-emerald-300 break-words">
+                                          <strong>{isBn ? 'সঠিক সমাধান:' : 'Correct:'}</strong> {m.correct_solution}
+                                        </p>
+                                      )}
+                                      {m.personal_explanation && (
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 break-words">{m.personal_explanation}</p>
+                                      )}
+                                      {mLinks.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 pt-0.5">
+                                          {mLinks.map((lnk) => (
+                                            <LinkActionButton key={lnk} url={lnk} isBn={isBn} />
+                                          ))}
+                                        </div>
+                                      )}
                                     <div className="flex flex-wrap gap-2 pt-1">
                                       <button
                                         type="button"
@@ -2488,7 +2709,8 @@ export const RevisionView: React.FC = () => {
                                       </button>
                                     </div>
                                   </div>
-                                ))}
+                                  );
+                                })}
                               </div>
                             </div>
                           ))}
@@ -2562,8 +2784,8 @@ export const RevisionView: React.FC = () => {
                 <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {isBn
-                      ? 'সাবজেক্ট ও অধ্যায় নির্বাচন করুন। ওই অধ্যায়ের সব ফ্ল্যাশকার্ড বেশি স্টার (★) থেকে কম স্টার ক্রমে একটার পর একটা দেখাবে।'
-                      : 'Select Subject & Chapter. All flashcards for that chapter will play one by one, ordered highest stars first.'}
+                      ? 'সাবজেক্ট ও অধ্যায় নির্বাচন করুন। স্টার (★) মার্ক করা ফ্ল্যাশকার্ড সবার আগে (বেশি স্টার থেকে কম স্টার) এবং প্রতিটি ধাপের কার্ড এলোমেলো (Random) ক্রমে দেখাবে।'
+                      : 'Select Subject & Chapter. Star-marked (★) cards appear first (highest stars to lowest), randomly shuffled within each star tier.'}
                   </p>
 
                   <div className="space-y-2.5">
@@ -2951,10 +3173,10 @@ export const RevisionView: React.FC = () => {
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block mb-1">
                   {isBn ? 'প্রশ্ন' : 'Question'}
                 </label>
-                <textarea
+                <AssistiveTextarea
                   rows={2}
                   value={editingCard.question}
-                  onChange={(e) => setEditingCard((p) => (p ? { ...p, question: e.target.value } : p))}
+                  onValueChange={(val) => setEditingCard((p) => (p ? { ...p, question: val } : p))}
                   className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                 />
               </div>
@@ -2963,10 +3185,10 @@ export const RevisionView: React.FC = () => {
                 <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block mb-1">
                   {isBn ? 'উত্তর' : 'Answer'}
                 </label>
-                <textarea
+                <AssistiveTextarea
                   rows={3}
                   value={editingCard.answer}
-                  onChange={(e) => setEditingCard((p) => (p ? { ...p, answer: e.target.value } : p))}
+                  onValueChange={(val) => setEditingCard((p) => (p ? { ...p, answer: val } : p))}
                   className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                 />
               </div>
@@ -3025,6 +3247,15 @@ export const RevisionView: React.FC = () => {
           </div>
         );
       })()}
+
+      <MediaViewerModal
+        open={viewerState.open}
+        onClose={() => setViewerState((p) => ({ ...p, open: false }))}
+        title={viewerState.title}
+        attachments={viewerState.attachments}
+        initialIndex={viewerState.index}
+        isBn={isBn}
+      />
     </div>
   );
 };

@@ -10,11 +10,20 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Base64
 import android.view.accessibility.AccessibilityManager
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -25,7 +34,11 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import org.json.JSONArray
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Calendar
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 @CapacitorPlugin(
     name = "StudyOSNative",
@@ -33,10 +46,24 @@ import java.util.Calendar
         Permission(
             strings = [Manifest.permission.POST_NOTIFICATIONS],
             alias = "notifications"
+        ),
+        Permission(
+            strings = [Manifest.permission.RECORD_AUDIO],
+            alias = "microphone"
         )
     ]
 )
 class StudyOSNativePlugin : Plugin() {
+
+    private val pendingLocalFiles = ConcurrentHashMap<String, File>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var speechListeningRequested = false
+    private var activeSpeechLanguage = "bn-BD"
+    private var speechRestartRunnable: Runnable? = null
+    private var speechStopFallbackRunnable: Runnable? = null
+    private var speechBusyRetries = 0
+    private var pendingSpeechLang = "bn-BD"
 
     companion object {
         const val PREFS_NAME = "studyos_focus_prefs"
@@ -84,6 +111,10 @@ class StudyOSNativePlugin : Plugin() {
             if (!granted) return false
         }
         return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    private fun hasMicrophonePermissionInternal(): Boolean {
+        return ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun isIgnoringBatteryOptimizationsInternal(): Boolean {
@@ -242,7 +273,378 @@ class StudyOSNativePlugin : Plugin() {
         ret.put("focusGuardRunning", FocusGuardService.isRunning)
         ret.put("isXiaomiDevice", isXiaomiDeviceInternal())
         ret.put("notificationsGranted", hasNotificationPermissionInternal())
+        ret.put("microphoneGranted", hasMicrophonePermissionInternal())
         ret.put("batteryOptimizationIgnored", isIgnoringBatteryOptimizationsInternal())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun hasMicrophonePermission(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("granted", hasMicrophonePermissionInternal())
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun requestMicrophonePermission(call: PluginCall) {
+        if (hasMicrophonePermissionInternal()) {
+            val ret = JSObject()
+            ret.put("granted", true)
+            call.resolve(ret)
+            return
+        }
+        requestPermissionForAlias("microphone", call, "microphonePermissionCallback")
+    }
+
+    @PermissionCallback
+    private fun microphonePermissionCallback(call: PluginCall) {
+        val ret = JSObject()
+        ret.put("granted", hasMicrophonePermissionInternal())
+        call.resolve(ret)
+    }
+
+    private fun destroySpeechRecognizerLocked() {
+        speechRestartRunnable?.let { mainHandler.removeCallbacks(it) }
+        speechRestartRunnable = null
+        speechStopFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+        speechStopFallbackRunnable = null
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+            // ignore
+        }
+        speechRecognizer = null
+    }
+
+    private fun emitSpeechState(listening: Boolean, ready: Boolean = false, error: String? = null, cancelled: Boolean = false) {
+        val payload = JSObject()
+        payload.put("listening", listening)
+        if (ready) payload.put("ready", true)
+        if (!error.isNullOrEmpty()) payload.put("error", error)
+        if (cancelled) payload.put("cancelled", true)
+        notifyListeners("speechState", payload)
+    }
+
+    private fun scheduleSpeechRestart(delayMs: Long) {
+        speechRestartRunnable?.let { mainHandler.removeCallbacks(it) }
+        val r = Runnable {
+            if (speechListeningRequested) {
+                startSpeechSessionOnMain(activeSpeechLanguage, null)
+            }
+        }
+        speechRestartRunnable = r
+        mainHandler.postDelayed(r, delayMs)
+    }
+
+    private fun startSpeechSessionOnMain(languageTag: String, call: PluginCall?) {
+        mainHandler.post {
+            if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+                speechListeningRequested = false
+                if (call != null) {
+                    val ret = JSObject()
+                    ret.put("started", false)
+                    ret.put("available", false)
+                    ret.put("error", "Speech recognition service unavailable on this device.")
+                    call.resolve(ret)
+                } else {
+                    emitSpeechState(listening = false, error = "service_unavailable")
+                }
+                return@post
+            }
+
+            destroySpeechRecognizerLocked()
+            activeSpeechLanguage = languageTag
+            speechListeningRequested = true
+
+            try {
+                val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+                speechRecognizer = recognizer
+
+                recognizer.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {
+                        speechBusyRetries = 0
+                        emitSpeechState(listening = true, ready = true)
+                    }
+
+                    override fun onBeginningOfSpeech() {}
+
+                    override fun onRmsChanged(rmsdB: Float) {
+                        val payload = JSObject()
+                        payload.put("rmsDb", rmsdB.toDouble())
+                        notifyListeners("speechRms", payload)
+                    }
+
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+
+                    override fun onEndOfSpeech() {}
+
+                    override fun onError(error: Int) {
+                        speechStopFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+                        speechStopFallbackRunnable = null
+
+                        if (!speechListeningRequested) {
+                            destroySpeechRecognizerLocked()
+                            emitSpeechState(listening = false)
+                            return
+                        }
+
+                        when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH,
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                                scheduleSpeechRestart(160L)
+                            }
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
+                            SpeechRecognizer.ERROR_CLIENT -> {
+                                if (speechBusyRetries < 2) {
+                                    speechBusyRetries += 1
+                                    scheduleSpeechRestart(360L)
+                                } else {
+                                    speechListeningRequested = false
+                                    destroySpeechRecognizerLocked()
+                                    emitSpeechState(listening = false, error = "recognizer_busy")
+                                }
+                            }
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                                speechListeningRequested = false
+                                destroySpeechRecognizerLocked()
+                                emitSpeechState(listening = false, error = "permission_denied")
+                            }
+                            SpeechRecognizer.ERROR_NETWORK,
+                            SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                            SpeechRecognizer.ERROR_SERVER -> {
+                                speechListeningRequested = false
+                                destroySpeechRecognizerLocked()
+                                emitSpeechState(listening = false, error = "network_error")
+                            }
+                            else -> {
+                                speechListeningRequested = false
+                                destroySpeechRecognizerLocked()
+                                emitSpeechState(listening = false, error = "speech_error_$error")
+                            }
+                        }
+                    }
+
+                    override fun onResults(results: Bundle?) {
+                        speechStopFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+                        speechStopFallbackRunnable = null
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = matches?.firstOrNull()?.trim() ?: ""
+                        if (text.isNotEmpty()) {
+                            val payload = JSObject()
+                            payload.put("text", text)
+                            notifyListeners("speechResult", payload)
+                        }
+                        if (speechListeningRequested) {
+                            scheduleSpeechRestart(160L)
+                        } else {
+                            destroySpeechRecognizerLocked()
+                            emitSpeechState(listening = false)
+                        }
+                    }
+
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val text = matches?.firstOrNull()?.trim() ?: ""
+                        if (text.isNotEmpty()) {
+                            val payload = JSObject()
+                            payload.put("text", text)
+                            notifyListeners("speechPartial", payload)
+                        }
+                    }
+
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                })
+
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
+                }
+                recognizer.startListening(intent)
+                emitSpeechState(listening = true)
+
+                if (call != null) {
+                    val ret = JSObject()
+                    ret.put("started", true)
+                    ret.put("available", true)
+                    call.resolve(ret)
+                }
+            } catch (ex: Exception) {
+                speechListeningRequested = false
+                destroySpeechRecognizerLocked()
+                if (call != null) {
+                    val ret = JSObject()
+                    ret.put("started", false)
+                    ret.put("available", false)
+                    ret.put("error", ex.message ?: "Failed to start native speech recognizer")
+                    call.resolve(ret)
+                } else {
+                    emitSpeechState(listening = false, error = ex.message ?: "speech_start_failed")
+                }
+            }
+        }
+    }
+
+    @PluginMethod
+    fun isSpeechRecognitionAvailable(call: PluginCall) {
+        val ret = JSObject()
+        val available = try {
+            SpeechRecognizer.isRecognitionAvailable(context)
+        } catch (_: Exception) {
+            false
+        }
+        ret.put("available", available)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun startSpeechRecognition(call: PluginCall) {
+        val lang = call.getString("language") ?: "bn-BD"
+        if (!hasMicrophonePermissionInternal()) {
+            pendingSpeechLang = lang
+            requestPermissionForAlias("microphone", call, "speechMicPermissionCallback")
+            return
+        }
+        speechBusyRetries = 0
+        startSpeechSessionOnMain(lang, call)
+    }
+
+    @PermissionCallback
+    private fun speechMicPermissionCallback(call: PluginCall) {
+        if (!hasMicrophonePermissionInternal()) {
+            val ret = JSObject()
+            ret.put("started", false)
+            ret.put("permissionDenied", true)
+            call.resolve(ret)
+            return
+        }
+        speechBusyRetries = 0
+        startSpeechSessionOnMain(pendingSpeechLang, call)
+    }
+
+    @PluginMethod
+    fun stopSpeechRecognition(call: PluginCall) {
+        speechListeningRequested = false
+        mainHandler.post {
+            speechRestartRunnable?.let { mainHandler.removeCallbacks(it) }
+            speechRestartRunnable = null
+            try {
+                speechRecognizer?.stopListening()
+            } catch (_: Exception) {
+                // ignore
+            }
+            speechStopFallbackRunnable?.let { mainHandler.removeCallbacks(it) }
+            val fallback = Runnable {
+                destroySpeechRecognizerLocked()
+                emitSpeechState(listening = false)
+            }
+            speechStopFallbackRunnable = fallback
+            mainHandler.postDelayed(fallback, 600L)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun cancelSpeechRecognition(call: PluginCall) {
+        speechListeningRequested = false
+        mainHandler.post {
+            try {
+                speechRecognizer?.cancel()
+            } catch (_: Exception) {
+                // ignore
+            }
+            destroySpeechRecognizerLocked()
+            emitSpeechState(listening = false, cancelled = true)
+        }
+        val ret = JSObject()
+        ret.put("ok", true)
+        call.resolve(ret)
+    }
+
+    override fun handleOnDestroy() {
+        speechListeningRequested = false
+        mainHandler.post {
+            destroySpeechRecognizerLocked()
+        }
+        super.handleOnDestroy()
+    }
+
+    @PluginMethod
+    fun beginOpenLocalFile(call: PluginCall) {
+        val rawName = call.getString("fileName") ?: "document.pdf"
+        val safeName = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_").takeLast(80).ifEmpty { "document.pdf" }
+        try {
+            val cutoff = System.currentTimeMillis() - 3600_000L
+            context.cacheDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("studyos_viewer_") && f.lastModified() < cutoff) {
+                    f.delete()
+                }
+            }
+        } catch (_: Exception) {
+            // ignore cleanup error
+        }
+        val token = UUID.randomUUID().toString().replace("-", "")
+        val outFile = File(context.cacheDir, "studyos_viewer_${token}_${safeName}")
+        if (outFile.exists()) outFile.delete()
+        pendingLocalFiles[token] = outFile
+        val ret = JSObject()
+        ret.put("token", token)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
+    fun appendLocalFileChunk(call: PluginCall) {
+        val token = call.getString("token") ?: ""
+        val chunk = call.getString("base64Chunk") ?: ""
+        val outFile = pendingLocalFiles[token]
+        if (outFile == null || chunk.isEmpty()) {
+            val ret = JSObject()
+            ret.put("ok", false)
+            call.resolve(ret)
+            return
+        }
+        try {
+            val bytes = Base64.decode(chunk, Base64.DEFAULT)
+            FileOutputStream(outFile, true).use { fos ->
+                fos.write(bytes)
+            }
+            val ret = JSObject()
+            ret.put("ok", true)
+            call.resolve(ret)
+        } catch (_: Exception) {
+            val ret = JSObject()
+            ret.put("ok", false)
+            call.resolve(ret)
+        }
+    }
+
+    @PluginMethod
+    fun finishOpenLocalFile(call: PluginCall) {
+        val token = call.getString("token") ?: ""
+        val mimeType = call.getString("mimeType") ?: "application/pdf"
+        val outFile = pendingLocalFiles.remove(token)
+        val ret = JSObject()
+        if (outFile == null || !outFile.exists()) {
+            ret.put("ok", false)
+            call.resolve(ret)
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            ret.put("ok", true)
+        } catch (_: Exception) {
+            ret.put("ok", false)
+        }
         call.resolve(ret)
     }
 

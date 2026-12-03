@@ -7,7 +7,7 @@ import {
   openUsageAccessSettings,
 } from '../native/studyOsNative';
 import { apiFetch } from '../utils/apiClient';
-import { safeFetch } from '../utils/safeFetch';
+import { safeFetch, safeReadJson } from '../utils/safeFetch';
 
 interface AnalyticsPayload {
   rangeMetrics: {
@@ -336,7 +336,7 @@ export const AnalyticsView: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ periodType: genPeriod, targetKey: key }),
       });
-      const out = await res.json();
+      const out = await safeReadJson<{ error?: string }>(res);
       if (!res.ok) throw new Error(out.error || 'Failed');
       bumpDataVersion();
       showActionFeedback(isBn ? 'পারফরম্যান্স বিশ্লেষণ রিপোর্ট তৈরি হয়েছে।' : 'Performance report generated.');

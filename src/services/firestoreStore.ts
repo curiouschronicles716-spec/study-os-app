@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { UserSettings } from '../types/study';
+import { deleteMediaBlobsFromRaw, MAX_MEDIA_FILE_BYTES, saveFileToLocalStore } from '../utils/localBlobStore';
 
 const ALLOWED_AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
 
@@ -1345,36 +1346,40 @@ export class FirestoreStore {
       throw new Error('No file uploaded');
     }
 
-    if (file.type.startsWith('image/')) {
-      const compressedDataUrl = await this.compressImageToDataUrl(file);
-      return {
-        filename: file.name,
-        url: compressedDataUrl,
-        mimeType: 'image/jpeg',
-        size: compressedDataUrl.length,
-      };
-    }
-
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Failed to read file'));
-      reader.readAsDataURL(file);
-    });
-
-    if (dataUrl.length > 395000) {
+    if (file.size > MAX_MEDIA_FILE_BYTES) {
       throw new Error(
         this.settings.language === 'bn'
-          ? 'ফাইলটি ৩৮০KB-এর বেশি — অনুগ্রহ করে নোটের ছবি আপলোড করুন অথবা Google Drive/YouTube লিংক দিন।'
-          : 'File exceeds 380KB limit — please attach a photo or paste an external link.'
+          ? 'ফাইলটি ৫০০ MB সীমার বেশি — অনুগ্রহ করে ৫০০ MB-এর মধ্যে ফাইল দিন।'
+          : 'File exceeds the 500 MB upload limit.'
       );
     }
 
+    const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+
+    // Keep small compressed images inline so lightweight thumbnails sync easily across devices;
+    // store larger images and PDFs (up to 500 MB) in IndexedDB without losing quality or hitting Firestore's 1MB cap.
+    if (mime.startsWith('image/') && file.size <= 350 * 1024) {
+      try {
+        const compressedDataUrl = await this.compressImageToDataUrl(file);
+        if (compressedDataUrl.length <= 240000) {
+          return {
+            filename: file.name,
+            url: compressedDataUrl,
+            mimeType: 'image/jpeg',
+            size: file.size,
+          };
+        }
+      } catch {
+        // Fall back to IndexedDB below
+      }
+    }
+
+    const idbUri = await saveFileToLocalStore(file, file.name, mime);
     return {
       filename: file.name,
-      url: dataUrl,
-      mimeType: file.type || 'application/octet-stream',
-      size: dataUrl.length,
+      url: idbUri,
+      mimeType: mime,
+      size: file.size,
     };
   }
 
@@ -3415,6 +3420,10 @@ export class FirestoreStore {
 
     if (mistakeMatch && method === 'DELETE') {
       const id = Number(mistakeMatch[1]);
+      const target = this.mistakeRecords.find((m) => Number(m.id) === id);
+      if (target?.imageDataUrl) {
+        await deleteMediaBlobsFromRaw(String(target.imageDataUrl));
+      }
       this.mistakeRecords = this.mistakeRecords.filter((m) => Number(m.id) !== id);
       await this.removeDoc('mistakeRecords', id);
       return { status: 200, body: { ok: true } };
@@ -3469,7 +3478,7 @@ export class FirestoreStore {
         }
       }
       if (urlStr.length > 400000) {
-        return { status: 400, body: { error: 'Uploaded file exceeds 400KB storage limit.' } };
+        return { status: 400, body: { error: 'Resource attachment metadata exceeded Firestore field limit.' } };
       }
       const h = this.resolveHierarchy(b.subject_id, b.chapter_id, b.topic_id);
       const id = this.genId();
@@ -3494,6 +3503,10 @@ export class FirestoreStore {
     const resMatch = pathname.match(/^\/resources\/(\d+)$/);
     if (resMatch && method === 'DELETE') {
       const id = Number(resMatch[1]);
+      const target = this.resources.find((r) => Number(r.id) === id);
+      if (target?.urlOrPath) {
+        await deleteMediaBlobsFromRaw(String(target.urlOrPath));
+      }
       this.resources = this.resources.filter((r) => Number(r.id) !== id);
       await this.removeDoc('resources', id);
       return { status: 200, body: { ok: true } };
