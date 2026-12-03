@@ -15,7 +15,13 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import type { UserSettings } from '../types/study';
-import { deleteMediaBlobsFromRaw, MAX_MEDIA_FILE_BYTES, saveFileToLocalStore } from '../utils/localBlobStore';
+import {
+  deleteMediaBlobsFromRaw,
+  MAX_MEDIA_FILE_BYTES,
+  parseMediaAttachments,
+  saveFileToLocalStore,
+  serializeMediaAttachments,
+} from '../utils/localBlobStore';
 
 const ALLOWED_AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
 
@@ -1356,12 +1362,18 @@ export class FirestoreStore {
 
     const mime = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
 
-    // Keep small compressed images inline so lightweight thumbnails sync easily across devices;
-    // store larger images and PDFs (up to 500 MB) in IndexedDB without losing quality or hitting Firestore's 1MB cap.
-    if (mime.startsWith('image/') && file.size <= 350 * 1024) {
+    const rawBudget = formData.get('maxInlineChars');
+    const maxInlineChars =
+      rawBudget !== null && rawBudget !== '' && Number.isFinite(Number(rawBudget))
+        ? Math.max(0, Number(rawBudget))
+        : 200000;
+
+    // Keep small compressed images inline when within per-document budget;
+    // store larger or multi-image attachments and PDFs (up to 500 MB) in IndexedDB so Firestore never overflows.
+    if (maxInlineChars >= 40000 && mime.startsWith('image/') && file.size <= 350 * 1024) {
       try {
         const compressedDataUrl = await this.compressImageToDataUrl(file);
-        if (compressedDataUrl.length <= 240000) {
+        if (compressedDataUrl.length <= maxInlineChars) {
           return {
             filename: file.name,
             url: compressedDataUrl,
@@ -1425,6 +1437,54 @@ export class FirestoreStore {
       );
     }
     return raw;
+  }
+
+  private dataUrlToBlob(dataUrl: string, fallbackMime = 'image/jpeg'): Blob {
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx < 0) {
+      return new Blob([dataUrl], { type: fallbackMime });
+    }
+    const header = dataUrl.slice(5, commaIdx);
+    const mimeMatch = header.match(/^([^;]+)/);
+    const mime = mimeMatch ? mimeMatch[1] : fallbackMime;
+    const isBase64 = header.includes(';base64');
+    const body = dataUrl.slice(commaIdx + 1);
+    if (!isBase64) {
+      return new Blob([decodeURIComponent(body)], { type: mime });
+    }
+    const binary = atob(body);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  }
+
+  private async ensureMediaFitsFirestore(raw: string, maxChars = 360000): Promise<string> {
+    if (!raw || raw.length <= maxChars) return raw;
+    if (raw.startsWith('data:')) {
+      const blob = this.dataUrlToBlob(raw);
+      return saveFileToLocalStore(blob, 'attachment', blob.type);
+    }
+    const items = parseMediaAttachments(raw);
+    if (items.length === 0) return raw;
+
+    const dataIndices = items
+      .map((item, idx) => ({ idx, len: item.url.length, isData: item.url.startsWith('data:') }))
+      .filter((x) => x.isData)
+      .sort((a, b) => b.len - a.len);
+
+    for (const entry of dataIndices) {
+      const item = items[entry.idx];
+      const blob = this.dataUrlToBlob(item.url, item.mimeType || 'image/jpeg');
+      const idbUri = await saveFileToLocalStore(blob, item.name, item.mimeType || blob.type);
+      items[entry.idx] = { ...item, url: idbUri };
+      const nextSerialized = serializeMediaAttachments(items);
+      if (nextSerialized.length <= maxChars) {
+        return nextSerialized;
+      }
+    }
+    return serializeMediaAttachments(items);
   }
 
   // Main Local API Router
@@ -3356,7 +3416,8 @@ export class FirestoreStore {
       if (!b.question_text) return { status: 400, body: { error: 'question_text required' } };
       const h = this.resolveHierarchy(b.subject_id, b.chapter_id, b.topic_id);
       const id = this.genId();
-      const imgStr = b.image_path && typeof b.image_path === 'string' && b.image_path.length <= 400000 ? b.image_path : null;
+      const rawImg = b.image_path && typeof b.image_path === 'string' ? await this.ensureMediaFitsFirestore(b.image_path) : null;
+      const imgStr = rawImg && rawImg.length <= 400000 ? rawImg : null;
       const docData = {
         id,
         subjectId: h.subjectId,
@@ -3466,7 +3527,7 @@ export class FirestoreStore {
     if (pathname === '/resources' && method === 'POST') {
       const b = parseBody();
       if (!b.title) return { status: 400, body: { error: 'title required' } };
-      const urlStr = String(b.url_or_path || '');
+      let urlStr = String(b.url_or_path || '');
       if (urlStr && (b.resource_type === 'youtube' || b.resource_type === 'link')) {
         try {
           const parsed = new URL(urlStr);
@@ -3476,6 +3537,9 @@ export class FirestoreStore {
         } catch {
           return { status: 400, body: { error: 'Invalid URL format' } };
         }
+      }
+      if (urlStr.length > 360000) {
+        urlStr = await this.ensureMediaFitsFirestore(urlStr);
       }
       if (urlStr.length > 400000) {
         return { status: 400, body: { error: 'Resource attachment metadata exceeded Firestore field limit.' } };

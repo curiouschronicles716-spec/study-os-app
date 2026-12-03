@@ -22,7 +22,6 @@ import {
   suggestFlashcardsWithGemini,
   suggestMistakeCategoryWithGemini,
   testAiConnection,
-  transcribeAudioWithGemini,
 } from './ai.ts';
 
 const ALLOWED_UPLOAD_MIMES = new Set([
@@ -2231,34 +2230,6 @@ export function createApiRouter() {
       res.json(result);
     } catch (err) {
       res.status(502).json({ error: (err as Error).message });
-    }
-  });
-
-  router.post('/ai/transcribe', upload.single('audio'), async (req, res) => {
-    try {
-      let audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
-      let mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        audioBase64 = fs.readFileSync(req.file.path).toString('base64');
-        mimeType = req.file.mimetype || 'audio/webm';
-      }
-      if (!audioBase64) return res.status(400).json({ error: 'Audio is required' });
-      const result = await transcribeAudioWithGemini({
-        audioBase64,
-        mimeType,
-        clientSettings: parseClientSettings(req.body?.clientSettings),
-      });
-      res.json(result);
-    } catch (err) {
-      res.status(502).json({ error: (err as Error).message });
-    } finally {
-      if (req.file?.path && fs.existsSync(req.file.path)) {
-        try {
-          fs.unlinkSync(req.file.path);
-        } catch {
-          // ignore cleanup failure
-        }
-      }
     }
   });
 

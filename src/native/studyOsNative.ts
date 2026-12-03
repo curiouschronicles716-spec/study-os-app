@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 export interface NativeAppUsageItem {
   appName: string;
@@ -16,7 +16,6 @@ export interface NativeCapabilities {
   focusGuardRunning?: boolean;
   isXiaomiDevice?: boolean;
   notificationsGranted: boolean;
-  microphoneGranted?: boolean;
   batteryOptimizationIgnored: boolean;
 }
 
@@ -32,24 +31,6 @@ interface StudyOSNativePluginInterface {
   openMiuiPermissionsSettings(): Promise<{ opened: boolean }>;
   hasNotificationPermission(): Promise<{ granted: boolean }>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
-  hasMicrophonePermission(): Promise<{ granted: boolean }>;
-  requestMicrophonePermission(): Promise<{ granted: boolean }>;
-  isSpeechRecognitionAvailable(): Promise<{ available: boolean }>;
-  startSpeechRecognition(options: { language: string }): Promise<{
-    started: boolean;
-    available?: boolean;
-    permissionDenied?: boolean;
-    error?: string;
-  }>;
-  stopSpeechRecognition(): Promise<{ ok: boolean }>;
-  cancelSpeechRecognition(): Promise<{ ok: boolean }>;
-  addListener(eventName: 'speechPartial', listenerFunc: (data: { text: string }) => void): Promise<PluginListenerHandle>;
-  addListener(eventName: 'speechResult', listenerFunc: (data: { text: string }) => void): Promise<PluginListenerHandle>;
-  addListener(eventName: 'speechRms', listenerFunc: (data: { rmsDb: number }) => void): Promise<PluginListenerHandle>;
-  addListener(
-    eventName: 'speechState',
-    listenerFunc: (data: { listening: boolean; ready?: boolean; error?: string; cancelled?: boolean }) => void
-  ): Promise<PluginListenerHandle>;
   beginOpenLocalFile(options: { fileName: string; mimeType: string }): Promise<{ token: string }>;
   appendLocalFileChunk(options: { token: string; base64Chunk: string }): Promise<{ ok: boolean }>;
   finishOpenLocalFile(options: { token: string; mimeType: string }): Promise<{ ok: boolean }>;
@@ -99,7 +80,6 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       focusGuardRunning: false,
       isXiaomiDevice: false,
       notificationsGranted: false,
-      microphoneGranted: false,
       batteryOptimizationIgnored: true,
     };
   }
@@ -115,7 +95,6 @@ export async function getNativeCapabilities(): Promise<NativeCapabilities> {
       focusGuardRunning: false,
       isXiaomiDevice: false,
       notificationsGranted: false,
-      microphoneGranted: false,
       batteryOptimizationIgnored: false,
     };
   }
@@ -219,97 +198,6 @@ export async function requestNativeNotificationPermission(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-export async function hasNativeMicrophonePermission(): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  try {
-    const res = await StudyOSNativePlugin.hasMicrophonePermission();
-    return Boolean(res?.granted);
-  } catch {
-    return false;
-  }
-}
-
-export async function requestNativeMicrophonePermission(): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  try {
-    const res = await StudyOSNativePlugin.requestMicrophonePermission();
-    return Boolean(res?.granted);
-  } catch {
-    return false;
-  }
-}
-
-export async function isNativeSpeechAvailable(): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  try {
-    const res = await StudyOSNativePlugin.isSpeechRecognitionAvailable();
-    return Boolean(res?.available);
-  } catch {
-    return false;
-  }
-}
-
-export async function startNativeSpeechRecognition(language: string): Promise<{
-  started: boolean;
-  available?: boolean;
-  permissionDenied?: boolean;
-  error?: string;
-}> {
-  if (!isNativeAndroid()) return { started: false, available: false };
-  try {
-    return await StudyOSNativePlugin.startSpeechRecognition({ language });
-  } catch (err) {
-    return { started: false, error: (err as Error)?.message || 'Native speech error' };
-  }
-}
-
-export async function stopNativeSpeechRecognition(): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  try {
-    const res = await StudyOSNativePlugin.stopSpeechRecognition();
-    return Boolean(res?.ok);
-  } catch {
-    return false;
-  }
-}
-
-export async function cancelNativeSpeechRecognition(): Promise<boolean> {
-  if (!isNativeAndroid()) return false;
-  try {
-    const res = await StudyOSNativePlugin.cancelSpeechRecognition();
-    return Boolean(res?.ok);
-  } catch {
-    return false;
-  }
-}
-
-export async function addNativeSpeechListeners(handlers: {
-  onPartial?: (text: string) => void;
-  onResult?: (text: string) => void;
-  onRms?: (rmsDb: number) => void;
-  onState?: (state: { listening: boolean; ready?: boolean; error?: string; cancelled?: boolean }) => void;
-}): Promise<() => void> {
-  if (!isNativeAndroid()) return () => {};
-  const handles: PluginListenerHandle[] = [];
-  if (handlers.onPartial) {
-    handles.push(await StudyOSNativePlugin.addListener('speechPartial', (d) => handlers.onPartial?.(String(d?.text || ''))));
-  }
-  if (handlers.onResult) {
-    handles.push(await StudyOSNativePlugin.addListener('speechResult', (d) => handlers.onResult?.(String(d?.text || ''))));
-  }
-  if (handlers.onRms) {
-    handles.push(await StudyOSNativePlugin.addListener('speechRms', (d) => handlers.onRms?.(Number(d?.rmsDb ?? 0))));
-  }
-  if (handlers.onState) {
-    handles.push(await StudyOSNativePlugin.addListener('speechState', (d) => handlers.onState?.(d)));
-  }
-  return () => {
-    for (const h of handles) {
-      void h.remove().catch(() => {});
-    }
-  };
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {

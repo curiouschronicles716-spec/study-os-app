@@ -10,8 +10,8 @@ import {
   ZoomOut,
   X,
 } from 'lucide-react';
-import * as pdfjsLib from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { isNativeAndroid, openNativeCachedFile } from '../native/studyOsNative';
 import {
   formatFileSize,
@@ -21,6 +21,49 @@ import {
 } from '../utils/localBlobStore';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+let cachedWorkerBlobUrl: string | null = null;
+let workerBlobPromise: Promise<string> | null = null;
+let fakeWorkerLoaded = false;
+
+async function ensureBlobWorkerSrc(): Promise<void> {
+  if (fakeWorkerLoaded) return;
+  if (cachedWorkerBlobUrl) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = cachedWorkerBlobUrl;
+    return;
+  }
+  if (!workerBlobPromise) {
+    workerBlobPromise = (async () => {
+      try {
+        const res = await fetch(pdfWorkerUrl);
+        if (!res.ok) return pdfWorkerUrl;
+        const code = await res.text();
+        if (!code || code.trimStart().startsWith('<')) {
+          return pdfWorkerUrl;
+        }
+        const blobUrl = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+        cachedWorkerBlobUrl = blobUrl;
+        return blobUrl;
+      } catch {
+        return pdfWorkerUrl;
+      }
+    })();
+  }
+  pdfjsLib.GlobalWorkerOptions.workerSrc = await workerBlobPromise;
+}
+
+async function ensureFakeWorkerReady(): Promise<void> {
+  const g = globalThis as { pdfjsWorker?: { WorkerMessageHandler?: unknown } };
+  if (g.pdfjsWorker?.WorkerMessageHandler) {
+    fakeWorkerLoaded = true;
+    return;
+  }
+  const workerMod = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs');
+  if (!g.pdfjsWorker && workerMod?.WorkerMessageHandler) {
+    g.pdfjsWorker = workerMod;
+  }
+  fakeWorkerLoaded = true;
+}
 
 interface MediaViewerModalProps {
   open: boolean;
@@ -43,6 +86,11 @@ const InAppPdfViewer: React.FC<{
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const destroyChainRef = useRef<Promise<void>>(Promise.resolve());
+  const resolvedUrlRef = useRef(resolvedUrl);
+  resolvedUrlRef.current = resolvedUrl;
+  const isBnRef = useRef(isBn);
+  isBnRef.current = isBn;
 
   const [numPages, setNumPages] = useState(0);
   const [pageNum, setPageNum] = useState(1);
@@ -73,6 +121,20 @@ const InAppPdfViewer: React.FC<{
     let cancelled = false;
     let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
 
+    const cleanupDoc = async (doc: pdfjsLib.PDFDocumentProxy | null) => {
+      if (!doc) return;
+      try {
+        await doc.cleanup();
+      } catch {
+        // ignore
+      }
+      try {
+        await doc.loadingTask.destroy();
+      } catch {
+        // ignore
+      }
+    };
+
     const loadDoc = async () => {
       setLoadingPdf(true);
       setPdfError('');
@@ -80,16 +142,15 @@ const InAppPdfViewer: React.FC<{
       setPageNum(1);
       setPageInput('1');
 
+      // Wait for any previous PDF cleanup/destroy to finish before creating a new document/worker
+      await destroyChainRef.current.catch(() => {});
       if (pdfDocRef.current) {
         const oldDoc = pdfDocRef.current;
         pdfDocRef.current = null;
-        try {
-          await oldDoc.cleanup();
-          await oldDoc.loadingTask.destroy();
-        } catch {
-          // ignore
-        }
+        await cleanupDoc(oldDoc);
       }
+
+      if (cancelled) return;
 
       try {
         let bytes: Uint8Array | null = null;
@@ -100,16 +161,19 @@ const InAppPdfViewer: React.FC<{
         );
         if (downloaded?.blob) {
           bytes = new Uint8Array(await downloaded.blob.arrayBuffer());
-        } else if (resolvedUrl) {
-          const resp = await fetch(resolvedUrl);
-          if (resp.ok) {
-            bytes = new Uint8Array(await resp.arrayBuffer());
+        } else {
+          const fallbackUrl = resolvedUrlRef.current || (!attachment.url.startsWith('idb://') ? attachment.url : '');
+          if (fallbackUrl) {
+            const resp = await fetch(fallbackUrl);
+            if (resp.ok) {
+              bytes = new Uint8Array(await resp.arrayBuffer());
+            }
           }
         }
 
         if (!bytes || bytes.byteLength === 0) {
           throw new Error(
-            isBn
+            isBnRef.current
               ? 'PDF ফাইলটি এই ডিভাইসে লোড করা যায়নি।'
               : 'Could not load PDF bytes on this device.'
           );
@@ -117,10 +181,31 @@ const InAppPdfViewer: React.FC<{
 
         if (cancelled) return;
 
-        loadingTask = pdfjsLib.getDocument({ data: bytes });
-        const doc = await loadingTask.promise;
+        let doc: pdfjsLib.PDFDocumentProxy;
+        try {
+          await ensureBlobWorkerSrc();
+          if (cancelled) return;
+          loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
+          doc = await loadingTask.promise;
+        } catch (primaryErr) {
+          if (cancelled) return;
+          if (loadingTask) {
+            await loadingTask.destroy().catch(() => {});
+            loadingTask = null;
+          }
+          // Fallback: run PDF.js worker in main-thread LoopbackPort mode when WebView blocks workers or .mjs MIME
+          const errName = (primaryErr as { name?: string })?.name || '';
+          if (errName === 'PasswordException' || errName === 'InvalidPDFException') {
+            throw primaryErr;
+          }
+          await ensureFakeWorkerReady();
+          if (cancelled) return;
+          loadingTask = pdfjsLib.getDocument({ data: bytes.slice() });
+          doc = await loadingTask.promise;
+        }
+
         if (cancelled) {
-          await loadingTask.destroy().catch(() => {});
+          await cleanupDoc(doc);
           return;
         }
         pdfDocRef.current = doc;
@@ -129,10 +214,19 @@ const InAppPdfViewer: React.FC<{
         setPageInput('1');
       } catch (err) {
         if (!cancelled) {
-          setPdfError(
-            (err as Error)?.message ||
-              (isBn ? 'PDF প্রিভিউ লোড করা যায়নি।' : 'Failed to load PDF preview.')
-          );
+          const errName = (err as { name?: string })?.name || '';
+          if (errName === 'PasswordException') {
+            setPdfError(
+              isBnRef.current
+                ? 'এই PDF ফাইলটি পাসওয়ার্ড সুরক্ষিত — অনুগ্রহ করে বাইরের অ্যাপে খুলুন।'
+                : 'This PDF is password-protected — please open it in an external PDF app.'
+            );
+          } else {
+            setPdfError(
+              (err as Error)?.message ||
+                (isBnRef.current ? 'PDF প্রিভিউ লোড করা যায়নি।' : 'Failed to load PDF preview.')
+            );
+          }
         }
       } finally {
         if (!cancelled) {
@@ -145,16 +239,20 @@ const InAppPdfViewer: React.FC<{
 
     return () => {
       cancelled = true;
-      if (pdfDocRef.current) {
-        const oldDoc = pdfDocRef.current;
-        pdfDocRef.current = null;
-        void oldDoc.cleanup().catch(() => {});
-        void oldDoc.loadingTask.destroy().catch(() => {});
-      } else if (loadingTask) {
-        void loadingTask.destroy().catch(() => {});
-      }
+      const oldDoc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      const taskToDestroy = loadingTask;
+      destroyChainRef.current = destroyChainRef.current
+        .catch(() => {})
+        .then(async () => {
+          if (oldDoc) {
+            await cleanupDoc(oldDoc);
+          } else if (taskToDestroy) {
+            await taskToDestroy.destroy().catch(() => {});
+          }
+        });
     };
-  }, [attachment.url, attachment.name, attachment.mimeType, resolvedUrl, isBn]);
+  }, [attachment.url, attachment.name, attachment.mimeType]);
 
   useEffect(() => {
     const doc = pdfDocRef.current;

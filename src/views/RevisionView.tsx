@@ -821,11 +821,13 @@ export const RevisionView: React.FC = () => {
     try {
       let imagePath: string | null = null;
       if (mAttachments.length > 0) {
+        const perFileBudget = mAttachments.length === 1 ? 200000 : mAttachments.length <= 3 ? Math.floor(280000 / mAttachments.length) : 0;
         const uploaded: MediaAttachment[] = [];
         for (let i = 0; i < mAttachments.length; i++) {
           const item = mAttachments[i];
           const fd = new FormData();
           fd.append('file', item.file);
+          fd.append('maxInlineChars', String(perFileBudget));
           const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
           const uData = await safeReadJson<{ url: string; error?: string }>(up);
           if (!up.ok) {

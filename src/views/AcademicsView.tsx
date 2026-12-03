@@ -949,11 +949,13 @@ export const AcademicsView: React.FC = () => {
     try {
       let urlOrPath = resUrl.trim();
       if (resFiles.length > 0) {
+        const perFileBudget = resFiles.length === 1 ? 200000 : resFiles.length <= 3 ? Math.floor(280000 / resFiles.length) : 0;
         const uploadedAttachments: MediaAttachment[] = [];
         for (let i = 0; i < resFiles.length; i++) {
           const item = resFiles[i];
           const fd = new FormData();
           fd.append('file', item.file);
+          fd.append('maxInlineChars', String(perFileBudget));
           const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
           const uData = await safeReadJson<{ url: string; error?: string }>(up);
           if (!up.ok) {
@@ -2868,7 +2870,6 @@ export const AcademicsView: React.FC = () => {
             {(resType === 'youtube' || resType === 'link') && (
               <AssistiveInput
                 disableMath
-                disableMic
                 value={resUrl}
                 onValueChange={setResUrl}
                 placeholder="https://..."

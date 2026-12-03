@@ -140,6 +140,37 @@ export async function getMediaBlobForDownload(
       mimeType: rec.mimeType || rec.blob.type || fallbackMime,
     };
   }
+  if (url.startsWith('data:')) {
+    try {
+      const commaIdx = url.indexOf(',');
+      if (commaIdx > 0) {
+        const meta = url.slice(5, commaIdx);
+        const payload = url.slice(commaIdx + 1);
+        const mimeMatch = /^([^;]+)/.exec(meta);
+        const mimeType = (mimeMatch?.[1] || fallbackMime).trim() || fallbackMime;
+        if (/;base64/i.test(meta)) {
+          const bin = atob(payload.replace(/\s+/g, ''));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+          }
+          return {
+            blob: new Blob([bytes], { type: mimeType }),
+            name: fallbackName,
+            mimeType,
+          };
+        }
+        const decodedText = decodeURIComponent(payload);
+        return {
+          blob: new Blob([decodedText], { type: mimeType }),
+          name: fallbackName,
+          mimeType,
+        };
+      }
+    } catch {
+      // fall through to fetch
+    }
+  }
   try {
     const res = await fetch(url);
     if (!res.ok) return null;

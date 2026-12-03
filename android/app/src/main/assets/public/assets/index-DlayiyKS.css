@@ -1593,10 +1593,6 @@
     border-color: var(--color-slate-300);
   }
 
-  .border-slate-600 {
-    border-color: var(--color-slate-600);
-  }
-
   .border-slate-700 {
     border-color: var(--color-slate-700);
   }
@@ -2089,10 +2085,6 @@
     fill: var(--color-amber-400);
   }
 
-  .stroke-\[2\.5\] {
-    stroke-width: 2.5px;
-  }
-
   .object-contain {
     object-fit: contain;
   }
@@ -2271,10 +2263,6 @@
 
   .pr-12 {
     padding-right: calc(var(--spacing) * 12);
-  }
-
-  .pr-\[4\.5rem\] {
-    padding-right: 4.5rem;
   }
 
   .pb-1 {
@@ -2857,14 +2845,6 @@
       background-color: var(--color-teal-100);
     }
 
-    .hover\:bg-teal-400:hover {
-      background-color: var(--color-teal-400);
-    }
-
-    .hover\:bg-teal-500:hover {
-      background-color: var(--color-teal-500);
-    }
-
     .hover\:bg-teal-600:hover {
       background-color: var(--color-teal-600);
     }
@@ -2901,10 +2881,6 @@
 
     .hover\:text-slate-700:hover {
       color: var(--color-slate-700);
-    }
-
-    .hover\:text-slate-950:hover {
-      color: var(--color-slate-950);
     }
 
     .hover\:text-teal-600:hover {
