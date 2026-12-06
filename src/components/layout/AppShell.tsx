@@ -23,6 +23,7 @@ import { useApp } from '../../context/AppContext';
 import type { NavTab } from '../../types/study';
 import { PWAInstallButton } from '../PWAInstallButton';
 import { OfflineIndicator } from '../OfflineIndicator';
+import { TrashBinPanel } from '../TrashBinPanel';
 
 interface Props {
   children: React.ReactNode;
@@ -52,6 +53,9 @@ export const AppShell: React.FC<Props> = ({ children }) => {
     actionFeedback,
     dismissActionFeedback,
     showActionFeedback,
+    trashCount,
+    trashOpen,
+    setTrashOpen,
   } = useApp();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -218,10 +222,36 @@ export const AppShell: React.FC<Props> = ({ children }) => {
               {language === 'bn' ? 'EN' : 'বাং'}
             </button>
 
+            {/* 24-Hour Recycle Bin */}
+            <button
+              type="button"
+              onClick={() => {
+                setNotifOpen(false);
+                setTrashOpen(!trashOpen);
+              }}
+              aria-label={isBn ? 'রিসাইকেল বিন (২৪ ঘণ্টা)' : 'Recycle Bin (24h)'}
+              title={isBn ? 'রিসাইকেল বিন (২৪ ঘণ্টা)' : 'Recycle Bin (24h)'}
+              className={`relative min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                trashOpen
+                  ? 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Trash2 className="w-5 h-5" />
+              {trashCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
+                  {trashCount > 9 ? '9+' : trashCount}
+                </span>
+              )}
+            </button>
+
             {/* Notification Bell */}
             <button
               type="button"
-              onClick={() => setNotifOpen((prev) => !prev)}
+              onClick={() => {
+                setTrashOpen(false);
+                setNotifOpen((prev) => !prev);
+              }}
               aria-label={isBn ? 'নোটিফিকেশন' : 'Notifications'}
               className={`relative min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                 notifOpen
@@ -360,6 +390,41 @@ export const AppShell: React.FC<Props> = ({ children }) => {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 24-Hour Recycle Bin Drawer / Modal */}
+      {trashOpen && (
+        <div className="fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[1px]" onClick={() => setTrashOpen(false)}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="fixed bottom-0 left-0 right-0 sm:bottom-auto sm:top-14 sm:left-auto sm:right-6 sm:w-[460px] max-h-[82vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden"
+          >
+            <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Trash2 className="w-4 h-4 text-teal-600" />
+                <span className="text-sm font-semibold">
+                  {isBn ? 'রিসাইকেল বিন (২৪ ঘণ্টা)' : 'Recycle Bin (24h)'}
+                </span>
+                {trashCount > 0 && (
+                  <span className="text-xs font-mono tabular-nums text-slate-400">
+                    ({trashCount})
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrashOpen(false)}
+                aria-label="Close"
+                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 flex-1 overflow-y-auto">
+              <TrashBinPanel />
             </div>
           </div>
         </div>

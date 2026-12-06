@@ -7,6 +7,11 @@ export interface NativeAppUsageItem {
   lastTimeUsed: number;
 }
 
+export interface InstalledAppItem {
+  appName: string;
+  packageName: string;
+}
+
 export interface NativeCapabilities {
   isNativeAndroid: boolean;
   usageAccessGranted: boolean;
@@ -52,14 +57,16 @@ interface StudyOSNativePluginInterface {
   showFocusOngoingNotification(options: { title: string; body: string }): Promise<{ ok: boolean }>;
   cancelFocusOngoingNotification(): Promise<{ ok: boolean }>;
   consumePendingActionTab(): Promise<{ tab: string }>;
+  getInstalledApps(): Promise<{ apps: InstalledAppItem[] }>;
   setFocusLockState(options: {
     active: boolean;
+    classMode?: boolean;
     blockedApps: string[];
     allowedApps: string[];
     taskTitle?: string;
     unlockUntilMs?: number;
   }): Promise<{ ok: boolean }>;
-  getFocusLockState(): Promise<{ active: boolean; unlockUntilMs?: number; blockedApps: string[]; allowedApps: string[] }>;
+  getFocusLockState(): Promise<{ active: boolean; classMode?: boolean; unlockUntilMs?: number; blockedApps: string[]; allowedApps: string[] }>;
   getNativeCapabilities(): Promise<NativeCapabilities>;
 }
 
@@ -174,8 +181,19 @@ export async function getNativeAppUsageRange(
   }
 }
 
+export async function getInstalledAndroidApps(): Promise<InstalledAppItem[]> {
+  if (!isNativeAndroid()) return [];
+  try {
+    const res = await StudyOSNativePlugin.getInstalledApps();
+    return Array.isArray(res?.apps) ? res.apps : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function pushFocusLockToNative(params: {
   active: boolean;
+  classMode?: boolean;
   blockedApps: string[];
   allowedApps: string[];
   taskTitle?: string;

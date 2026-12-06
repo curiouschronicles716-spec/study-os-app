@@ -797,8 +797,8 @@ export const AnalyticsView: React.FC = () => {
                   const pct = Math.min(100, Math.round((app.total_minutes / maxAppMins) * 100));
                   return (
                     <div key={app.app_name} className="space-y-1 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium truncate">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                        <span className="font-medium leading-snug break-words min-w-0 flex-1">
                           {app.app_name}
                           <span className="text-slate-400 font-normal"> · {app.category} · {app.source}</span>
                         </span>
@@ -837,10 +837,10 @@ export const AnalyticsView: React.FC = () => {
               <p className="text-slate-500 py-6 text-center">{t('noData')}</p>
             ) : (
               focusHistory.map((fs) => (
-                <div key={Number(fs.id)} className="py-2.5 flex justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-medium truncate">{String(fs.task_title || fs.subject_name || 'Focus Session')}</p>
-                    <p className="text-slate-400 font-mono tabular-nums">
+                <div key={Number(fs.id)} className="py-2.5 flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium leading-snug break-words">{String(fs.task_title || fs.subject_name || 'Focus Session')}</p>
+                    <p className="text-slate-400 font-mono tabular-nums mt-0.5">
                       {String(fs.started_at).slice(0, 16).replace('T', ' ')} · {String(fs.outcome)}
                     </p>
                   </div>

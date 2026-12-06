@@ -51380,6 +51380,15 @@ async function getNativeAppUsageRange(days) {
 		};
 	}
 }
+async function getInstalledAndroidApps() {
+	if (!isNativeAndroid()) return [];
+	try {
+		const res = await StudyOSNativePlugin.getInstalledApps();
+		return Array.isArray(res?.apps) ? res.apps : [];
+	} catch {
+		return [];
+	}
+}
 async function pushFocusLockToNative(params) {
 	if (!isNativeAndroid()) return false;
 	try {
@@ -51827,7 +51836,10 @@ function isInsideQuietHours(hhmm, quietStart, quietEnd) {
 	if (quietStart < quietEnd) return hhmm >= quietStart && hhmm < quietEnd;
 	return hhmm >= quietStart || hhmm < quietEnd;
 }
-var FirestoreStore = class {
+var FirestoreStore = class FirestoreStore {
+	static {
+		this.TRASH_RETENTION_MS = 864e5;
+	}
 	constructor(user) {
 		this.lastId = 0;
 		this.settings = { ...DEFAULT_SETTINGS_DOC };
@@ -51855,6 +51867,7 @@ var FirestoreStore = class {
 		this.aiMessages = [];
 		this.aiReports = [];
 		this.motivationEvents = [];
+		this.trashItems = [];
 		this.initPromise = null;
 		this.user = user;
 		this.uid = user.uid;
@@ -51929,7 +51942,7 @@ var FirestoreStore = class {
 		} catch (err) {
 			handleFirestoreError(err, OperationType.WRITE, this.userPath());
 		}
-		const [settingsList, notifPrefsList, notificationsList, subjectsList, chaptersList, topicsList, subtopicsList, journeysList, phasesList, examsList, examItemsList, plansList, tasksList, customPlansList, focusList, usageList, revisionsList, flashcardsList, recallList, mistakesList, resourcesList, aiConvList, aiMsgList, aiReportsList, motivationList] = await Promise.all([
+		const [settingsList, notifPrefsList, notificationsList, subjectsList, chaptersList, topicsList, subtopicsList, journeysList, phasesList, examsList, examItemsList, plansList, tasksList, customPlansList, focusList, usageList, revisionsList, flashcardsList, recallList, mistakesList, resourcesList, aiConvList, aiMsgList, aiReportsList, motivationList, trashList] = await Promise.all([
 			this.listCol("settings"),
 			this.listCol("notificationPrefs"),
 			this.listCol("notifications"),
@@ -51954,7 +51967,8 @@ var FirestoreStore = class {
 			this.listCol("aiConversations"),
 			this.listCol("aiMessages"),
 			this.listCol("aiReports"),
-			this.listCol("motivationEvents")
+			this.listCol("motivationEvents"),
+			this.listCol("trashItems")
 		]);
 		if (settingsList.length > 0) this.settings = {
 			...DEFAULT_SETTINGS_DOC,
@@ -51995,6 +52009,203 @@ var FirestoreStore = class {
 		this.aiMessages = aiMsgList;
 		this.aiReports = aiReportsList;
 		this.motivationEvents = motivationList;
+		this.trashItems = trashList;
+		await this.purgeExpiredTrash();
+	}
+	stripFirestoreMeta(raw) {
+		const clean = {};
+		for (const [k, v] of Object.entries(raw || {})) {
+			if (k === "ownerId" || k === "createdAt" || k === "updatedAt") continue;
+			clean[k] = v;
+		}
+		return clean;
+	}
+	emitTrashUpdated() {
+		if (typeof window === "undefined") return;
+		const now = Date.now();
+		const count = this.trashItems.filter((t) => Number(t.expiresAtMs || 0) > now).length;
+		window.dispatchEvent(new CustomEvent("studyos-trash-updated", { detail: { count } }));
+	}
+	getCollectionArray(colName) {
+		switch (colName) {
+			case "subjects": return this.subjects;
+			case "chapters": return this.chapters;
+			case "topics": return this.topics;
+			case "subtopics": return this.subtopics;
+			case "phases": return this.phases;
+			case "examinations": return this.examinations;
+			case "examSyllabusItems": return this.examSyllabusItems;
+			case "customTargetPlans": return this.customTargetPlans;
+			case "studyPlans": return this.studyPlans;
+			case "studyTasks": return this.studyTasks;
+			case "revisionItems": return this.revisionItems;
+			case "flashcards": return this.flashcards;
+			case "mistakeRecords": return this.mistakeRecords;
+			case "resources": return this.resources;
+			case "aiConversations": return this.aiConversations;
+			case "aiMessages": return this.aiMessages;
+			default: return null;
+		}
+	}
+	async purgeTrashDocMediaAndRemove(trashDoc) {
+		if (trashDoc.itemType === "mistakeRecord" && trashDoc.payload?.imageDataUrl) await deleteMediaBlobsFromRaw(String(trashDoc.payload.imageDataUrl));
+		if (trashDoc.itemType === "resource" && trashDoc.payload?.urlOrPath) await deleteMediaBlobsFromRaw(String(trashDoc.payload.urlOrPath));
+		await this.removeDoc("trashItems", trashDoc.id);
+	}
+	async purgeExpiredTrash() {
+		const now = Date.now();
+		const expired = this.trashItems.filter((t) => Number(t.expiresAtMs || 0) <= now);
+		if (expired.length === 0) return 0;
+		const expiredIds = new Set(expired.map((t) => Number(t.id)));
+		this.trashItems = this.trashItems.filter((t) => !expiredIds.has(Number(t.id)));
+		await Promise.all(expired.map((t) => this.purgeTrashDocMediaAndRemove(t)));
+		this.emitTrashUpdated();
+		return expired.length;
+	}
+	getActiveTrashCount() {
+		const now = Date.now();
+		return this.trashItems.filter((t) => Number(t.expiresAtMs || 0) > now).length;
+	}
+	async moveToTrash(params) {
+		const now = Date.now();
+		const trashId = this.genId();
+		const cleanTitle = (String(params.title || "").trim() || "Deleted Item").slice(0, 280);
+		const cleanSubtitle = String(params.subtitle || "").trim().slice(0, 400);
+		const cleanPayload = this.stripFirestoreMeta(params.originalDoc);
+		const cleanRelated = (params.relatedItems || []).slice(0, 500).map((ri) => ({
+			collection: String(ri.collection),
+			id: Number(ri.id),
+			data: this.stripFirestoreMeta(ri.data)
+		}));
+		const trashDoc = {
+			id: trashId,
+			itemType: params.itemType,
+			sourceCollection: params.sourceCollection,
+			originalId: Number(params.originalDoc.id),
+			title: cleanTitle,
+			subtitle: cleanSubtitle,
+			payload: cleanPayload,
+			relatedItems: cleanRelated,
+			deletedAtMs: now,
+			expiresAtMs: now + FirestoreStore.TRASH_RETENTION_MS
+		};
+		this.trashItems.unshift(trashDoc);
+		await this.putDoc("trashItems", trashId, trashDoc);
+		this.emitTrashUpdated();
+	}
+	async ensureRestoredParentExists(itemType, payload) {
+		if (itemType === "chapter") {
+			const sid = Number(payload.subjectId);
+			if (!this.subjects.some((s) => Number(s.id) === sid)) {
+				const trashedSubj = this.trashItems.find((t) => t.itemType === "subject" && Number(t.originalId) === sid);
+				const subjDoc = trashedSubj?.payload ? {
+					...this.stripFirestoreMeta(trashedSubj.payload),
+					id: sid
+				} : {
+					id: sid,
+					name: this.settings.language === "bn" ? "পুনরুদ্ধারকৃত বিষয়" : "Restored Subject",
+					code: "",
+					color: "#0D9488",
+					sortOrder: this.subjects.length + 1,
+					description: ""
+				};
+				this.subjects.push(subjDoc);
+				await this.putDoc("subjects", sid, subjDoc);
+			}
+		} else if (itemType === "topic") {
+			const cid = Number(payload.chapterId);
+			if (!this.chapters.some((c) => Number(c.id) === cid)) {
+				let chapPayload = null;
+				const trashedChap = this.trashItems.find((t) => t.itemType === "chapter" && Number(t.originalId) === cid);
+				if (trashedChap?.payload) chapPayload = this.stripFirestoreMeta(trashedChap.payload);
+				else for (const t of this.trashItems) if (Array.isArray(t.relatedItems)) {
+					const found = t.relatedItems.find((ri) => ri.collection === "chapters" && Number(ri.id) === cid);
+					if (found?.data) {
+						chapPayload = this.stripFirestoreMeta(found.data);
+						break;
+					}
+				}
+				const fallbackSid = Number(chapPayload?.subjectId || this.subjects[0]?.id || this.genId());
+				await this.ensureRestoredParentExists("chapter", { subjectId: fallbackSid });
+				const chapDoc = chapPayload ? {
+					...chapPayload,
+					id: cid,
+					subjectId: fallbackSid
+				} : {
+					id: cid,
+					subjectId: fallbackSid,
+					name: this.settings.language === "bn" ? "পুনরুদ্ধারকৃত অধ্যায়" : "Restored Chapter",
+					sortOrder: this.chapters.length + 1,
+					description: "",
+					sizeLevel: "medium",
+					difficulty: "medium",
+					progClass: false,
+					progNote: false,
+					progBook1: false,
+					progBook2: false,
+					progPractice: false,
+					progRevCount: 0
+				};
+				this.chapters.push(chapDoc);
+				await this.putDoc("chapters", cid, chapDoc);
+			}
+		} else if (itemType === "phase") {
+			const jid = Number(payload.journeyId);
+			if (!this.journeys.some((j) => Number(j.id) === jid) && this.journeys.length > 0) payload.journeyId = Number(this.journeys[0].id);
+		}
+	}
+	async restoreTrashItem(trashId) {
+		await this.purgeExpiredTrash();
+		const trashDoc = this.trashItems.find((t) => Number(t.id) === trashId);
+		if (!trashDoc) return {
+			status: 404,
+			body: { error: this.settings.language === "bn" ? "আইটেমটি ২৪ ঘণ্টা পার হওয়ায় চিরতরে মুছে গেছে বা পাওয়া যায়নি।" : "Item has expired after 24 hours or was not found." }
+		};
+		const sourceCol = String(trashDoc.sourceCollection);
+		const colArr = this.getCollectionArray(sourceCol);
+		if (!colArr) return {
+			status: 400,
+			body: { error: `Unsupported trash collection: ${sourceCol}` }
+		};
+		const restoredDoc = this.stripFirestoreMeta(trashDoc.payload || {});
+		const origId = Number(trashDoc.originalId || restoredDoc.id);
+		restoredDoc.id = origId;
+		await this.ensureRestoredParentExists(String(trashDoc.itemType), restoredDoc);
+		if (!colArr.some((x) => Number(x.id) === origId)) colArr.push(restoredDoc);
+		await this.putDoc(sourceCol, origId, restoredDoc);
+		const colOrder = {
+			subjects: 1,
+			chapters: 2,
+			topics: 3,
+			subtopics: 4,
+			examSyllabusItems: 5,
+			aiMessages: 6
+		};
+		const related = Array.isArray(trashDoc.relatedItems) ? [...trashDoc.relatedItems].sort((a, b) => (colOrder[String(a.collection)] ?? 99) - (colOrder[String(b.collection)] ?? 99)) : [];
+		for (const ri of related) {
+			const rCol = String(ri.collection || "");
+			const rArr = this.getCollectionArray(rCol);
+			if (!rArr || !ri.data) continue;
+			const rData = this.stripFirestoreMeta(ri.data);
+			const rId = Number(ri.id || rData.id);
+			rData.id = rId;
+			if (rCol === "examSyllabusItems") {
+				if (!this.examinations.some((e) => Number(e.id) === Number(rData.examinationId))) continue;
+			}
+			if (!rArr.some((x) => Number(x.id) === rId)) rArr.push(rData);
+			await this.putDoc(rCol, rId, rData);
+		}
+		this.trashItems = this.trashItems.filter((t) => Number(t.id) !== trashId);
+		await this.removeDoc("trashItems", trashId);
+		this.emitTrashUpdated();
+		return {
+			status: 200,
+			body: {
+				ok: true,
+				itemType: trashDoc.itemType,
+				title: trashDoc.title
+			}
+		};
 	}
 	getSettingsDto() {
 		const s = this.settings;
@@ -53376,13 +53587,51 @@ var FirestoreStore = class {
 		}
 		if (subjMatch && method === "DELETE") {
 			const id = Number(subjMatch[1]);
-			const chapIds = new Set(this.chapters.filter((c) => Number(c.subjectId) === id).map((c) => Number(c.id)));
-			const topicIds = new Set(this.topics.filter((t) => chapIds.has(Number(t.chapterId))).map((t) => Number(t.id)));
+			const target = this.subjects.find((s) => Number(s.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Subject not found" }
+			};
+			const chaps = this.chapters.filter((c) => Number(c.subjectId) === id);
+			const chapIds = new Set(chaps.map((c) => Number(c.id)));
+			const tops = this.topics.filter((t) => chapIds.has(Number(t.chapterId)));
+			const topicIds = new Set(tops.map((t) => Number(t.id)));
+			const subtops = this.subtopics.filter((st) => topicIds.has(Number(st.topicId)));
+			const exItems = this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.subjectId) === id);
+			await this.moveToTrash({
+				itemType: "subject",
+				sourceCollection: "subjects",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: `${target.code ? `${target.code} · ` : ""}${chaps.length} chapters · ${tops.length} topics`,
+				relatedItems: [
+					...chaps.map((c) => ({
+						collection: "chapters",
+						id: Number(c.id),
+						data: c
+					})),
+					...tops.map((t) => ({
+						collection: "topics",
+						id: Number(t.id),
+						data: t
+					})),
+					...subtops.map((st) => ({
+						collection: "subtopics",
+						id: Number(st.id),
+						data: st
+					})),
+					...exItems.map((e) => ({
+						collection: "examSyllabusItems",
+						id: Number(e.id),
+						data: e
+					}))
+				]
+			});
 			await Promise.all([
-				...this.subtopics.filter((st) => topicIds.has(Number(st.topicId))).map((st) => this.removeDoc("subtopics", st.id)),
-				...this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.subjectId) === id).map((e) => this.removeDoc("examSyllabusItems", e.id)),
-				...this.topics.filter((t) => chapIds.has(Number(t.chapterId))).map((t) => this.removeDoc("topics", t.id)),
-				...this.chapters.filter((c) => Number(c.subjectId) === id).map((c) => this.removeDoc("chapters", c.id)),
+				...subtops.map((st) => this.removeDoc("subtopics", st.id)),
+				...exItems.map((e) => this.removeDoc("examSyllabusItems", e.id)),
+				...tops.map((t) => this.removeDoc("topics", t.id)),
+				...chaps.map((c) => this.removeDoc("chapters", c.id)),
 				this.removeDoc("subjects", id)
 			]);
 			this.subtopics = this.subtopics.filter((st) => !topicIds.has(Number(st.topicId)));
@@ -53392,7 +53641,10 @@ var FirestoreStore = class {
 			this.subjects = this.subjects.filter((s) => Number(s.id) !== id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/chapters" && method === "POST") {
@@ -53495,11 +53747,44 @@ var FirestoreStore = class {
 		}
 		if (chapMatch && method === "DELETE") {
 			const id = Number(chapMatch[1]);
-			const topicIds = new Set(this.topics.filter((t) => Number(t.chapterId) === id).map((t) => Number(t.id)));
+			const target = this.chapters.find((c) => Number(c.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Chapter not found" }
+			};
+			const subj = this.subjects.find((s) => Number(s.id) === Number(target.subjectId));
+			const tops = this.topics.filter((t) => Number(t.chapterId) === id);
+			const topicIds = new Set(tops.map((t) => Number(t.id)));
+			const subtops = this.subtopics.filter((st) => topicIds.has(Number(st.topicId)));
+			const exItems = this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.chapterId) === id);
+			await this.moveToTrash({
+				itemType: "chapter",
+				sourceCollection: "chapters",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: [subj?.name, `${tops.length} topics`].filter(Boolean).join(" · "),
+				relatedItems: [
+					...tops.map((t) => ({
+						collection: "topics",
+						id: Number(t.id),
+						data: t
+					})),
+					...subtops.map((st) => ({
+						collection: "subtopics",
+						id: Number(st.id),
+						data: st
+					})),
+					...exItems.map((e) => ({
+						collection: "examSyllabusItems",
+						id: Number(e.id),
+						data: e
+					}))
+				]
+			});
 			await Promise.all([
-				...this.subtopics.filter((st) => topicIds.has(Number(st.topicId))).map((st) => this.removeDoc("subtopics", st.id)),
-				...this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.chapterId) === id).map((e) => this.removeDoc("examSyllabusItems", e.id)),
-				...this.topics.filter((t) => Number(t.chapterId) === id).map((t) => this.removeDoc("topics", t.id)),
+				...subtops.map((st) => this.removeDoc("subtopics", st.id)),
+				...exItems.map((e) => this.removeDoc("examSyllabusItems", e.id)),
+				...tops.map((t) => this.removeDoc("topics", t.id)),
 				this.removeDoc("chapters", id)
 			]);
 			this.subtopics = this.subtopics.filter((st) => !topicIds.has(Number(st.topicId)));
@@ -53508,7 +53793,10 @@ var FirestoreStore = class {
 			this.chapters = this.chapters.filter((c) => Number(c.id) !== id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/topics" && method === "POST") {
@@ -53616,9 +53904,34 @@ var FirestoreStore = class {
 		}
 		if (topicMatch && method === "DELETE") {
 			const id = Number(topicMatch[1]);
+			const target = this.topics.find((t) => Number(t.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Topic not found" }
+			};
+			const chap = this.chapters.find((c) => Number(c.id) === Number(target.chapterId));
+			const subj = chap ? this.subjects.find((s) => Number(s.id) === Number(chap.subjectId)) : void 0;
+			const subtops = this.subtopics.filter((st) => Number(st.topicId) === id);
+			const exItems = this.examSyllabusItems.filter((e) => Number(e.topicId) === id);
+			await this.moveToTrash({
+				itemType: "topic",
+				sourceCollection: "topics",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: [subj?.name, chap?.name].filter(Boolean).join(" › "),
+				relatedItems: [...subtops.map((st) => ({
+					collection: "subtopics",
+					id: Number(st.id),
+					data: st
+				})), ...exItems.map((e) => ({
+					collection: "examSyllabusItems",
+					id: Number(e.id),
+					data: e
+				}))]
+			});
 			await Promise.all([
-				...this.subtopics.filter((st) => Number(st.topicId) === id).map((st) => this.removeDoc("subtopics", st.id)),
-				...this.examSyllabusItems.filter((e) => Number(e.topicId) === id).map((e) => this.removeDoc("examSyllabusItems", e.id)),
+				...subtops.map((st) => this.removeDoc("subtopics", st.id)),
+				...exItems.map((e) => this.removeDoc("examSyllabusItems", e.id)),
 				this.removeDoc("topics", id)
 			]);
 			this.subtopics = this.subtopics.filter((st) => Number(st.topicId) !== id);
@@ -53626,7 +53939,10 @@ var FirestoreStore = class {
 			this.topics = this.topics.filter((t) => Number(t.id) !== id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/syllabus/bulk-import" && method === "POST") {
@@ -53847,11 +54163,26 @@ var FirestoreStore = class {
 		}
 		if (phaseMatch && method === "DELETE") {
 			const id = Number(phaseMatch[1]);
+			const target = this.phases.find((p) => Number(p.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Phase not found" }
+			};
+			await this.moveToTrash({
+				itemType: "phase",
+				sourceCollection: "phases",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: `${target.startDate} → ${target.endDate}`
+			});
 			this.phases = this.phases.filter((p) => Number(p.id) !== id);
 			await this.removeDoc("phases", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/examinations" && method === "POST") {
@@ -54021,12 +54352,33 @@ var FirestoreStore = class {
 		}
 		if (examMatch && method === "DELETE") {
 			const id = Number(examMatch[1]);
-			await Promise.all([...this.examSyllabusItems.filter((i) => Number(i.examinationId) === id).map((i) => this.removeDoc("examSyllabusItems", i.id)), this.removeDoc("examinations", id)]);
+			const target = this.examinations.find((e) => Number(e.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Exam not found" }
+			};
+			const exItems = this.examSyllabusItems.filter((i) => Number(i.examinationId) === id);
+			await this.moveToTrash({
+				itemType: "examination",
+				sourceCollection: "examinations",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: [target.category, target.examDate].filter(Boolean).join(" · "),
+				relatedItems: exItems.map((i) => ({
+					collection: "examSyllabusItems",
+					id: Number(i.id),
+					data: i
+				}))
+			});
+			await Promise.all([...exItems.map((i) => this.removeDoc("examSyllabusItems", i.id)), this.removeDoc("examinations", id)]);
 			this.examSyllabusItems = this.examSyllabusItems.filter((i) => Number(i.examinationId) !== id);
 			this.examinations = this.examinations.filter((e) => Number(e.id) !== id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/custom-plans" && method === "GET") return {
@@ -54101,11 +54453,26 @@ var FirestoreStore = class {
 		}
 		if (cpMatch && method === "DELETE") {
 			const id = Number(cpMatch[1]);
+			const target = this.customTargetPlans.find((p) => Number(p.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Custom plan not found" }
+			};
+			await this.moveToTrash({
+				itemType: "customTargetPlan",
+				sourceCollection: "customTargetPlans",
+				originalDoc: target,
+				title: String(target.name),
+				subtitle: [target.durationLabel, target.targetDate].filter(Boolean).join(" · ")
+			});
 			this.customTargetPlans = this.customTargetPlans.filter((p) => Number(p.id) !== id);
 			await this.removeDoc("customTargetPlans", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/plans" && method === "GET") {
@@ -54288,11 +54655,31 @@ var FirestoreStore = class {
 		}
 		if (taskMatch && method === "DELETE") {
 			const id = Number(taskMatch[1]);
+			const target = this.studyTasks.find((t) => Number(t.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Task not found" }
+			};
+			const subj = this.subjects.find((s) => Number(s.id) === Number(target.subjectId));
+			await this.moveToTrash({
+				itemType: "studyTask",
+				sourceCollection: "studyTasks",
+				originalDoc: target,
+				title: String(target.title),
+				subtitle: [
+					subj?.name,
+					target.taskDate,
+					target.timeBlock
+				].filter(Boolean).join(" · ")
+			});
 			this.studyTasks = this.studyTasks.filter((t) => Number(t.id) !== id);
 			await this.removeDoc("studyTasks", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/recovery/debt" && method === "GET") {
@@ -54405,6 +54792,18 @@ var FirestoreStore = class {
 				Object.assign(task, patch);
 				await this.patchDoc("studyTasks", id, patch);
 			} else if (action === "remove") {
+				const subj = this.subjects.find((s) => Number(s.id) === Number(task.subjectId));
+				await this.moveToTrash({
+					itemType: "studyTask",
+					sourceCollection: "studyTasks",
+					originalDoc: task,
+					title: String(task.title),
+					subtitle: [
+						subj?.name,
+						task.taskDate,
+						task.timeBlock
+					].filter(Boolean).join(" · ")
+				});
 				this.studyTasks = this.studyTasks.filter((t) => Number(t.id) !== id);
 				await this.removeDoc("studyTasks", id);
 			}
@@ -54793,11 +55192,29 @@ var FirestoreStore = class {
 		const revMatch = pathname.match(/^\/revisions\/(\d+)$/);
 		if (revMatch && method === "DELETE") {
 			const id = Number(revMatch[1]);
+			const target = this.revisionItems.find((r) => Number(r.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Revision item not found" }
+			};
+			const tp = this.topics.find((t) => Number(t.id) === Number(target.topicId));
+			const ch = tp ? this.chapters.find((c) => Number(c.id) === Number(tp.chapterId)) : void 0;
+			const sb = ch ? this.subjects.find((s) => Number(s.id) === Number(ch.subjectId)) : void 0;
+			await this.moveToTrash({
+				itemType: "revisionItem",
+				sourceCollection: "revisionItems",
+				originalDoc: target,
+				title: String(tp?.name || `Revision #${id}`),
+				subtitle: [sb?.name, target.scheduledDate].filter(Boolean).join(" · ")
+			});
 			this.revisionItems = this.revisionItems.filter((r) => Number(r.id) !== id);
 			await this.removeDoc("revisionItems", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/flashcards" && method === "GET") {
@@ -54940,11 +55357,33 @@ var FirestoreStore = class {
 		}
 		if (fcMatch && method === "DELETE") {
 			const id = Number(fcMatch[1]);
+			const target = this.flashcards.find((f) => Number(f.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Flashcard not found" }
+			};
+			const tp = target.topicId ? this.topics.find((t) => Number(t.id) === Number(target.topicId)) : void 0;
+			const ch = target.chapterId ? this.chapters.find((c) => Number(c.id) === Number(target.chapterId)) : void 0;
+			const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : void 0;
+			await this.moveToTrash({
+				itemType: "flashcard",
+				sourceCollection: "flashcards",
+				originalDoc: target,
+				title: String(target.question).slice(0, 200),
+				subtitle: [
+					sb?.name,
+					ch?.name,
+					tp?.name
+				].filter(Boolean).join(" › ")
+			});
 			this.flashcards = this.flashcards.filter((f) => Number(f.id) !== id);
 			await this.removeDoc("flashcards", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/recall/sessions" && method === "POST") {
@@ -55088,12 +55527,30 @@ var FirestoreStore = class {
 		if (mistakeMatch && method === "DELETE") {
 			const id = Number(mistakeMatch[1]);
 			const target = this.mistakeRecords.find((m) => Number(m.id) === id);
-			if (target?.imageDataUrl) await deleteMediaBlobsFromRaw(String(target.imageDataUrl));
+			if (!target) return {
+				status: 404,
+				body: { error: "Mistake record not found" }
+			};
+			const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : void 0;
+			await this.moveToTrash({
+				itemType: "mistakeRecord",
+				sourceCollection: "mistakeRecords",
+				originalDoc: target,
+				title: String(target.questionText).slice(0, 200),
+				subtitle: [
+					sb?.name,
+					target.category,
+					target.mistakeDate
+				].filter(Boolean).join(" · ")
+			});
 			this.mistakeRecords = this.mistakeRecords.filter((m) => Number(m.id) !== id);
 			await this.removeDoc("mistakeRecords", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/resources" && method === "GET") {
@@ -55178,12 +55635,26 @@ var FirestoreStore = class {
 		if (resMatch && method === "DELETE") {
 			const id = Number(resMatch[1]);
 			const target = this.resources.find((r) => Number(r.id) === id);
-			if (target?.urlOrPath) await deleteMediaBlobsFromRaw(String(target.urlOrPath));
+			if (!target) return {
+				status: 404,
+				body: { error: "Resource not found" }
+			};
+			const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : void 0;
+			await this.moveToTrash({
+				itemType: "resource",
+				sourceCollection: "resources",
+				originalDoc: target,
+				title: String(target.title),
+				subtitle: [sb?.name, target.resourceType].filter(Boolean).join(" · ")
+			});
 			this.resources = this.resources.filter((r) => Number(r.id) !== id);
 			await this.removeDoc("resources", id);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/analytics/overview" && method === "GET") {
@@ -55268,12 +55739,33 @@ var FirestoreStore = class {
 		const convDelMatch = pathname.match(/^\/ai\/conversations\/(\d+)$/);
 		if (convDelMatch && method === "DELETE") {
 			const convId = Number(convDelMatch[1]);
-			await Promise.all([...this.aiMessages.filter((m) => Number(m.conversationId) === convId).map((m) => this.removeDoc("aiMessages", m.id)), this.removeDoc("aiConversations", convId)]);
+			const target = this.aiConversations.find((c) => Number(c.id) === convId);
+			if (!target) return {
+				status: 404,
+				body: { error: "Conversation not found" }
+			};
+			const msgs = this.aiMessages.filter((m) => Number(m.conversationId) === convId);
+			await this.moveToTrash({
+				itemType: "aiConversation",
+				sourceCollection: "aiConversations",
+				originalDoc: target,
+				title: String(target.title),
+				subtitle: `${msgs.length} messages`,
+				relatedItems: msgs.map((m) => ({
+					collection: "aiMessages",
+					id: Number(m.id),
+					data: m
+				}))
+			});
+			await Promise.all([...msgs.map((m) => this.removeDoc("aiMessages", m.id)), this.removeDoc("aiConversations", convId)]);
 			this.aiMessages = this.aiMessages.filter((m) => Number(m.conversationId) !== convId);
 			this.aiConversations = this.aiConversations.filter((c) => Number(c.id) !== convId);
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					movedToTrash: true
+				}
 			};
 		}
 		if (pathname === "/ai/apply-audit-action" && method === "POST") {
@@ -55469,6 +55961,11 @@ var FirestoreStore = class {
 				this.studyTasks = [];
 				this.studyPlans = [];
 			} else {
+				await Promise.all([
+					...this.mistakeRecords.filter((m) => m.imageDataUrl).map((m) => deleteMediaBlobsFromRaw(String(m.imageDataUrl))),
+					...this.resources.filter((r) => r.urlOrPath).map((r) => deleteMediaBlobsFromRaw(String(r.urlOrPath))),
+					...this.trashItems.map((t) => this.purgeTrashDocMediaAndRemove(t))
+				]);
 				await this.clearCollections([
 					"motivationEvents",
 					"resources",
@@ -55492,7 +55989,8 @@ var FirestoreStore = class {
 					"aiReports",
 					"aiMessages",
 					"aiConversations",
-					"notifications"
+					"notifications",
+					"trashItems"
 				]);
 				this.motivationEvents = [];
 				this.resources = [];
@@ -55517,7 +56015,60 @@ var FirestoreStore = class {
 				this.aiMessages = [];
 				this.aiConversations = [];
 				this.notifications = [];
+				this.trashItems = [];
+				this.emitTrashUpdated();
 			}
+			return {
+				status: 200,
+				body: { ok: true }
+			};
+		}
+		if (pathname === "/trash" && method === "GET") {
+			await this.purgeExpiredTrash();
+			const now = Date.now();
+			const items = [...this.trashItems].filter((t) => Number(t.expiresAtMs || 0) > now).sort((a, b) => Number(b.deletedAtMs || 0) - Number(a.deletedAtMs || 0)).map((t) => ({
+				id: Number(t.id),
+				item_type: String(t.itemType),
+				source_collection: String(t.sourceCollection),
+				original_id: Number(t.originalId),
+				title: String(t.title),
+				subtitle: String(t.subtitle || ""),
+				related_count: Array.isArray(t.relatedItems) ? t.relatedItems.length : 0,
+				deleted_at_ms: Number(t.deletedAtMs),
+				expires_at_ms: Number(t.expiresAtMs),
+				remaining_ms: Math.max(0, Number(t.expiresAtMs) - now)
+			}));
+			return {
+				status: 200,
+				body: {
+					items,
+					count: items.length
+				}
+			};
+		}
+		const trashRestoreMatch = pathname.match(/^\/trash\/(\d+)\/restore$/);
+		if (trashRestoreMatch && method === "POST") return this.restoreTrashItem(Number(trashRestoreMatch[1]));
+		const trashDelMatch = pathname.match(/^\/trash\/(\d+)$/);
+		if (trashDelMatch && method === "DELETE") {
+			const trashId = Number(trashDelMatch[1]);
+			const target = this.trashItems.find((t) => Number(t.id) === trashId);
+			if (!target) return {
+				status: 404,
+				body: { error: "Trash item not found" }
+			};
+			this.trashItems = this.trashItems.filter((t) => Number(t.id) !== trashId);
+			await this.purgeTrashDocMediaAndRemove(target);
+			this.emitTrashUpdated();
+			return {
+				status: 200,
+				body: { ok: true }
+			};
+		}
+		if (pathname === "/trash" && method === "DELETE") {
+			const all = [...this.trashItems];
+			this.trashItems = [];
+			await Promise.all(all.map((t) => this.purgeTrashDocMediaAndRemove(t)));
+			this.emitTrashUpdated();
 			return {
 				status: 200,
 				body: { ok: true }
@@ -80537,6 +81088,9 @@ var activeStore = null;
 function setActiveFirestoreStore(store) {
 	activeStore = store;
 }
+function getActiveFirestoreStore() {
+	return activeStore;
+}
 function jsonResponse(body, status = 200) {
 	return new Response(JSON.stringify(body), {
 		status,
@@ -80746,6 +81300,8 @@ var AppProvider = ({ user, children }) => {
 		batteryOptimizationIgnored: true
 	}));
 	const [actionFeedback, setActionFeedback] = (0, import_react.useState)(null);
+	const [trashCount, setTrashCount] = (0, import_react.useState)(0);
+	const [trashOpen, setTrashOpen] = (0, import_react.useState)(false);
 	const wakeLockRef = (0, import_react.useRef)(null);
 	const hiddenAtRef = (0, import_react.useRef)(null);
 	const targetNotifiedSessionRef = (0, import_react.useRef)(null);
@@ -80788,6 +81344,7 @@ var AppProvider = ({ user, children }) => {
 				...DEFAULT_SETTINGS,
 				...store.getSettingsDto()
 			});
+			setTrashCount(store.getActiveTrashCount());
 			setStoreReady(true);
 		}).catch((err) => {
 			if (cancelled) return;
@@ -80798,6 +81355,35 @@ var AppProvider = ({ user, children }) => {
 			setActiveFirestoreStore(null);
 		};
 	}, [user]);
+	const refreshTrashCount = (0, import_react.useCallback)(async () => {
+		const store = getActiveFirestoreStore();
+		if (!store) return;
+		try {
+			await store.purgeExpiredTrash();
+			setTrashCount(store.getActiveTrashCount());
+		} catch {}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		if (!storeReady) return;
+		const onTrashUpdated = (ev) => {
+			const detail = ev.detail;
+			if (typeof detail?.count === "number") setTrashCount(detail.count);
+			else refreshTrashCount();
+		};
+		const checkExpiry = () => {
+			refreshTrashCount();
+		};
+		window.addEventListener("studyos-trash-updated", onTrashUpdated);
+		window.addEventListener("focus", checkExpiry);
+		document.addEventListener("visibilitychange", checkExpiry);
+		const interval = window.setInterval(checkExpiry, 6e4);
+		return () => {
+			window.removeEventListener("studyos-trash-updated", onTrashUpdated);
+			window.removeEventListener("focus", checkExpiry);
+			document.removeEventListener("visibilitychange", checkExpiry);
+			window.clearInterval(interval);
+		};
+	}, [storeReady, refreshTrashCount]);
 	(0, import_react.useEffect)(() => {
 		if (!storeReady) return;
 		try {
@@ -81107,12 +81693,13 @@ var AppProvider = ({ user, children }) => {
 	]);
 	(0, import_react.useEffect)(() => {
 		if (!isNativeAndroid()) return;
-		const wantsLock = Boolean(activeFocus && activeFocus.isRunning && !activeFocus.classMode && (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1));
+		const wantsLock = Boolean(activeFocus && activeFocus.isRunning && (activeFocus.classMode || activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1));
 		const inBreakWithUnlock = Boolean(activeFocus?.isBreak && settings.unlock_during_breaks === 1);
 		const nativeActive = wantsLock && (!activeFocus?.isBreak || inBreakWithUnlock);
 		const unlockUntilMs = inBreakWithUnlock ? activeFocus?.breakEndsAtMs ?? 0 : 0;
 		pushFocusLockToNative({
 			active: nativeActive,
+			classMode: Boolean(activeFocus?.classMode),
 			blockedApps: parseJsonStringArray(settings.blocked_apps_json),
 			allowedApps: parseJsonStringArray(settings.allowed_apps_json),
 			taskTitle: activeFocus?.taskTitle || "",
@@ -81141,8 +81728,8 @@ var AppProvider = ({ user, children }) => {
 			cancelNativeNotification(BREAK_OVER_ALARM_ID);
 			return;
 		}
-		const bodyText = activeFocus.isBreak ? settings.language === "bn" ? "বিরতি চলছে — সময় শেষ হলে অ্যাপ লক স্বয়ংক্রিয়ভাবে চালু হবে" : "Break active — App Lock auto-resumes when break ends" : !activeFocus.isRunning ? settings.language === "bn" ? "ফোকাস সেশন পজ করা আছে" : "Focus session paused" : activeFocus.classMode ? settings.language === "bn" ? "ক্লাস মোড চালু — ব্যাকগ্রাউন্ড টাইমার চলছে" : "Class Mode ON — background timer running" : settings.language === "bn" ? "ফোকাস মোড ও অ্যাপ লক চালু আছে" : "Focus Mode & App Lock active";
-		const wantsLock = Boolean(activeFocus.isRunning && !activeFocus.classMode && (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1));
+		const bodyText = activeFocus.isBreak ? settings.language === "bn" ? "বিরতি চলছে — সময় শেষ হলে অ্যাপ লক স্বয়ংক্রিয়ভাবে চালু হবে" : "Break active — App Lock auto-resumes when break ends" : !activeFocus.isRunning ? settings.language === "bn" ? "ফোকাস সেশন পজ করা আছে" : "Focus session paused" : activeFocus.classMode ? settings.language === "bn" ? "ক্লাস মোড চালু — শুধুমাত্র অনুমোদিত অ্যাপ চলবে" : "Class Mode ON — Only selected allowed apps permitted" : settings.language === "bn" ? "ফোকাস মোড ও অ্যাপ লক চালু আছে" : "Focus Mode & App Lock active";
+		const wantsLock = Boolean(activeFocus.isRunning && (activeFocus.classMode || activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1));
 		const inBreakWithUnlock = Boolean(activeFocus.isBreak && settings.unlock_during_breaks === 1);
 		if (!(wantsLock && (!activeFocus.isBreak || inBreakWithUnlock))) showNativeFocusOngoingNotification(activeFocus.taskTitle, bodyText);
 		if (activeFocus.isBreak && activeFocus.breakEndsAtMs && activeFocus.breakEndsAtMs > Date.now() + 2e3) {
@@ -81508,7 +82095,7 @@ var AppProvider = ({ user, children }) => {
 			...prev,
 			classMode: nextClassMode
 		} : null);
-		showActionFeedback(nextClassMode ? settings.language === "bn" ? "ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে, কোনো অ্যালার্ট বা ব্লক হবে না।" : "Class Mode ON — timer keeps counting across other apps with no alerts or blocking." : settings.language === "bn" ? "ক্লাস মোড বন্ধ — স্বাভাবিক অ্যাপ লক সক্রিয় হয়েছে।" : "Class Mode OFF — standard Focus Lock active.", "info");
+		showActionFeedback(nextClassMode ? settings.language === "bn" ? "ক্লাস মোড চালু — এখন শুধুমাত্র আপনার নির্বাচিত অনুমোদিত অ্যাপগুলোই চলবে, বাকি সব অ্যাপ ব্লক থাকবে।" : "Class Mode ON — ONLY your selected allowed apps can open; all other apps are blocked." : settings.language === "bn" ? "ক্লাস মোড বন্ধ — স্বাভাবিক ফোকাস লক সক্রিয় হয়েছে।" : "Class Mode OFF — standard Focus Lock active.", "info");
 	}, [
 		activeFocus,
 		settings.language,
@@ -81699,7 +82286,11 @@ var AppProvider = ({ user, children }) => {
 			syncNativeAppUsage,
 			actionFeedback,
 			showActionFeedback,
-			dismissActionFeedback
+			dismissActionFeedback,
+			trashCount,
+			trashOpen,
+			setTrashOpen,
+			refreshTrashCount
 		},
 		children
 	});
@@ -81709,6 +82300,53 @@ function useApp() {
 	if (!ctx) throw new Error("useApp must be used inside AppProvider");
 	return ctx;
 }
+// src/components/FormattedStudyText.tsx
+var ARROW_TOKEN_RE = /((?:⇌|→)\[[^\]]*\])/g;
+var ARROW_PARSE_RE = /^([⇌→])\[([^\]]*)\]$/;
+var FormattedStudyText = ({ text, className = "" }) => {
+	const safeText = String(text ?? "");
+	if (!safeText) return null;
+	const parts = safeText.split(ARROW_TOKEN_RE);
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+		className: `whitespace-pre-wrap break-words ${className}`,
+		children: parts.map((part, idx) => {
+			if (!part) return null;
+			const match = part.match(ARROW_PARSE_RE);
+			if (!match) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: part }, idx);
+			const arrow = match[1];
+			const inner = match[2];
+			const pipeIdx = inner.indexOf("|");
+			const above = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).trim();
+			const below = (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : "").trim();
+			if (!above && !below) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: arrow }, idx);
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+				className: "inline-flex flex-col items-center justify-center align-middle mx-1 px-0.5 leading-none",
+				children: [
+					above ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[0.72em] font-medium leading-[1.1] whitespace-nowrap",
+						children: above
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[0.55em] leading-[0.8] opacity-0 select-none",
+						"aria-hidden": "true",
+						children: "·"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[1.08em] leading-[0.85] font-normal select-none",
+						children: arrow
+					}),
+					below ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[0.72em] font-medium leading-[1.1] whitespace-nowrap",
+						children: below
+					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "text-[0.55em] leading-[0.8] opacity-0 select-none",
+						"aria-hidden": "true",
+						children: "·"
+					})
+				]
+			}, idx);
+		})
+	});
+};
 // src/components/MathChemKeyboard.tsx
 var KEY_GROUPS = {
 	powers: {
@@ -81904,9 +82542,42 @@ var KEY_GROUPS = {
 		}]
 	}
 };
+var QUICK_REACTION_CONDITIONS = [
+	"Δ",
+	"hν",
+	"Fe",
+	"Pt",
+	"Ni",
+	"V₂O₅",
+	"H⁺",
+	"OH⁻",
+	"°C",
+	"atm"
+];
 var MathChemKeyboard = ({ isBn, fieldLabel, onInsert, onBackspace, onClose }) => {
 	const [tab, setTab] = (0, import_react.useState)("powers");
+	const [arrowSymbol, setArrowSymbol] = (0, import_react.useState)("⇌");
+	const [arrowTop, setArrowTop] = (0, import_react.useState)("");
+	const [arrowBottom, setArrowBottom] = (0, import_react.useState)("");
+	const [activeArrowSlot, setActiveArrowSlot] = (0, import_react.useState)("top");
 	const activeGroup = KEY_GROUPS[tab];
+	const buildReactionArrowToken = () => {
+		const top = arrowTop.trim().replace(/[\[\]|]/g, "");
+		const bottom = arrowBottom.trim().replace(/[\[\]|]/g, "");
+		if (!top && !bottom) return arrowSymbol;
+		if (top && !bottom) return `${arrowSymbol}[${top}]`;
+		return `${arrowSymbol}[${top}|${bottom}]`;
+	};
+	const handleInsertReactionArrow = () => {
+		onInsert(buildReactionArrowToken());
+		setArrowTop("");
+		setArrowBottom("");
+	};
+	const appendConditionToSlot = (chip) => {
+		if (activeArrowSlot === "top") setArrowTop((prev) => prev ? `${prev}${chip === "°C" || chip === "atm" ? chip : ` ${chip}`}` : chip);
+		else setArrowBottom((prev) => prev ? `${prev}${chip === "°C" || chip === "atm" ? chip : ` ${chip}`}` : chip);
+	};
+	const previewToken = buildReactionArrowToken();
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 		className: "fixed bottom-0 inset-x-0 z-[80] flex justify-center px-2 pb-2 sm:pb-3 pointer-events-none",
 		role: "region",
@@ -81975,9 +82646,81 @@ var MathChemKeyboard = ({ isBn, fieldLabel, onInsert, onBackspace, onClose }) =>
 						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: fieldLabel })
 					]
 				}),
-				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-					className: "p-2.5 sm:p-3 max-h-[38vh] overflow-y-auto space-y-2.5",
-					children: activeGroup.sections.map((sec, sIdx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "p-2.5 sm:p-3 max-h-[42vh] overflow-y-auto space-y-2.5",
+					children: [tab === "chem" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl border border-teal-200 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/25 p-2.5 space-y-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[11px] font-semibold text-teal-800 dark:text-teal-300",
+									children: isBn ? "⇌ / → তীরের উপরে ও নিচে লিখুন" : "Write Above & Below ⇌ / → Arrow"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "flex items-center gap-1",
+									children: ["⇌", "→"].map((sym) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										tabIndex: -1,
+										onMouseDown: (e) => e.preventDefault(),
+										onClick: () => setArrowSymbol(sym),
+										className: `min-h-[28px] px-2.5 rounded-lg text-sm font-mono font-bold border cursor-pointer ${arrowSymbol === sym ? "bg-teal-600 border-teal-600 text-white" : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"}`,
+										children: sym
+									}, sym))
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									value: arrowTop,
+									onFocus: () => setActiveArrowSlot("top"),
+									onMouseDown: (e) => e.stopPropagation(),
+									onChange: (e) => setArrowTop(e.target.value),
+									placeholder: isBn ? "উপরে (যেমন: 450°C, Δ, hν)" : "Above (e.g. 450°C, Δ, hν)",
+									className: "w-full min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "text",
+									value: arrowBottom,
+									onFocus: () => setActiveArrowSlot("bottom"),
+									onMouseDown: (e) => e.stopPropagation(),
+									onChange: (e) => setArrowBottom(e.target.value),
+									placeholder: isBn ? "নিচে (যেমন: Fe, Pt, 200 atm)" : "Below (e.g. Fe, Pt, 200 atm)",
+									className: "w-full min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex flex-wrap items-center gap-1",
+								children: QUICK_REACTION_CONDITIONS.map((chip) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									tabIndex: -1,
+									onMouseDown: (e) => e.preventDefault(),
+									onClick: () => appendConditionToSlot(chip),
+									className: "min-h-[26px] px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-mono text-slate-700 dark:text-slate-200 hover:border-teal-500 cursor-pointer",
+									children: chip
+								}, chip))
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between gap-2 pt-0.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-[10px] text-slate-400",
+										children: isBn ? "প্রিভিউ:" : "Preview:"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, {
+										text: previewToken,
+										className: "font-medium"
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									tabIndex: -1,
+									onMouseDown: (e) => e.preventDefault(),
+									onClick: handleInsertReactionArrow,
+									className: "min-h-[34px] px-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "বিক্রিয়া তীর যোগ করুন" : "Insert Reaction Arrow" })]
+								})]
+							})
+						]
+					}), activeGroup.sections.map((sec, sIdx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "space-y-1.5",
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 							className: "text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-0.5",
@@ -81993,7 +82736,7 @@ var MathChemKeyboard = ({ isBn, fieldLabel, onInsert, onBackspace, onClose }) =>
 								children: token
 							}, token))
 						})]
-					}, sIdx))
+					}, sIdx))]
 				})
 			]
 		})
@@ -82709,9 +83452,298 @@ var OfflineIndicator = ({ message }) => {
 		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(WifiOff, { className: "w-3.5 h-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: message })]
 	});
 };
+// src/utils/safeFetch.ts
+async function safeFetch(input, init) {
+	try {
+		return await apiFetch(input, init);
+	} catch {
+		if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+		await new Promise((resolve) => window.setTimeout(resolve, 600));
+		try {
+			return await apiFetch(input, init);
+		} catch {
+			return null;
+		}
+	}
+}
+async function safeReadJson(res, fallback) {
+	let rawText = "";
+	try {
+		rawText = await res.text();
+	} catch {
+		if (fallback !== void 0) return fallback;
+		throw new Error(`Could not read server response (${res.status})`);
+	}
+	const trimmed = rawText.trim();
+	if (!trimmed) {
+		if (fallback !== void 0) return fallback;
+		if (!res.ok) throw new Error(`Server returned empty response (${res.status}). Please try again.`);
+		return {};
+	}
+	try {
+		return JSON.parse(trimmed);
+	} catch {
+		if (fallback !== void 0) return fallback;
+		throw new Error(`Unexpected response from server (${res.status}). Please try again.`);
+	}
+}
+// src/components/TrashBinPanel.tsx
+var TYPE_LABELS = {
+	subject: {
+		bn: "বিষয়",
+		en: "Subject"
+	},
+	chapter: {
+		bn: "অধ্যায়",
+		en: "Chapter"
+	},
+	topic: {
+		bn: "টপিক",
+		en: "Topic"
+	},
+	subtopic: {
+		bn: "সাবটপিক",
+		en: "Subtopic"
+	},
+	phase: {
+		bn: "একাডেমিক ফেজ",
+		en: "Phase"
+	},
+	examination: {
+		bn: "পরীক্ষা",
+		en: "Exam"
+	},
+	customTargetPlan: {
+		bn: "এক্সাম প্ল্যান",
+		en: "Target Plan"
+	},
+	studyPlan: {
+		bn: "স্টাডি প্ল্যান",
+		en: "Study Plan"
+	},
+	studyTask: {
+		bn: "টাস্ক",
+		en: "Study Task"
+	},
+	revisionItem: {
+		bn: "রিভিশন",
+		en: "Revision"
+	},
+	flashcard: {
+		bn: "ফ্ল্যাশকার্ড",
+		en: "Flashcard"
+	},
+	mistakeRecord: {
+		bn: "ভুলের খাতা",
+		en: "Mistake"
+	},
+	resource: {
+		bn: "রিসোর্স",
+		en: "Resource"
+	},
+	aiConversation: {
+		bn: "AI চ্যাট",
+		en: "AI Chat"
+	}
+};
+function formatRemaining(ms, isBn) {
+	const totalMins = Math.floor(Math.max(0, ms) / 6e4);
+	const hrs = Math.floor(totalMins / 60);
+	const mins = totalMins % 60;
+	if (hrs <= 0 && mins <= 0) return isBn ? "১ মিনিটের কম বাকি" : "<1m left";
+	if (hrs <= 0) return isBn ? `${mins} মি. বাকি` : `${mins}m left`;
+	return isBn ? `${hrs} ঘ. ${mins} মি. বাকি` : `${hrs}h ${mins}m left`;
+}
+var TrashBinPanel = ({ compact = false }) => {
+	const { language, dataVersion, bumpDataVersion, showActionFeedback, refreshTrashCount } = useApp();
+	const isBn = language === "bn";
+	const [items, setItems] = (0, import_react.useState)([]);
+	const [loading, setLoading] = (0, import_react.useState)(true);
+	const [busyId, setBusyId] = (0, import_react.useState)(null);
+	const [confirmEmpty, setConfirmEmpty] = (0, import_react.useState)(false);
+	const [nowMs, setNowMs] = (0, import_react.useState)(() => Date.now());
+	const loadTrash = (0, import_react.useCallback)(async () => {
+		try {
+			const res = await apiFetch("/api/trash");
+			if (res.ok) {
+				const data = await safeReadJson(res, {});
+				setItems(Array.isArray(data.items) ? data.items : []);
+			}
+		} catch {} finally {
+			setLoading(false);
+		}
+	}, []);
+	(0, import_react.useEffect)(() => {
+		loadTrash();
+	}, [loadTrash, dataVersion]);
+	(0, import_react.useEffect)(() => {
+		const onTrashChanged = () => {
+			loadTrash();
+		};
+		window.addEventListener("studyos-trash-updated", onTrashChanged);
+		return () => window.removeEventListener("studyos-trash-updated", onTrashChanged);
+	}, [loadTrash]);
+	(0, import_react.useEffect)(() => {
+		const timer = window.setInterval(() => {
+			const now = Date.now();
+			setNowMs(now);
+			if (items.some((item) => item.expires_at_ms <= now)) loadTrash();
+		}, 3e4);
+		return () => window.clearInterval(timer);
+	}, [items, loadTrash]);
+	const handleRestore = async (item) => {
+		setBusyId(item.id);
+		try {
+			const res = await apiFetch(`/api/trash/${item.id}/restore`, { method: "POST" });
+			const out = await safeReadJson(res, {});
+			if (!res.ok) throw new Error(out.error || "Restore failed");
+			await loadTrash();
+			await refreshTrashCount();
+			bumpDataVersion();
+			showActionFeedback(isBn ? `পুনরুদ্ধার সম্পন্ন হয়েছে: ${item.title}` : `Restored: ${item.title}`, "success");
+		} catch (err) {
+			showActionFeedback(err.message, "error");
+			await loadTrash();
+		} finally {
+			setBusyId(null);
+		}
+	};
+	const handlePermanentDelete = async (item) => {
+		setBusyId(item.id);
+		try {
+			if (!(await apiFetch(`/api/trash/${item.id}`, { method: "DELETE" })).ok) throw new Error("Delete failed");
+			await loadTrash();
+			await refreshTrashCount();
+			showActionFeedback(isBn ? `চিরতরে মুছে ফেলা হয়েছে: ${item.title}` : `Permanently deleted: ${item.title}`, "info");
+		} catch (err) {
+			showActionFeedback(err.message, "error");
+		} finally {
+			setBusyId(null);
+		}
+	};
+	const handleEmptyTrash = async () => {
+		setBusyId(-1);
+		try {
+			if (!(await apiFetch("/api/trash", { method: "DELETE" })).ok) throw new Error("Empty trash failed");
+			setConfirmEmpty(false);
+			setItems([]);
+			await refreshTrashCount();
+			showActionFeedback(isBn ? "রিসাইকেল বিন খালি করা হয়েছে।" : "Recycle Bin emptied.", "info");
+		} catch (err) {
+			showActionFeedback(err.message, "error");
+		} finally {
+			setBusyId(null);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-3",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex flex-wrap items-center justify-between gap-2",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-xs text-slate-500 dark:text-slate-400",
+				children: isBn ? "ডিলিট করা সব ডেটা এখানে ২৪ ঘণ্টা পর্যন্ত থাকবে, এরপর স্বয়ংক্রিয়ভাবে চিরতরে মুছে যাবে।" : "Deleted items stay here for 24 hours before being permanently deleted automatically."
+			}), items.length > 0 && (confirmEmpty ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex items-center gap-1.5 text-xs",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					disabled: busyId === -1,
+					onClick: handleEmptyTrash,
+					className: "px-2.5 py-1.5 rounded-lg bg-rose-600 text-white font-medium cursor-pointer disabled:opacity-50",
+					children: isBn ? "সব চিরতরে মুছুন" : "Delete All Forever"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+					type: "button",
+					onClick: () => setConfirmEmpty(false),
+					className: "px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer",
+					children: isBn ? "বাতিল" : "Cancel"
+				})]
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+				type: "button",
+				onClick: () => setConfirmEmpty(true),
+				className: "px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer shrink-0",
+				children: isBn ? "সব খালি করুন" : "Empty Bin"
+			}))]
+		}), loading ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "py-8 text-center text-xs text-slate-400",
+			children: isBn ? "লোড হচ্ছে..." : "Loading..."
+		}) : items.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "py-8 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 space-y-1.5",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-6 h-6 text-slate-300 dark:text-slate-600 mx-auto" }),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs font-medium text-slate-500",
+					children: isBn ? "রিসাইকেল বিন খালি আছে" : "Recycle Bin is empty"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-[11px] text-slate-400",
+					children: isBn ? "কোনো কিছু ডিলিট করলে ২৪ ঘণ্টা পর্যন্ত এখান থেকে পুনরুদ্ধার করতে পারবেন।" : "Anything you delete can be restored here within 24 hours."
+				})
+			]
+		}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: `space-y-2 ${compact ? "max-h-80 overflow-y-auto pr-1" : ""}`,
+			children: items.map((item) => {
+				const typeMeta = TYPE_LABELS[item.item_type] || {
+					bn: item.item_type,
+					en: item.item_type
+				};
+				const remMs = Math.max(0, item.expires_at_ms - nowMs);
+				const isBusy = busyId === item.id || busyId === -1;
+				return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0 space-y-1",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center gap-1.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-[10px] font-semibold",
+										children: isBn ? typeMeta.bn : typeMeta.en
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-amber-600 dark:text-amber-400",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: formatRemaining(remMs, isBn) })]
+									}),
+									item.related_count > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-[11px] text-slate-400",
+										children: isBn ? `(+${item.related_count}টি সংযুক্ত)` : `(+${item.related_count} linked)`
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs font-semibold text-slate-900 dark:text-slate-100 break-words line-clamp-2",
+								children: item.title
+							}),
+							item.subtitle && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] text-slate-500 dark:text-slate-400 truncate",
+								children: item.subtitle
+							})
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2 shrink-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							disabled: isBusy || remMs <= 0,
+							onClick: () => handleRestore(item),
+							className: "min-h-[36px] px-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "পুনরুদ্ধার" : "Restore" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							disabled: isBusy,
+							onClick: () => handlePermanentDelete(item),
+							"aria-label": isBn ? "চিরতরে মুছুন" : "Delete Forever",
+							title: isBn ? "চিরতরে মুছুন" : "Delete Forever",
+							className: "min-h-[36px] min-w-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-300 dark:hover:border-rose-800 inline-flex items-center justify-center cursor-pointer disabled:opacity-50",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+						})]
+					})]
+				}, item.id);
+			})
+		})]
+	});
+};
 // src/components/layout/AppShell.tsx
 var AppShell = ({ children }) => {
-	const { user, signOutUser, activeTab, setActiveTab, language, updateSettings, t, activeFocus, setFocusOverlayOpen, startFocusSession, notifications, unreadNotifCount, activeToast, dismissToast, notifPermission, requestNotificationPermission, markNotificationRead, markAllNotificationsRead, deleteNotification, actionFeedback, dismissActionFeedback, showActionFeedback } = useApp();
+	const { user, signOutUser, activeTab, setActiveTab, language, updateSettings, t, activeFocus, setFocusOverlayOpen, startFocusSession, notifications, unreadNotifCount, activeToast, dismissToast, notifPermission, requestNotificationPermission, markNotificationRead, markAllNotificationsRead, deleteNotification, actionFeedback, dismissActionFeedback, showActionFeedback, trashCount, trashOpen, setTrashOpen } = useApp();
 	const [notifOpen, setNotifOpen] = (0, import_react.useState)(false);
 	const isBn = language === "bn";
 	const navItems = [
@@ -82884,7 +83916,24 @@ var AppShell = ({ children }) => {
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
-								onClick: () => setNotifOpen((prev) => !prev),
+								onClick: () => {
+									setNotifOpen(false);
+									setTrashOpen(!trashOpen);
+								},
+								"aria-label": isBn ? "রিসাইকেল বিন (২৪ ঘণ্টা)" : "Recycle Bin (24h)",
+								title: isBn ? "রিসাইকেল বিন (২৪ ঘণ্টা)" : "Recycle Bin (24h)",
+								className: `relative min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer ${trashOpen ? "bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}`,
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-5 h-5" }), trashCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "absolute top-1.5 right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-amber-600 text-white text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none",
+									children: trashCount > 9 ? "9+" : trashCount
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+								type: "button",
+								onClick: () => {
+									setTrashOpen(false);
+									setNotifOpen((prev) => !prev);
+								},
 								"aria-label": isBn ? "নোটিফিকেশন" : "Notifications",
 								className: `relative min-h-[40px] min-w-[44px] rounded-lg flex items-center justify-center transition-colors cursor-pointer ${notifOpen ? "bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}`,
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Bell, { className: "w-5 h-5" }), unreadNotifCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
@@ -83008,6 +84057,44 @@ var AppShell = ({ children }) => {
 					]
 				})
 			}),
+			trashOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "fixed inset-0 z-40 bg-slate-950/40 backdrop-blur-[1px]",
+				onClick: () => setTrashOpen(false),
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					onClick: (e) => e.stopPropagation(),
+					className: "fixed bottom-0 left-0 right-0 sm:bottom-auto sm:top-14 sm:left-auto sm:right-6 sm:w-[460px] max-h-[82vh] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-xl overflow-hidden",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-2",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-4 h-4 text-teal-600" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-sm font-semibold",
+									children: isBn ? "রিসাইকেল বিন (২৪ ঘণ্টা)" : "Recycle Bin (24h)"
+								}),
+								trashCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-mono tabular-nums text-slate-400",
+									children: [
+										"(",
+										trashCount,
+										")"
+									]
+								})
+							]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setTrashOpen(false),
+							"aria-label": "Close",
+							className: "min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-4 h-4" })
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "p-4 flex-1 overflow-y-auto",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrashBinPanel, {})
+					})]
+				})
+			}),
 			activeToast && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "fixed bottom-16 lg:bottom-6 right-4 left-4 sm:left-auto sm:w-96 z-50 rounded-2xl border border-teal-200 dark:border-teal-800 bg-white dark:bg-slate-900 shadow-lg p-3.5 flex items-start gap-3",
 				children: [
@@ -83079,6 +84166,215 @@ var AppShell = ({ children }) => {
 		]
 	});
 };
+// src/components/focus/AllowedAppsSelector.tsx
+var PRESET_CLASS_ALLOWED_APPS = [
+	"YouTube",
+	"Zoom",
+	"Google Meet",
+	"Google Classroom",
+	"Chrome",
+	"Google Drive",
+	"Telegram",
+	"PDF",
+	"Phone",
+	"Clock",
+	"Calculator",
+	"Dictionary"
+];
+var MAX_ALLOWED_APPS = 40;
+function formatInstalledEntry(app) {
+	const cleanName = app.appName.trim().slice(0, 50);
+	const pkg = app.packageName.trim();
+	const combined = `${cleanName} (${pkg})`;
+	return combined.length <= 120 ? combined : pkg.slice(0, 120);
+}
+function isSameAppEntry(entry, target) {
+	const e = entry.trim().toLowerCase();
+	const t = target.trim().toLowerCase();
+	if (e === t) return true;
+	const ePkgMatch = e.match(/\(([^)]+)\)$/);
+	const tPkgMatch = t.match(/\(([^)]+)\)$/);
+	if (ePkgMatch && tPkgMatch && ePkgMatch[1] === tPkgMatch[1]) return true;
+	if (ePkgMatch && ePkgMatch[1] === t) return true;
+	if (tPkgMatch && tPkgMatch[1] === e) return true;
+	return false;
+}
+var AllowedAppsSelector = ({ compact = false, darkSurface = false }) => {
+	const { settings, updateSettings, nativeCaps, language, showActionFeedback } = useApp();
+	const isBn = language === "bn";
+	const [customInput, setCustomInput] = (0, import_react.useState)("");
+	const [showInstalled, setShowInstalled] = (0, import_react.useState)(false);
+	const [loadingInstalled, setLoadingInstalled] = (0, import_react.useState)(false);
+	const [installedApps, setInstalledApps] = (0, import_react.useState)([]);
+	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
+	const allowedApps = (0, import_react.useMemo)(() => {
+		try {
+			const parsed = JSON.parse(settings.allowed_apps_json || "[]");
+			return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string" && x.trim()) : [];
+		} catch {
+			return [];
+		}
+	}, [settings.allowed_apps_json]);
+	const saveAllowedList = (next) => {
+		updateSettings({ allowed_apps_json: JSON.stringify(next.slice(0, MAX_ALLOWED_APPS)) });
+	};
+	const toggleAllowedEntry = (entry, displayName) => {
+		const clean = entry.trim().slice(0, 120);
+		if (!clean) return;
+		if (allowedApps.some((a) => isSameAppEntry(a, clean))) {
+			const next = allowedApps.filter((a) => !isSameAppEntry(a, clean));
+			saveAllowedList(next);
+			showActionFeedback(isBn ? `${displayName || clean} অনুমোদিত তালিকা থেকে সরানো হয়েছে।` : `Removed ${displayName || clean} from allowlist.`, "info");
+			return;
+		}
+		if (allowedApps.length >= MAX_ALLOWED_APPS) {
+			showActionFeedback(isBn ? `সর্বোচ্চ ${MAX_ALLOWED_APPS}টি অ্যাপ যোগ করা যাবে।` : `Maximum ${MAX_ALLOWED_APPS} apps allowed.`, "error");
+			return;
+		}
+		saveAllowedList([...allowedApps, clean]);
+		showActionFeedback(isBn ? `${displayName || clean} অনুমোদিত তালিকায় যোগ হয়েছে।` : `Added ${displayName || clean} to allowlist.`);
+	};
+	const handleAddCustom = (e) => {
+		e.preventDefault();
+		const val = customInput.trim().slice(0, 120);
+		if (!val) return;
+		if (!allowedApps.some((a) => isSameAppEntry(a, val))) {
+			if (allowedApps.length >= MAX_ALLOWED_APPS) {
+				showActionFeedback(isBn ? `সর্বোচ্চ ${MAX_ALLOWED_APPS}টি অ্যাপ যোগ করা যাবে।` : `Maximum ${MAX_ALLOWED_APPS} apps allowed.`, "error");
+				return;
+			}
+			saveAllowedList([...allowedApps, val]);
+			showActionFeedback(isBn ? `${val} অনুমোদিত তালিকায় যোগ হয়েছে।` : `Added ${val} to allowlist.`);
+		}
+		setCustomInput("");
+	};
+	const handleToggleInstalledPicker = async () => {
+		if (showInstalled) {
+			setShowInstalled(false);
+			return;
+		}
+		setShowInstalled(true);
+		if (installedApps.length === 0 && nativeCaps.isNativeAndroid) {
+			setLoadingInstalled(true);
+			try {
+				const list = await getInstalledAndroidApps();
+				setInstalledApps(list);
+			} finally {
+				setLoadingInstalled(false);
+			}
+		}
+	};
+	const filteredInstalled = (0, import_react.useMemo)(() => {
+		const q = searchQuery.trim().toLowerCase();
+		if (!q) return installedApps;
+		return installedApps.filter((a) => a.appName.toLowerCase().includes(q) || a.packageName.toLowerCase().includes(q));
+	}, [installedApps, searchQuery]);
+	const inputCls = darkSurface ? "bg-slate-950 border-slate-700 text-slate-100 placeholder:text-slate-500" : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "space-y-2.5",
+		children: [
+			allowedApps.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "flex flex-wrap gap-1.5",
+				children: allowedApps.map((app) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+					className: `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-xs ${darkSurface ? "border-emerald-700/70 bg-emerald-950/50 text-emerald-300" : "border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+						className: "truncate max-w-[200px]",
+						children: app
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => toggleAllowedEntry(app),
+						"aria-label": `Remove ${app}`,
+						className: "hover:text-rose-400 cursor-pointer shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
+					})]
+				}, app))
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+				className: "text-[11px] text-amber-500",
+				children: isBn ? "কোনো অনুমোদিত অ্যাপ নির্বাচিত নেই — ক্লাস মোড চালু থাকলে Study OS ছাড়া অন্য সব অ্যাপ ব্লক হবে।" : "No allowed apps selected — during Class Mode, all other apps will be blocked."
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-1",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: `text-[11px] font-medium ${darkSurface ? "text-slate-400" : "text-slate-500"}`,
+					children: isBn ? "দ্রুত বাছাই (ক্লাস ও জরুরি অ্যাপ):" : "Quick Class & Utility Presets:"
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "flex flex-wrap gap-1.5",
+					children: PRESET_CLASS_ALLOWED_APPS.map((preset) => {
+						const selected = allowedApps.some((a) => isSameAppEntry(a, preset));
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => toggleAllowedEntry(preset),
+							className: `min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer inline-flex items-center gap-1 ${selected ? darkSurface ? "bg-teal-600/30 border-teal-500 text-teal-200" : "bg-teal-50 dark:bg-teal-950/50 border-teal-400 dark:border-teal-700 text-teal-700 dark:text-teal-300" : darkSurface ? "bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500" : "bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"}`,
+							children: [selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3 h-3" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3 h-3 opacity-70" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: preset })]
+						}, preset);
+					})
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `flex flex-wrap items-center gap-2 ${compact ? "pt-0.5" : ""}`,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+					onSubmit: handleAddCustom,
+					className: "flex flex-1 min-w-[200px] gap-1.5",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						value: customInput,
+						onChange: (e) => setCustomInput(e.target.value),
+						placeholder: isBn ? "অ্যাপ বা প্যাকেজ নাম লিখুন (যেমন: Udvash, Zoom)" : "Type app or package name (e.g. Zoom)",
+						className: `flex-1 min-w-0 min-h-[38px] px-3 rounded-xl border text-xs ${inputCls}`
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "submit",
+						className: `min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0 ${darkSurface ? "bg-teal-600 hover:bg-teal-700 text-white" : "border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "যোগ করুন" : "Add" })]
+					})]
+				}), nativeCaps.isNativeAndroid && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: handleToggleInstalledPicker,
+					className: `min-h-[38px] px-3 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0 ${showInstalled ? "bg-teal-600 border-teal-600 text-white" : darkSurface ? "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700" : "bg-white dark:bg-slate-900 border-teal-600 text-teal-700 dark:text-teal-300"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Smartphone, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "ফোনের অ্যাপ বাছুন" : "Pick Phone Apps" })]
+				})]
+			}),
+			showInstalled && nativeCaps.isNativeAndroid && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `rounded-xl border p-2.5 space-y-2 ${darkSurface ? "border-slate-700 bg-slate-950/90" : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950"}`,
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "text",
+						value: searchQuery,
+						onChange: (e) => setSearchQuery(e.target.value),
+						placeholder: isBn ? "ইনস্টল করা অ্যাপ খুঁজুন..." : "Search installed apps...",
+						className: `w-full min-h-[34px] pl-8 pr-3 rounded-lg border text-xs ${inputCls}`
+					})]
+				}), loadingInstalled ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "py-4 flex items-center justify-center gap-2 text-xs text-slate-400",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LoaderCircle, { className: "w-4 h-4 animate-spin" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "ফোনের অ্যাপ লোড হচ্ছে..." : "Loading installed apps..." })]
+				}) : filteredInstalled.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "py-3 text-center text-xs text-slate-400",
+					children: isBn ? "কোনো অ্যাপ পাওয়া যায়নি" : "No matching apps found"
+				}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "max-h-48 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1",
+					children: filteredInstalled.map((app) => {
+						const entry = formatInstalledEntry(app);
+						const selected = allowedApps.some((a) => isSameAppEntry(a, entry) || isSameAppEntry(a, app.packageName) || isSameAppEntry(a, app.appName));
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: () => toggleAllowedEntry(entry, app.appName),
+							className: `min-h-[36px] px-2.5 py-1.5 rounded-lg border text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${selected ? darkSurface ? "bg-emerald-950/60 border-emerald-600 text-emerald-200" : "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-800 dark:text-emerald-200" : darkSurface ? "bg-slate-900 border-slate-800 text-slate-200 hover:border-slate-600" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200"}`,
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "font-medium truncate",
+									children: app.appName
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[10px] text-slate-400 truncate font-mono",
+									children: app.packageName
+								})]
+							}), selected ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3.5 h-3.5 text-emerald-500 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-3.5 h-3.5 text-slate-400 shrink-0" })]
+						}, app.packageName);
+					})
+				})]
+			})
+		]
+	});
+};
 // src/components/focus/FocusOverlay.tsx
 var FocusOverlay = () => {
 	const { activeFocus, focusOverlayOpen, setFocusOverlayOpen, togglePauseFocus, toggleClassModeFocus, startBreakFocus, endBreakFocus, finishFocusSession, wellbeingPromptVisible, dismissWellbeingPrompt, settings, language } = useApp();
@@ -83086,6 +84382,7 @@ var FocusOverlay = () => {
 	const [confirmExit, setConfirmExit] = (0, import_react.useState)(false);
 	const [exitCooldown, setExitCooldown] = (0, import_react.useState)(0);
 	const [isFullscreen, setIsFullscreen] = (0, import_react.useState)(false);
+	const [showAllowlistEditor, setShowAllowlistEditor] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
 		document.addEventListener("fullscreenchange", onFs);
@@ -83124,14 +84421,14 @@ var FocusOverlay = () => {
 	const isStrict = settings.strict_focus_lock === 1;
 	const unlockDuringBreak = settings.unlock_during_breaks === 1;
 	const isClassMode = Boolean(activeFocus.classMode);
-	const appsCurrentlyLocked = activeFocus.isRunning && !isClassMode && !(activeFocus.isBreak && unlockDuringBreak) && (activeFocus.enforcementLevel >= 2 || isStrict);
+	const appsCurrentlyLocked = activeFocus.isRunning && !(activeFocus.isBreak && unlockDuringBreak) && (isClassMode || activeFocus.enforcementLevel >= 2 || isStrict);
 	const toggleFullscreen = async () => {
 		try {
 			if (document.fullscreenElement) await document.exitFullscreen();
 			else await document.documentElement.requestFullscreen();
 		} catch {}
 	};
-	const levelLabel = isClassMode ? isBn ? "ক্লাস মোড — ব্যাকগ্রাউন্ড টাইমার চালু (অন্য অ্যাপ অনুমোদিত)" : "Class Mode — Background Timer Active (Other Apps Allowed)" : activeFocus.enforcementLevel === 1 ? isBn ? "লেভেল ১ — বেসিক ফোকাস" : "Level 1 — Basic Focus" : activeFocus.enforcementLevel === 2 ? isBn ? "লেভেল ২ — ব্যালেন্সড ফোকাস (ব্যাকগ্রাউন্ডে টাইম চলে)" : "Level 2 — Balanced Focus (Background Timer)" : isBn ? "লেভেল ৩ — কঠোর ফোকাস লক (অ্যাপ ব্লকার)" : "Level 3 — Strict Focus Lock (App Blocker)";
+	const levelLabel = isClassMode ? isBn ? "ক্লাস মোড — শুধুমাত্র নির্বাচিত অ্যাপ অনুমোদিত (বাকি সব ব্লকড)" : "Class Mode — Only Selected Allowed Apps Permitted" : activeFocus.enforcementLevel === 1 ? isBn ? "লেভেল ১ — বেসিক ফোকাস" : "Level 1 — Basic Focus" : activeFocus.enforcementLevel === 2 ? isBn ? "লেভেল ২ — ব্যালেন্সড ফোকাস (ব্যাকগ্রাউন্ডে টাইম চলে)" : "Level 2 — Balanced Focus (Background Timer)" : isBn ? "লেভেল ৩ — কঠোর ফোকাস লক (অ্যাপ ব্লকার)" : "Level 3 — Strict Focus Lock (App Blocker)";
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 		className: "fixed inset-0 z-50 bg-slate-950 text-slate-100 flex flex-col justify-between p-5 sm:p-8 overflow-y-auto",
 		children: [
@@ -83234,24 +84531,51 @@ var FocusOverlay = () => {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "p-3.5 rounded-2xl border border-slate-800 bg-slate-900/70 text-left space-y-2.5",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex flex-wrap items-center justify-between gap-2 text-xs",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-								className: "font-semibold text-slate-200 inline-flex items-center gap-1.5",
-								children: [isClassMode ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GraduationCap, { className: "w-4 h-4 text-teal-400" }) : appsCurrentlyLocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "w-3.5 h-3.5 text-teal-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LockOpen, { className: "w-3.5 h-3.5 text-amber-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isClassMode ? isBn ? "ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে ও কোনো ব্লক/অ্যালার্ট হবে না" : "Class Mode Active — Timer runs in background, no blocking or switch alerts" : appsCurrentlyLocked ? isBn ? `অ্যাপ লক সক্রিয় (${blockedApps.length}টি অ্যাপ ব্লকড)` : `App Lock Active (${blockedApps.length} apps blocked)` : isBn ? "বিরতি/পজ — অ্যাপ লক সাময়িক শিথিল" : "Paused/Break — App Lock Temporarily Relaxed" })]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-								type: "button",
-								onClick: toggleClassModeFocus,
-								className: `min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${isClassMode ? "bg-teal-600 border-teal-500 text-white" : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"}`,
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GraduationCap, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isClassMode ? isBn ? "ক্লাস মোড চালু ✓" : "Class Mode ON ✓" : isBn ? "অন্য অ্যাপে ক্লাস? (Class Mode)" : "Attending Class in Other App?" })]
-							})]
-						}), !isClassMode && blockedApps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-							className: "text-xs text-slate-400 leading-relaxed",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "text-rose-300 font-medium",
-								children: isBn ? "লকড অ্যাপ: " : "Locked: "
-							}), blockedApps.join(" · ")]
-						})]
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-between gap-2 text-xs",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "font-semibold text-slate-200 inline-flex items-center gap-1.5",
+									children: [isClassMode ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GraduationCap, { className: "w-4 h-4 text-teal-400" }) : appsCurrentlyLocked ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "w-3.5 h-3.5 text-teal-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LockOpen, { className: "w-3.5 h-3.5 text-amber-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isClassMode ? isBn ? `ক্লাস মোড চালু — শুধু ${allowedApps.length}টি অনুমোদিত অ্যাপ চলবে, বাকি সব ব্লকড` : `Class Mode ON — Only ${allowedApps.length} selected apps allowed; all others blocked` : appsCurrentlyLocked ? isBn ? `অ্যাপ লক সক্রিয় (${blockedApps.length}টি অ্যাপ ব্লকড)` : `App Lock Active (${blockedApps.length} apps blocked)` : isBn ? "বিরতি/পজ — অ্যাপ লক সাময়িক শিথিল" : "Paused/Break — App Lock Temporarily Relaxed" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: toggleClassModeFocus,
+									className: `min-h-[32px] px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${isClassMode ? "bg-teal-600 border-teal-500 text-white" : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"}`,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(GraduationCap, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isClassMode ? isBn ? "ক্লাস মোড চালু ✓" : "Class Mode ON ✓" : isBn ? "ক্লাস মোড (Class Mode)" : "Enable Class Mode" })]
+								})]
+							}),
+							isClassMode && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-2 pt-1 border-t border-slate-800/80",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex flex-wrap items-center justify-between gap-2",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "text-[11px] text-emerald-300/90 leading-relaxed",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-semibold",
+											children: isBn ? "অনুমোদিত অ্যাপ: " : "Allowed: "
+										}), allowedApps.length > 0 ? allowedApps.join(" · ") : isBn ? "কোনোটিই নির্বাচন করা হয়নি (শুধু Study OS খোলা থাকবে)" : "None selected (only Study OS remains accessible)"]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => setShowAllowlistEditor((v) => !v),
+										className: "min-h-[30px] px-2.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-teal-300 inline-flex items-center gap-1 cursor-pointer shrink-0",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "অনুমোদিত অ্যাপ বাছুন" : "Select Allowed Apps" }), showAllowlistEditor ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronUp, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-3.5 h-3.5" })]
+									})]
+								}), showAllowlistEditor && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "pt-2 border-t border-slate-800/60",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AllowedAppsSelector, {
+										compact: true,
+										darkSurface: true
+									})
+								})]
+							}),
+							!isClassMode && blockedApps.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-xs text-slate-400 leading-relaxed",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-rose-300 font-medium",
+									children: isBn ? "লকড অ্যাপ: " : "Locked: "
+								}), blockedApps.join(" · ")]
+							})
+						]
 					}),
 					wellbeingPromptVisible && !activeFocus.isBreak && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "p-4 rounded-2xl border border-amber-700/60 bg-amber-950/40 text-left flex items-start justify-between gap-3",
@@ -83336,7 +84660,7 @@ var FocusOverlay = () => {
 				className: "max-w-3xl w-full mx-auto border-t border-slate-800 pt-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "flex items-start gap-2",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, { className: "w-4 h-4 text-slate-400 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? `জরুরি কল ও অনুমোদিত অ্যাপ (${allowedApps.join(", ")}) সর্বদা খোলা। ফোকাস মোড চলাকালীন অ্যান্ড্রয়েড অ্যাপ ব্লকার নির্বাচিত অ্যাপ খুললে স্বয়ংক্রিয়ভাবে হোম স্ক্রিনে ফিরিয়ে দেবে।` : `Emergency calls & allowlist (${allowedApps.join(", ")}) stay unlocked. The Android Focus Blocker returns you to Home Screen if a blocked app is opened.` })]
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShieldAlert, { className: "w-4 h-4 text-slate-400 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isClassMode ? isBn ? `ক্লাস মোড চলাকালীন শুধুমাত্র অনুমোদিত অ্যাপ (${allowedApps.length > 0 ? allowedApps.join(", ") : "Study OS"}) খোলা থাকবে; বাকি যেকোনো অ্যাপ খুললে স্বয়ংক্রিয়ভাবে ব্লক হবে।` : `During Class Mode, ONLY your allowlist (${allowedApps.length > 0 ? allowedApps.join(", ") : "Study OS"}) stays open; every other app is blocked.` : isBn ? `জরুরি কল ও অনুমোদিত অ্যাপ (${allowedApps.join(", ")}) সর্বদা খোলা। ফোকাস মোড চলাকালীন অ্যান্ড্রয়েড অ্যাপ ব্লকার নির্বাচিত অ্যাপ খুললে স্বয়ংক্রিয়ভাবে হোম স্ক্রিনে ফিরিয়ে দেবে।` : `Emergency calls & allowlist (${allowedApps.join(", ")}) stay unlocked. The Android Focus Blocker returns you to Home Screen if a blocked app is opened.` })]
 				}), !confirmExit ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 					type: "button",
 					onClick: () => {
@@ -83374,41 +84698,6 @@ var FocusOverlay = () => {
 		]
 	});
 };
-// src/utils/safeFetch.ts
-async function safeFetch(input, init) {
-	try {
-		return await apiFetch(input, init);
-	} catch {
-		if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
-		await new Promise((resolve) => window.setTimeout(resolve, 600));
-		try {
-			return await apiFetch(input, init);
-		} catch {
-			return null;
-		}
-	}
-}
-async function safeReadJson(res, fallback) {
-	let rawText = "";
-	try {
-		rawText = await res.text();
-	} catch {
-		if (fallback !== void 0) return fallback;
-		throw new Error(`Could not read server response (${res.status})`);
-	}
-	const trimmed = rawText.trim();
-	if (!trimmed) {
-		if (fallback !== void 0) return fallback;
-		if (!res.ok) throw new Error(`Server returned empty response (${res.status}). Please try again.`);
-		return {};
-	}
-	try {
-		return JSON.parse(trimmed);
-	} catch {
-		if (fallback !== void 0) return fallback;
-		throw new Error(`Unexpected response from server (${res.status}). Please try again.`);
-	}
-}
 // src/views/HomeView.tsx
 var HomeView = () => {
 	const { language, t, setActiveTab, startFocusSession, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
@@ -83530,27 +84819,30 @@ var HomeView = () => {
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 					className: "lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-start justify-between gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "text-xs font-medium text-teal-600 dark:text-teal-400",
-							children: t("nextSession")
-						}), nextTask ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							className: "text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 mt-1",
-							children: nextTask.title
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "text-xs text-slate-500 dark:text-slate-400 mt-1",
-							children: [
-								nextTask.subject_name,
-								nextTask.topic_name,
-								`${nextTask.estimated_minutes} ${t("mins")}`
-							].filter(Boolean).join(" · ")
-						})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
-							className: "text-lg font-semibold text-slate-900 dark:text-slate-100 mt-1",
-							children: isBn ? "আজকের কোনো নির্ধারিত সেশন বাকি নেই" : "No pending tasks scheduled for today"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-							className: "text-xs text-slate-500 dark:text-slate-400 mt-1",
-							children: isBn ? "প্ল্যানার থেকে কাজ যোগ করুন অথবা একটি ফ্রি ফোকাস সেশন শুরু করুন।" : "Add tasks in Planner or launch a quick focus session."
-						})] })] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						className: "flex flex-col sm:flex-row sm:items-start justify-between gap-3",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "min-w-0 flex-1",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs font-medium text-teal-600 dark:text-teal-400",
+								children: t("nextSession")
+							}), nextTask ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 mt-1",
+								children: nextTask.title
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-slate-500 dark:text-slate-400 mt-1",
+								children: [
+									nextTask.subject_name,
+									nextTask.topic_name,
+									`${nextTask.estimated_minutes} ${t("mins")}`
+								].filter(Boolean).join(" · ")
+							})] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-lg font-semibold text-slate-900 dark:text-slate-100 mt-1",
+								children: isBn ? "আজকের কোনো নির্ধারিত সেশন বাকি নেই" : "No pending tasks scheduled for today"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-slate-500 dark:text-slate-400 mt-1",
+								children: isBn ? "প্ল্যানার থেকে কাজ যোগ করুন অথবা একটি ফ্রি ফোকাস সেশন শুরু করুন।" : "Add tasks in Planner or launch a quick focus session."
+							})] })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 							type: "button",
 							onClick: () => startFocusSession({
 								taskId: nextTask?.id ?? null,
@@ -83611,9 +84903,9 @@ var HomeView = () => {
 						children: data.upcomingExams.slice(0, 2).map((ex) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "pb-3 last:pb-0 border-b last:border-b-0 border-slate-100 dark:border-slate-800",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-baseline justify-between gap-2",
+								className: "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-									className: "text-sm font-semibold text-slate-900 dark:text-slate-100 truncate",
+									className: "text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words",
 									children: ex.name
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 									className: "text-xs font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400 shrink-0",
@@ -83674,14 +84966,14 @@ var HomeView = () => {
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 									type: "button",
 									onClick: () => toggleTaskDone(task),
-									className: "flex items-center gap-3 min-w-0 text-left flex-1 min-h-[40px] cursor-pointer",
-									children: [done ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-5 h-5 text-emerald-600 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Circle, { className: "w-5 h-5 text-slate-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "min-w-0",
+									className: "flex items-start gap-3 min-w-0 text-left flex-1 min-h-[40px] cursor-pointer",
+									children: [done ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-5 h-5 text-emerald-600 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Circle, { className: "w-5 h-5 text-slate-400 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "min-w-0 flex-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: `text-sm font-medium truncate ${done ? "line-through text-slate-400" : "text-slate-900 dark:text-slate-100"}`,
+											className: `text-sm font-medium leading-snug break-words ${done ? "line-through text-slate-400" : "text-slate-900 dark:text-slate-100"}`,
 											children: task.title
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-xs text-slate-500 dark:text-slate-400 truncate",
+											className: "text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5",
 											children: [
 												task.subject_name,
 												t(task.time_block),
@@ -83731,14 +85023,14 @@ var HomeView = () => {
 						}), data && data.revisionsDue.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 							className: "divide-y divide-slate-100 dark:divide-slate-800",
 							children: data.revisionsDue.map((r) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "py-2.5 flex items-center justify-between gap-2",
+								className: "py-2.5 flex items-start sm:items-center justify-between gap-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "min-w-0",
+									className: "min-w-0 flex-1",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "text-sm font-medium text-slate-900 dark:text-slate-100 truncate",
+										className: "text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug break-words",
 										children: r.topic_name
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-										className: "text-xs text-slate-500 dark:text-slate-400",
+										className: "text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5",
 										children: [
 											r.subject_name,
 											" · ",
@@ -83803,12 +85095,12 @@ var HomeView = () => {
 						children: data.syllabus.bySubject.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "space-y-1.5",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between text-xs",
+								className: "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "font-medium text-slate-800 dark:text-slate-200 truncate",
+									className: "font-medium text-slate-800 dark:text-slate-200 leading-snug break-words",
 									children: s.subjectName
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "font-mono tabular-nums text-slate-500 dark:text-slate-400",
+									className: "font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0",
 									children: [
 										s.avgCompletion,
 										"% · ",
@@ -84884,7 +86176,7 @@ var PlannerView = () => {
 										children: blockTasks.map((task) => {
 											const done = task.status === "completed";
 											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "py-2.5 flex items-center justify-between gap-3",
+												className: "py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 													type: "button",
 													onClick: async () => {
@@ -84897,14 +86189,14 @@ var PlannerView = () => {
 														bumpDataVersion();
 														showActionFeedback(nextStatus === "completed" ? isBn ? `সম্পন্ন: ${task.title}` : `Completed: ${task.title}` : isBn ? `পেন্ডিং করা হয়েছে: ${task.title}` : `Marked pending: ${task.title}`, nextStatus === "completed" ? "success" : "info");
 													},
-													className: "flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer",
-													children: [done ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-5 h-5 text-emerald-600 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Circle, { className: "w-5 h-5 text-slate-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "min-w-0",
+													className: "flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer",
+													children: [done ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-5 h-5 text-emerald-600 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Circle, { className: "w-5 h-5 text-slate-400 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0 flex-1",
 														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-															className: `text-sm font-medium truncate ${done ? "line-through text-slate-400" : ""}`,
+															className: `text-sm font-medium leading-snug break-words ${done ? "line-through text-slate-400" : ""}`,
 															children: task.title
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-															className: "text-xs text-slate-500 font-mono tabular-nums truncate",
+															className: "text-xs text-slate-500 font-mono tabular-nums leading-snug break-words mt-0.5",
 															children: [
 																task.subject_name,
 																task.topic_name,
@@ -84915,7 +86207,7 @@ var PlannerView = () => {
 														})]
 													})]
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex items-center gap-1.5 shrink-0",
+													className: "flex flex-wrap items-center justify-end gap-1.5 shrink-0 pl-8 sm:pl-0",
 													children: [
 														!done && task.task_type !== "rest" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 															type: "button",
@@ -84928,6 +86220,7 @@ var PlannerView = () => {
 																topicName: task.topic_name || "",
 																plannedMinutes: task.estimated_minutes
 															}),
+															"aria-label": "Start focus",
 															className: "min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-slate-700 text-teal-600 flex items-center justify-center cursor-pointer",
 															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "w-3.5 h-3.5" })
 														}),
@@ -84935,7 +86228,7 @@ var PlannerView = () => {
 															type: "button",
 															onClick: () => openTaskEditor(task),
 															title: t("edit"),
-															className: "min-h-[36px] min-w-[36px] text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer",
+															className: "min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
 															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-4 h-4" })
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -84950,7 +86243,7 @@ var PlannerView = () => {
 																showActionFeedback(isBn ? "টাস্কটি রিকভারি তালিকা (Study Debt)-এ পাঠানো হয়েছে।" : "Task moved to Study Debt recovery.", "info");
 															},
 															title: isBn ? "অসমাপ্ত হিসেবে ডেট-এ পাঠান" : "Move to Study Debt",
-															className: "min-h-[36px] px-2 rounded-lg text-xs text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950 cursor-pointer",
+															className: "min-h-[36px] px-2.5 rounded-lg border border-amber-200/80 dark:border-amber-900/60 text-xs text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950 cursor-pointer",
 															children: isBn ? "অসমাপ্ত" : "Debt"
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -84960,7 +86253,8 @@ var PlannerView = () => {
 																bumpDataVersion();
 																showActionFeedback(isBn ? "টাস্কটি মুছে ফেলা হয়েছে।" : "Task deleted.", "info");
 															},
-															className: "min-h-[36px] min-w-[36px] text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer",
+															"aria-label": t("delete"),
+															className: "min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
 															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-4 h-4" })
 														})
 													]
@@ -85032,10 +86326,10 @@ var PlannerView = () => {
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "min-w-0 flex-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "font-medium truncate",
+											className: "font-medium leading-snug break-words",
 											children: tk.title
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-											className: "text-slate-500 font-mono tabular-nums",
+											className: "text-slate-500 font-mono tabular-nums break-words mt-0.5",
 											children: [
 												tk.subject_name || tk.task_type,
 												" · ",
@@ -85106,12 +86400,12 @@ var PlannerView = () => {
 								className: "text-sm text-slate-400 py-4",
 								children: t("noData")
 							}) : monthGoals.map((g, i) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "py-2.5 flex items-center justify-between gap-2 text-sm",
+								className: "py-2.5 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-sm",
 								children: editingGoalIndex === i ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex-1 flex items-center gap-2",
+									className: "flex-1 flex items-center gap-2 min-w-0",
 									children: [
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
-											wrapperClassName: "flex-1",
+											wrapperClassName: "flex-1 min-w-0",
 											value: editingGoalText,
 											onValueChange: setEditingGoalText,
 											className: "w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
@@ -85126,18 +86420,18 @@ var PlannerView = () => {
 												setEditingGoalIndex(null);
 												saveMonthlyPlan(next);
 											},
-											className: "min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer",
+											className: "min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer shrink-0",
 											children: t("save")
 										}),
 										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
 											onClick: () => setEditingGoalIndex(null),
-											className: "min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer",
+											className: "min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer shrink-0",
 											children: t("cancel")
 										})
 									]
 								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "flex-1",
+									className: "flex-1 min-w-0 leading-snug break-words",
 									children: g
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center gap-1.5 shrink-0",
@@ -85623,14 +86917,14 @@ var PlannerView = () => {
 								};
 								const dirty = readinessDrafts[item.id] !== void 0 && readinessDrafts[item.id] !== String(item.exam_readiness_percent);
 								return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "py-2.5 flex items-center justify-between gap-3 text-xs",
+									className: "py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "min-w-0",
+										className: "min-w-0 flex-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "font-medium truncate",
+											className: "font-medium leading-snug break-words",
 											children: item.current_topic_name
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-											className: "text-slate-500",
+											className: "text-slate-500 break-words mt-0.5",
 											children: [
 												item.subject_name,
 												" · ",
@@ -86294,7 +87588,7 @@ var TargetPlanCard = ({ title, subtitle, targetDate, chapters, isBn, calcMode = 
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 					className: "flex flex-wrap items-center gap-2 min-w-0",
 					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-						className: "text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate",
+						className: "text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 leading-snug break-words",
 						children: title
 					})
 				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -86440,14 +87734,14 @@ var TargetPlanCard = ({ title, subtitle, targetDate, chapters, isBn, calcMode = 
 						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 							className: "min-w-0 flex-1 space-y-1",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center gap-2 min-w-0",
+								className: "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 										className: "w-2.5 h-2.5 rounded-full shrink-0",
 										style: { backgroundColor: subj.subjectColor }
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-										className: "text-sm font-semibold text-slate-900 dark:text-slate-100 truncate",
+										className: "text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words",
 										children: subj.subjectName
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -86557,17 +87851,17 @@ var TargetPlanCard = ({ title, subtitle, targetDate, chapters, isBn, calcMode = 
 								children: block.chapters.map((ch) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2 min-w-0 text-xs",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center gap-2 min-w-0",
+										className: "flex items-start gap-2 min-w-0 flex-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "w-2 h-2 rounded-full shrink-0",
+											className: "w-2 h-2 rounded-full shrink-0 mt-1.5",
 											style: { backgroundColor: ch.subjectColor }
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "min-w-0",
+											className: "min-w-0 flex-1",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-												className: "font-medium text-slate-800 dark:text-slate-200 truncate",
+												className: "font-medium text-slate-800 dark:text-slate-200 leading-snug break-words",
 												children: ch.chapterName
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-												className: "text-[11px] text-slate-500 dark:text-slate-400 truncate",
+												className: "text-[11px] text-slate-500 dark:text-slate-400 break-words",
 												children: [
 													ch.subjectName,
 													" ·",
@@ -115446,7 +116740,7 @@ async function ensureFakeWorkerReady() {
 		fakeWorkerLoaded = true;
 		return;
 	}
-	const workerMod = await __vitePreload(() => import("./pdf.worker.min-DIPXAze-.js"), []);
+	const workerMod = await __vitePreload(() => import("./pdf.worker.min-DF2d1PPr.js"), []);
 	if (!g.pdfjsWorker && workerMod?.WorkerMessageHandler) g.pdfjsWorker = workerMod;
 	fakeWorkerLoaded = true;
 }
@@ -116079,6 +117373,10 @@ var AcademicsView = () => {
 	const [addingTopicFor, setAddingTopicFor] = (0, import_react.useState)(null);
 	const [newTopicName, setNewTopicName] = (0, import_react.useState)("");
 	const [newTopicMins, setNewTopicMins] = (0, import_react.useState)(90);
+	const [editingTopicId, setEditingTopicId] = (0, import_react.useState)(null);
+	const [editTopicName, setEditTopicName] = (0, import_react.useState)("");
+	const [editTopicMins, setEditTopicMins] = (0, import_react.useState)(90);
+	const [editTopicDifficulty, setEditTopicDifficulty] = (0, import_react.useState)("medium");
 	const [progSubjectFilter, setProgSubjectFilter] = (0, import_react.useState)("");
 	const [progOnlyIncomplete, setProgOnlyIncomplete] = (0, import_react.useState)(false);
 	const [examPlanMode, setExamPlanMode] = (0, import_react.useState)(() => {
@@ -116422,6 +117720,42 @@ var AcademicsView = () => {
 			bumpDataVersion();
 			showActionFeedback(isBn ? "টপিকের অগ্রগতি আপডেট হয়েছে।" : "Topic progress updated.");
 		}
+	};
+	const saveTopicEdit = async (topicId) => {
+		const cleanName = editTopicName.trim();
+		if (!cleanName) {
+			showActionFeedback(isBn ? "টপিকের নাম লিখুন।" : "Enter a topic name.", "error");
+			return;
+		}
+		if ((await apiFetch(`/api/topics/${topicId}`, {
+			method: "PUT",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({
+				name: cleanName,
+				estimated_minutes: Math.max(5, Number(editTopicMins) || 60),
+				difficulty: editTopicDifficulty
+			})
+		})).ok) {
+			setEditingTopicId(null);
+			bumpDataVersion();
+			showActionFeedback(isBn ? "টপিকের তথ্য আপডেট হয়েছে।" : "Topic updated.");
+		} else showActionFeedback(isBn ? "টপিক আপডেট ব্যর্থ হয়েছে।" : "Failed to update topic.", "error");
+	};
+	const deleteTopic = async (topicId, topicName) => {
+		if ((await apiFetch(`/api/topics/${topicId}`, { method: "DELETE" })).ok) {
+			if (editingTopicId === topicId) setEditingTopicId(null);
+			if (reviseTopicId === topicId) setReviseTopicId(null);
+			bumpDataVersion();
+			showActionFeedback(isBn ? `টপিক রিসাইকেল বিনে পাঠানো হয়েছে: ${topicName}` : `Moved topic to Recycle Bin: ${topicName}`, "info");
+		} else showActionFeedback(isBn ? "টপিক মুছে ফেলা যায়নি।" : "Could not delete topic.", "error");
+	};
+	const deleteChapter = async (chapterId, chapterName) => {
+		if ((await apiFetch(`/api/chapters/${chapterId}`, { method: "DELETE" })).ok) {
+			if (editingChapterId === chapterId) setEditingChapterId(null);
+			if (addingTopicFor === chapterId) setAddingTopicFor(null);
+			bumpDataVersion();
+			showActionFeedback(isBn ? `অধ্যায় রিসাইকেল বিনে পাঠানো হয়েছে: ${chapterName}` : `Moved chapter to Recycle Bin: ${chapterName}`, "info");
+		} else showActionFeedback(isBn ? "অধ্যায় মুছে ফেলা যায়নি।" : "Could not delete chapter.", "error");
 	};
 	const handleSelectResourceFiles = (fileList) => {
 		if (!fileList || fileList.length === 0) return;
@@ -117199,24 +118533,24 @@ var AcademicsView = () => {
 								className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden",
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "px-4 py-3.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800",
+										className: "px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											onClick: () => setExpandedSubjects((p) => ({
 												...p,
 												[subj.id]: !isSubjOpen
 											})),
-											className: "flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer min-h-[40px]",
+											className: "flex items-start sm:items-center gap-3 text-left flex-1 min-w-0 cursor-pointer min-h-[40px]",
 											children: [
-												isSubjOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-4 h-4 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-4 h-4 shrink-0" }),
+												isSubjOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-4 h-4 shrink-0 mt-1 sm:mt-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-4 h-4 shrink-0 mt-1 sm:mt-0" }),
 												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "w-3 h-3 rounded-full shrink-0",
+													className: "w-3 h-3 rounded-full shrink-0 mt-1.5 sm:mt-0",
 													style: { backgroundColor: subj.color }
 												}),
 												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "min-w-0",
+													className: "min-w-0 flex-1",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h3", {
-														className: "text-base font-semibold text-slate-900 dark:text-slate-100 truncate",
+														className: "text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words",
 														children: [subj.name, subj.code ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 															className: "ml-1.5 text-xs font-mono text-slate-400",
 															children: [
@@ -117226,7 +118560,7 @@ var AcademicsView = () => {
 															]
 														}) : null]
 													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-														className: "text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums",
+														className: "text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5",
 														children: [
 															subj.chapters.length,
 															" ",
@@ -117243,7 +118577,7 @@ var AcademicsView = () => {
 												})
 											]
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center gap-1 shrink-0",
+											className: "flex flex-wrap items-center justify-end gap-1.5 shrink-0 pl-7 sm:pl-0",
 											children: [
 												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 													type: "button",
@@ -117270,7 +118604,7 @@ var AcademicsView = () => {
 													},
 													"aria-label": isBn ? "বিষয় এডিট করুন" : "Edit subject",
 													title: isBn ? "বিষয় এডিট" : "Edit Subject",
-													className: "min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer",
+													className: "min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
 													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-4 h-4" })
 												}),
 												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -117281,7 +118615,8 @@ var AcademicsView = () => {
 														showActionFeedback(isBn ? `বিষয় মুছে ফেলা হয়েছে: ${subj.name}` : `Deleted subject: ${subj.name}`, "info");
 													},
 													"aria-label": "Delete subject",
-													className: "min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer",
+													title: isBn ? "বিষয় মুছুন" : "Delete Subject",
+													className: "min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
 													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-4 h-4" })
 												})
 											]
@@ -117417,29 +118752,31 @@ var AcademicsView = () => {
 											});
 											if (q && filteredTopics.length === 0 && !(chap.topics.length === 0 && chapOrSubjMatches && statusFilter === "all")) return null;
 											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3 last:pb-0",
+												className: "border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3.5 last:pb-0",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex flex-wrap items-center justify-between gap-2 py-1.5 min-w-0",
+														className: "flex flex-col md:flex-row md:items-center justify-between gap-2 py-2 min-w-0",
 														children: [editingChapterId === chap.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "flex items-center gap-1.5 flex-1 min-w-[200px]",
+															className: "flex items-center gap-1.5 flex-1 min-w-0",
 															children: [
 																/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
-																	wrapperClassName: "flex-1",
+																	wrapperClassName: "flex-1 min-w-0",
 																	value: editChapName,
 																	onValueChange: setEditChapName,
-																	className: "w-full min-h-[34px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
+																	className: "w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
 																}),
 																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																	type: "button",
 																	onClick: () => saveChapterName(chap.id),
-																	className: "min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs cursor-pointer",
+																	"aria-label": t("save"),
+																	className: "min-h-[36px] min-w-[36px] rounded-lg bg-teal-600 text-white text-xs flex items-center justify-center cursor-pointer shrink-0",
 																	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3.5 h-3.5" })
 																}),
 																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																	type: "button",
 																	onClick: () => setEditingChapterId(null),
-																	className: "min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer",
+																	"aria-label": t("cancel"),
+																	className: "min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-center cursor-pointer shrink-0",
 																	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
 																})
 															]
@@ -117449,13 +118786,13 @@ var AcademicsView = () => {
 																...p,
 																[chap.id]: !isChapOpen
 															})),
-															className: "flex items-center gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1",
-															children: [isChapOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-3.5 h-3.5 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-3.5 h-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																className: "truncate",
+															className: "flex items-start gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1 py-0.5",
+															children: [isChapOpen ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronDown, { className: "w-4 h-4 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ChevronRight, { className: "w-4 h-4 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																className: "leading-snug break-words flex-1 min-w-0",
 																children: chap.name
 															})]
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "flex flex-wrap items-center gap-1.5 shrink-0",
+															className: "flex flex-wrap items-center gap-1.5 shrink-0 pl-6 md:pl-0",
 															children: [
 																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																	type: "button",
@@ -117464,14 +118801,15 @@ var AcademicsView = () => {
 																		setEditChapName(chap.name);
 																	},
 																	"aria-label": isBn ? "অধ্যায় এডিট" : "Rename chapter",
-																	className: "min-h-[30px] min-w-[30px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer",
+																	title: isBn ? "অধ্যায়ের নাম এডিট" : "Rename chapter",
+																	className: "min-h-[34px] min-w-[34px] rounded-lg border border-slate-200/80 dark:border-slate-800 text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
 																	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3.5 h-3.5" })
 																}),
 																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 																	value: chap.size_level || "medium",
 																	onChange: (e) => updateChapterMeta(chap.id, { size_level: e.target.value }),
 																	"aria-label": isBn ? "অধ্যায়ের আকার" : "Chapter size",
-																	className: "min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300",
+																	className: "min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300",
 																	children: [
 																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 																			value: "small",
@@ -117491,7 +118829,7 @@ var AcademicsView = () => {
 																	value: chap.difficulty || "medium",
 																	onChange: (e) => updateChapterMeta(chap.id, { difficulty: e.target.value }),
 																	"aria-label": isBn ? "অধ্যায়ের কাঠিন্য" : "Chapter difficulty",
-																	className: "min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300",
+																	className: "min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300",
 																	children: [
 																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 																			value: "easy",
@@ -117509,15 +118847,29 @@ var AcademicsView = () => {
 																}),
 																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 																	type: "button",
-																	onClick: () => setAddingTopicFor(chap.id),
-																	className: "min-h-[30px] px-2 text-xs text-teal-600 dark:text-teal-400 font-medium cursor-pointer",
+																	onClick: () => {
+																		setExpandedChapters((p) => ({
+																			...p,
+																			[chap.id]: true
+																		}));
+																		setAddingTopicFor(addingTopicFor === chap.id ? null : chap.id);
+																	},
+																	className: "min-h-[34px] px-2.5 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/30 text-xs text-teal-700 dark:text-teal-300 font-medium cursor-pointer",
 																	children: ["+ ", isBn ? "টপিক (ঐচ্ছিক)" : "Topic (Opt.)"]
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																	type: "button",
+																	onClick: () => deleteChapter(chap.id, chap.name),
+																	"aria-label": isBn ? "অধ্যায় মুছুন" : "Delete chapter",
+																	title: isBn ? "অধ্যায় রিসাইকেল বিনে পাঠান" : "Move chapter to Recycle Bin",
+																	className: "min-h-[34px] min-w-[34px] rounded-lg border border-slate-200/80 dark:border-slate-800 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
+																	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
 																})
 															]
 														})]
 													}),
 													addingTopicFor === chap.id && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex flex-wrap gap-2 py-2 pl-5",
+														className: "flex flex-wrap items-center gap-2 py-2 pl-3 sm:pl-5",
 														children: [
 															/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
 																wrapperClassName: "flex-1 min-w-[180px]",
@@ -117528,39 +118880,128 @@ var AcademicsView = () => {
 															}),
 															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 																type: "number",
+																min: 5,
 																value: newTopicMins,
 																onChange: (e) => setNewTopicMins(Number(e.target.value)),
+																"aria-label": isBn ? "আনুমানিক মিনিট" : "Estimated minutes",
 																className: "w-24 min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-mono tabular-nums"
 															}),
 															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																type: "button",
 																onClick: () => addTopic(chap.id),
-																className: "min-h-[40px] px-3 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer",
+																className: "min-h-[40px] px-3.5 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer",
 																children: t("save")
+															}),
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																type: "button",
+																onClick: () => setAddingTopicFor(null),
+																className: "min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs cursor-pointer",
+																children: t("cancel")
 															})
 														]
 													}),
 													isChapOpen && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-														className: "pl-5 mt-1 divide-y divide-slate-100 dark:divide-slate-800/80",
+														className: "pl-3 sm:pl-5 mt-1 divide-y divide-slate-100 dark:divide-slate-800/80",
 														children: filteredTopics.map((topic) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 															className: "py-2.5 space-y-2",
-															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+															children: [editingTopicId === topic.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-teal-200 dark:border-teal-800/80 space-y-2",
+																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
+																	value: editTopicName,
+																	onValueChange: setEditTopicName,
+																	placeholder: isBn ? "টপিকের নাম..." : "Topic name...",
+																	className: "w-full min-h-[38px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+																}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																	className: "flex flex-wrap items-center gap-2",
+																	children: [
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+																			className: "inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300",
+																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সময় (মিনিট):" : "Mins:" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+																				type: "number",
+																				min: 5,
+																				value: editTopicMins,
+																				onChange: (e) => setEditTopicMins(Number(e.target.value)),
+																				className: "w-20 min-h-[36px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono tabular-nums"
+																			})]
+																		}),
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+																			value: editTopicDifficulty,
+																			onChange: (e) => setEditTopicDifficulty(e.target.value),
+																			"aria-label": isBn ? "টপিকের কাঠিন্য" : "Topic difficulty",
+																			className: "min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs",
+																			children: [
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																					value: "easy",
+																					children: isBn ? "সহজ" : "Easy"
+																				}),
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																					value: "medium",
+																					children: isBn ? "মাঝারি" : "Medium"
+																				}),
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																					value: "hard",
+																					children: isBn ? "কঠিন" : "Hard"
+																				})
+																			]
+																		}),
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																			className: "flex items-center gap-1.5 ml-auto",
+																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																				type: "button",
+																				onClick: () => saveTopicEdit(topic.id),
+																				className: "min-h-[36px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer",
+																				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t("save") })]
+																			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																				type: "button",
+																				onClick: () => setEditingTopicId(null),
+																				className: "min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer",
+																				children: t("cancel")
+																			})]
+																		})
+																	]
+																})]
+															}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																className: "flex flex-col lg:flex-row lg:items-center justify-between gap-2.5",
 																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																	className: "min-w-0 space-y-0.5",
-																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-																		className: "text-sm font-medium text-slate-900 dark:text-slate-100",
-																		children: topic.name
-																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-																		className: "text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums",
-																		children: [
-																			topic.estimated_minutes,
-																			"m est · ",
-																			topic.actual_minutes,
-																			"m actual · ",
-																			topic.difficulty,
-																			topic.examinations && topic.examinations.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" · ", topic.examinations.map((e) => e.exam_name).join(", ")] })
-																		]
+																	className: "flex items-start justify-between gap-2 min-w-0 flex-1",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																		className: "min-w-0 flex-1 space-y-0.5",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																			className: "text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug break-words",
+																			children: topic.name
+																		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+																			className: "text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums break-words",
+																			children: [
+																				topic.estimated_minutes,
+																				"m est · ",
+																				topic.actual_minutes,
+																				"m actual · ",
+																				topic.difficulty,
+																				topic.examinations && topic.examinations.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [" · ", topic.examinations.map((e) => e.exam_name).join(", ")] })
+																			]
+																		})]
+																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																		className: "flex items-center gap-1 shrink-0 lg:hidden",
+																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																			type: "button",
+																			onClick: () => {
+																				setEditingTopicId(topic.id);
+																				setEditTopicName(topic.name);
+																				setEditTopicMins(topic.estimated_minutes || 90);
+																				setEditTopicDifficulty(topic.difficulty || "medium");
+																			},
+																			"aria-label": isBn ? "টপিক এডিট করুন" : "Edit topic",
+																			title: isBn ? "টপিক এডিট" : "Edit Topic",
+																			className: "min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
+																			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3.5 h-3.5" })
+																		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																			type: "button",
+																			onClick: () => deleteTopic(topic.id, topic.name),
+																			"aria-label": isBn ? "টপিক মুছুন" : "Delete topic",
+																			title: isBn ? "টপিক রিসাইকেল বিনে পাঠান" : "Move topic to Recycle Bin",
+																			className: "min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
+																			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+																		})]
 																	})]
 																}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																	className: "flex flex-wrap items-center gap-2 shrink-0",
@@ -117615,6 +119056,29 @@ var AcademicsView = () => {
 																			title: isBn ? "তারিখসহ রিভিশন শিডিউল করুন" : "Schedule Revision Date",
 																			className: "min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950 inline-flex items-center gap-1 cursor-pointer",
 																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "রিভিশন" : "Revise" })]
+																		}),
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																			className: "hidden lg:flex items-center gap-1",
+																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																				type: "button",
+																				onClick: () => {
+																					setEditingTopicId(topic.id);
+																					setEditTopicName(topic.name);
+																					setEditTopicMins(topic.estimated_minutes || 90);
+																					setEditTopicDifficulty(topic.difficulty || "medium");
+																				},
+																				"aria-label": isBn ? "টপিক এডিট করুন" : "Edit topic",
+																				title: isBn ? "টপিক এডিট" : "Edit Topic",
+																				className: "min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
+																				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3.5 h-3.5" })
+																			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+																				type: "button",
+																				onClick: () => deleteTopic(topic.id, topic.name),
+																				"aria-label": isBn ? "টপিক মুছুন" : "Delete topic",
+																				title: isBn ? "টপিক রিসাইকেল বিনে পাঠান" : "Move topic to Recycle Bin",
+																				className: "min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
+																				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+																			})]
 																		})
 																	]
 																})]
@@ -117809,14 +119273,14 @@ var AcademicsView = () => {
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "space-y-2 min-w-0",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center justify-between gap-3 min-w-0",
+										className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 min-w-0",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center gap-2.5 min-w-0",
+											className: "flex items-start sm:items-center gap-2.5 min-w-0 flex-1",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "w-3 h-3 rounded-full shrink-0",
+												className: "w-3 h-3 rounded-full shrink-0 mt-1.5 sm:mt-0",
 												style: { backgroundColor: subj.color || "#0D9488" }
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-												className: "text-base font-bold text-slate-900 dark:text-slate-100 truncate",
+												className: "text-base font-bold text-slate-900 dark:text-slate-100 leading-snug break-words",
 												children: subj.name
 											})]
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -117853,17 +119317,17 @@ var AcademicsView = () => {
 									children: visibleChapters.map(({ raw: chap, summary }) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "py-3.5 first:pt-1 last:pb-0 space-y-3 min-w-0",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center justify-between gap-3 min-w-0",
+											className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "min-w-0",
+												className: "min-w-0 flex-1",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex items-center gap-2 min-w-0",
+													className: "flex items-start gap-2 min-w-0",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-														className: "text-sm font-semibold text-slate-900 dark:text-slate-100 truncate",
+														className: "text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words",
 														children: chap.name
-													}), summary.isFullyCompleted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" })]
+													}), summary.isFullyCompleted && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" })]
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-													className: "text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums",
+													className: "text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5",
 													children: [
 														sizeLabel(chap.size_level),
 														" · ",
@@ -117876,9 +119340,9 @@ var AcademicsView = () => {
 													]
 												})]
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex items-center gap-2 shrink-0",
+												className: "flex items-center gap-2 shrink-0 self-start sm:self-center",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-													className: "w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden hidden sm:block",
+													className: "w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden",
 													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 														className: "h-full bg-teal-600 dark:bg-teal-500 rounded-full transition-all",
 														style: { width: `${summary.progressPercent}%` }
@@ -118171,14 +119635,14 @@ var AcademicsView = () => {
 												return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 													className: "p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex items-center justify-between gap-2",
+														className: "flex flex-wrap items-center justify-between gap-2",
 														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-															className: "text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0",
+															className: "text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0 flex-1",
 															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 																className: "w-2.5 h-2.5 rounded-full shrink-0",
 																style: { backgroundColor: subj.color }
 															}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																className: "truncate",
+																className: "leading-snug break-words",
 																children: subj.name
 															})]
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -118197,7 +119661,7 @@ var AcademicsView = () => {
 														children: subj.chapters.map((c) => {
 															const checked = customPlanChapterIds.has(c.id);
 															return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-																className: "flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 cursor-pointer text-xs min-w-0",
+																className: "flex items-start gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 cursor-pointer text-xs min-w-0",
 																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 																	type: "checkbox",
 																	checked,
@@ -118207,9 +119671,9 @@ var AcademicsView = () => {
 																		else next.add(c.id);
 																		setCustomPlanChapterIds(next);
 																	},
-																	className: "w-4 h-4 accent-teal-600 shrink-0"
+																	className: "w-4 h-4 mt-0.5 accent-teal-600 shrink-0"
 																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																	className: "truncate text-slate-700 dark:text-slate-300",
+																	className: "leading-snug break-words text-slate-700 dark:text-slate-300",
 																	children: c.name
 																})]
 															}, c.id);
@@ -118418,18 +119882,18 @@ var AcademicsView = () => {
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex flex-wrap items-center justify-between gap-2",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex items-center gap-2 min-w-0",
+												className: "flex items-start sm:items-center gap-2 min-w-0 flex-1",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														className: "w-2.5 h-2.5 rounded-full shrink-0",
+														className: "w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0",
 														style: { backgroundColor: subj.color }
 													}),
 													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														className: "font-semibold text-sm text-slate-900 dark:text-slate-100 truncate",
+														className: "font-semibold text-sm text-slate-900 dark:text-slate-100 leading-snug break-words",
 														children: subj.name
 													}),
 													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-														className: "text-[11px] font-mono tabular-nums text-slate-500 shrink-0",
+														className: "text-[11px] font-mono tabular-nums text-slate-500 shrink-0 mt-0.5 sm:mt-0",
 														children: [
 															"(",
 															selectedSubjChapterCount,
@@ -118512,7 +119976,7 @@ var AcademicsView = () => {
 														children: chap.topics.map((tp) => {
 															const checked = selectedTopicIds.has(tp.id);
 															return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-																className: "flex items-center gap-2 py-1 rounded-lg hover:bg-white/70 dark:hover:bg-slate-900/70 cursor-pointer text-xs",
+																className: "flex items-start gap-2 py-1 rounded-lg hover:bg-white/70 dark:hover:bg-slate-900/70 cursor-pointer text-xs",
 																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 																	type: "checkbox",
 																	disabled: selectedExamObj.is_frozen === 1,
@@ -118527,9 +119991,9 @@ var AcademicsView = () => {
 																		setSelectedTopicIds(nextTp);
 																		setSelectedChapterIds(nextCh);
 																	},
-																	className: "w-3.5 h-3.5 accent-teal-600 shrink-0"
+																	className: "w-3.5 h-3.5 mt-0.5 accent-teal-600 shrink-0"
 																}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																	className: "truncate text-slate-700 dark:text-slate-300",
+																	className: "leading-snug break-words text-slate-700 dark:text-slate-300",
 																	children: tp.name
 																})]
 															}, tp.id);
@@ -118802,14 +120266,14 @@ var AcademicsView = () => {
 							children: subjectGroups.map((group) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5",
+									className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5",
 									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "flex items-center gap-2.5 min-w-0",
+										className: "flex items-start sm:items-center gap-2.5 min-w-0 flex-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "w-2.5 h-2.5 rounded-full shrink-0",
+											className: "w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0",
 											style: { backgroundColor: group.subjectColor }
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-											className: "text-sm font-bold text-slate-900 dark:text-slate-100 truncate",
+											className: "text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words",
 											children: group.subjectName
 										})]
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -118833,9 +120297,9 @@ var AcademicsView = () => {
 												className: "space-y-2 min-w-0 flex-1",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex items-center gap-2",
-														children: [r.resource_type === "link" || r.resource_type === "youtube" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link2, { className: "w-4 h-4 text-teal-600 shrink-0" }) : isImage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Image$1, { className: "w-4 h-4 text-teal-600 shrink-0" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileText, { className: "w-4 h-4 text-teal-600 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
-															className: "text-sm font-semibold truncate",
+														className: "flex items-start gap-2",
+														children: [r.resource_type === "link" || r.resource_type === "youtube" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Link2, { className: "w-4 h-4 text-teal-600 shrink-0 mt-0.5" }) : isImage ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Image$1, { className: "w-4 h-4 text-teal-600 shrink-0 mt-0.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileText, { className: "w-4 h-4 text-teal-600 shrink-0 mt-0.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+															className: "text-sm font-semibold leading-snug break-words",
 															children: r.title
 														})]
 													}),
@@ -128342,6 +129806,7 @@ var RevisionView = () => {
 	const [fcStars, setFcStars] = (0, import_react.useState)(0);
 	const [fcFilterSubjectId, setFcFilterSubjectId] = (0, import_react.useState)("");
 	const [fcFilterChapterId, setFcFilterChapterId] = (0, import_react.useState)("");
+	const [fcFilterTopicId, setFcFilterTopicId] = (0, import_react.useState)("");
 	const [fcSourceMaterial, setFcSourceMaterial] = (0, import_react.useState)("");
 	const [fcNoteImages, setFcNoteImages] = (0, import_react.useState)([]);
 	const [fcSuggestCount, setFcSuggestCount] = (0, import_react.useState)("");
@@ -128353,6 +129818,7 @@ var RevisionView = () => {
 	const [qrStage, setQrStage] = (0, import_react.useState)("picker");
 	const [qrSubjectId, setQrSubjectId] = (0, import_react.useState)("");
 	const [qrChapterId, setQrChapterId] = (0, import_react.useState)("");
+	const [qrTopicId, setQrTopicId] = (0, import_react.useState)("");
 	const [qrDeck, setQrDeck] = (0, import_react.useState)([]);
 	const [qrIndex, setQrIndex] = (0, import_react.useState)(0);
 	const [qrFlipped, setQrFlipped] = (0, import_react.useState)(false);
@@ -128531,22 +129997,25 @@ var RevisionView = () => {
 	const openQuickRevisionModal = () => {
 		const validSubj = fcFilterSubjectId && fcFilterSubjectId !== "__unassigned__" ? fcFilterSubjectId : "";
 		const validChap = fcFilterChapterId && fcFilterChapterId !== "__unassigned__" ? fcFilterChapterId : "";
+		const validTopic = fcFilterTopicId && fcFilterTopicId !== "__unassigned__" ? fcFilterTopicId : "";
 		setQrSubjectId(validSubj);
 		setQrChapterId(validChap);
+		setQrTopicId(validTopic);
 		setQrStage("picker");
 		setQrFlipped(false);
 		setQrIndex(0);
 		setQrReviewedCount(0);
 		setQrOpen(true);
 	};
-	const startQuickRevisionDeck = (subjectIdStr, chapterIdStr) => {
+	const startQuickRevisionDeck = (subjectIdStr, chapterIdStr, topicIdStr = "") => {
 		const matching = flashcards.filter((fc) => {
+			if (topicIdStr) return String(fc.topic_id || "") === topicIdStr;
 			if (chapterIdStr && chapterIdStr !== "__all__") return String(fc.chapter_id || "") === chapterIdStr;
 			if (subjectIdStr) return String(fc.subject_id || "") === subjectIdStr;
 			return false;
 		});
 		if (matching.length === 0) {
-			showActionFeedback(isBn ? "এই অধ্যায়ে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।" : "No flashcards found for this chapter.", "error");
+			showActionFeedback(isBn ? "নির্বাচিত অংশে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।" : "No flashcards found in this selection.", "error");
 			return;
 		}
 		const cards = [
@@ -129112,31 +130581,34 @@ var RevisionView = () => {
 							className: "p-4 space-y-3",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 								className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-										className: "text-sm font-semibold",
-										children: item.topic_name
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-										className: "text-xs text-slate-500 font-mono tabular-nums",
-										children: [
-											item.subject_name,
-											" · ",
-											item.chapter_name,
-											" · ",
-											item.scheduled_date,
-											" · ",
-											t("mastery"),
-											" ",
-											item.mastery_level,
-											"%"
-										]
-									}),
-									item.notes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-										className: "text-xs text-slate-600 dark:text-slate-400 mt-1",
-										children: item.notes
-									})
-								] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "min-w-0 flex-1",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+											className: "text-sm font-semibold leading-snug break-words",
+											children: item.topic_name
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-xs text-slate-500 font-mono tabular-nums break-words mt-0.5",
+											children: [
+												item.subject_name,
+												" · ",
+												item.chapter_name,
+												" · ",
+												item.scheduled_date,
+												" · ",
+												t("mastery"),
+												" ",
+												item.mastery_level,
+												"%"
+											]
+										}),
+										item.notes && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xs text-slate-600 dark:text-slate-400 mt-1 break-words",
+											children: item.notes
+										})
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center gap-2 self-start",
 									children: [item.status === "pending" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
@@ -129178,12 +130650,12 @@ var RevisionView = () => {
 										}, val))
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-										className: "block text-xs text-slate-500 pt-1",
-										children: [isBn ? "ইচ্ছে করলে পরবর্তী তারিখ পরিবর্তন করুন (ঐচ্ছিক):" : "Override next date (optional):", /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+										className: "flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "ইচ্ছে করলে পরবর্তী তারিখ পরিবর্তন করুন (ঐচ্ছিক):" : "Override next date (optional):" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 											type: "date",
 											value: overrideDate,
 											onChange: (e) => setOverrideDate(e.target.value),
-											className: "ml-2 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+											className: "min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
 										})]
 									})
 								]
@@ -129236,11 +130708,14 @@ var RevisionView = () => {
 						const fcFormChapters = allChapters.filter((c) => !fcSubjectId || c.subjectId === Number(fcSubjectId));
 						const fcFormTopics = allTopics.filter((tp) => (!fcSubjectId || tp.subjectId === Number(fcSubjectId)) && (!fcChapterId || tp.chapterId === Number(fcChapterId)));
 						const fcFilterChapters = allChapters.filter((c) => !fcFilterSubjectId || c.subjectId === Number(fcFilterSubjectId));
+						const fcFilterTopics = allTopics.filter((tp) => (!fcFilterSubjectId || fcFilterSubjectId === "__unassigned__" || tp.subjectId === Number(fcFilterSubjectId)) && (!fcFilterChapterId || fcFilterChapterId === "__unassigned__" || tp.chapterId === Number(fcFilterChapterId)));
 						const filteredFlashcards = flashcards.filter((fc) => {
 							if (fcFilterSubjectId === "__unassigned__") return !fc.subject_id;
 							if (fcFilterSubjectId && String(fc.subject_id || "") !== fcFilterSubjectId) return false;
 							if (fcFilterChapterId === "__unassigned__") return !fc.chapter_id;
 							if (fcFilterChapterId && String(fc.chapter_id || "") !== fcFilterChapterId) return false;
+							if (fcFilterTopicId === "__unassigned__") return !fc.topic_id;
+							if (fcFilterTopicId && String(fc.topic_id || "") !== fcFilterTopicId) return false;
 							return true;
 						}).sort(sortByStarsDesc);
 						const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
@@ -129334,17 +130809,20 @@ var RevisionView = () => {
 											children: !fcChapterId ? `${tp.subjectName} · ${tp.chapterName} — ${tp.name}` : tp.name
 										}, tp.id))]
 									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveTextarea, {
+										rows: 3,
 										value: fcQuestion,
 										onValueChange: setFcQuestion,
-										placeholder: isBn ? "প্রশ্ন বা প্রম্পট..." : "Question or prompt...",
-										className: "w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+										assistLabel: isBn ? "ফ্ল্যাশকার্ড প্রশ্ন" : "Flashcard Question",
+										placeholder: isBn ? "প্রশ্ন বা প্রম্পট... (Enter চাপলে নতুন লাইন হবে)" : "Question or prompt... (Enter for new line)",
+										className: "w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveTextarea, {
-										rows: 2,
+										rows: 3,
 										value: fcAnswer,
 										onValueChange: setFcAnswer,
-										placeholder: isBn ? "উত্তর..." : "Answer...",
+										assistLabel: isBn ? "ফ্ল্যাশকার্ড উত্তর" : "Flashcard Answer",
+										placeholder: isBn ? "উত্তর... (Enter চাপলে নতুন লাইন হবে)" : "Answer... (Enter for new line)",
 										className: "w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -129568,13 +131046,13 @@ var RevisionView = () => {
 															},
 															className: "mt-0.5 w-4 h-4 accent-teal-600 shrink-0"
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-															className: "min-w-0 flex-1",
+															className: "min-w-0 flex-1 space-y-1",
 															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
 																className: "font-semibold",
-																children: ["Q: ", sc.question]
+																children: ["Q: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: sc.question })]
 															}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-																className: "text-slate-600 dark:text-slate-300 mt-0.5",
-																children: ["A: ", sc.answer]
+																className: "text-slate-600 dark:text-slate-300",
+																children: ["A: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: sc.answer })]
 															})]
 														})]
 													}, i);
@@ -129586,54 +131064,81 @@ var RevisionView = () => {
 										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-												value: fcFilterSubjectId,
-												onChange: (e) => {
-													setFcFilterSubjectId(e.target.value);
-													setFcFilterChapterId("");
-												},
-												className: "w-full sm:w-auto sm:max-w-[200px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: "",
-														children: isBn ? "সব বিষয়" : "All Subjects"
-													}),
-													subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: String(s.id),
-														children: s.name
-													}, s.id)),
-													flashcards.some((f) => !f.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: "__unassigned__",
-														children: isBn ? "সাধারণ / অনির্ধারিত" : "General / Unassigned"
-													})
-												]
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-												value: fcFilterChapterId,
-												onChange: (e) => setFcFilterChapterId(e.target.value),
-												className: "w-full sm:w-auto sm:max-w-[220px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: "",
-														children: isBn ? "সব অধ্যায়" : "All Chapters"
-													}),
-													fcFilterChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: String(c.id),
-														children: !fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name
-													}, c.id)),
-													flashcards.some((f) => !f.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: "__unassigned__",
-														children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
-													})
-												]
-											})]
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: fcFilterSubjectId,
+													onChange: (e) => {
+														setFcFilterSubjectId(e.target.value);
+														setFcFilterChapterId("");
+														setFcFilterTopicId("");
+													},
+													className: "w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "",
+															children: isBn ? "সব বিষয়" : "All Subjects"
+														}),
+														subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: String(s.id),
+															children: s.name
+														}, s.id)),
+														flashcards.some((f) => !f.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "__unassigned__",
+															children: isBn ? "সাধারণ / অনির্ধারিত" : "General / Unassigned"
+														})
+													]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: fcFilterChapterId,
+													onChange: (e) => {
+														setFcFilterChapterId(e.target.value);
+														setFcFilterTopicId("");
+													},
+													className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "",
+															children: isBn ? "সব অধ্যায়" : "All Chapters"
+														}),
+														fcFilterChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: String(c.id),
+															children: !fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name
+														}, c.id)),
+														flashcards.some((f) => !f.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "__unassigned__",
+															children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
+														})
+													]
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: fcFilterTopicId,
+													onChange: (e) => setFcFilterTopicId(e.target.value),
+													className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "",
+															children: isBn ? "সব টপিক (ঐচ্ছিক)" : "All Topics (Optional)"
+														}),
+														fcFilterTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: String(tp.id),
+															children: !fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name
+														}, tp.id)),
+														flashcards.some((f) => !f.topic_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "__unassigned__",
+															children: isBn ? "অনির্ধারিত টপিক" : "Unassigned Topic"
+														})
+													]
+												})
+											]
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 											className: "flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0",
 											children: [
-												(fcFilterSubjectId || fcFilterChapterId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 													type: "button",
 													onClick: () => {
 														setFcFilterSubjectId("");
 														setFcFilterChapterId("");
+														setFcFilterTopicId("");
 													},
 													className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1",
 													children: isBn ? "ফিল্টার রিসেট" : "Reset"
@@ -129667,14 +131172,14 @@ var RevisionView = () => {
 											return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 												className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0",
+													className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-														className: "flex items-center gap-2.5 min-w-0 flex-1",
+														className: "flex items-start sm:items-center gap-2.5 min-w-0 flex-1",
 														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-															className: "w-2.5 h-2.5 rounded-full shrink-0",
+															className: "w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0",
 															style: { backgroundColor: sGroup.subjectColor }
 														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-															className: "text-sm font-bold text-slate-900 dark:text-slate-100 truncate",
+															className: "text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words",
 															children: sGroup.subjectName
 														})]
 													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -129696,9 +131201,9 @@ var RevisionView = () => {
 														return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 															className: "space-y-2.5 min-w-0",
 															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																className: "flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0",
+																className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0",
 																children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																	className: "font-semibold truncate",
+																	className: "font-semibold leading-snug break-words flex-1 min-w-0",
 																	children: cGroup.chapterName
 																}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 																	className: "font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap",
@@ -129725,14 +131230,14 @@ var RevisionView = () => {
 																			},
 																			className: "cursor-pointer min-h-[78px] min-w-0",
 																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																				className: "text-[11px] font-mono text-slate-400 block truncate",
+																				className: "text-[11px] font-mono text-slate-400 block leading-snug break-words",
 																				children: [flipped ? isBn ? "উত্তর" : "ANSWER" : isBn ? "প্রশ্ন (ট্যাপ করুন)" : "QUESTION (TAP TO FLIP)", fc.topic_name && ` · ${fc.topic_name}`]
 																			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 																				className: "text-sm font-medium mt-1.5 leading-relaxed break-words",
-																				children: flipped ? fc.answer : fc.question
+																				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: flipped ? fc.answer : fc.question })
 																			})]
 																		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																			className: "flex items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2",
+																			className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2",
 																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 																				className: "flex items-center gap-0.5",
 																				children: [
@@ -129749,7 +131254,7 @@ var RevisionView = () => {
 																					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Star, { className: `w-3.5 h-3.5 transition-colors ${n <= cardStars ? "text-amber-500 fill-amber-400" : "text-slate-300 dark:text-slate-600"}` })
 																				}, n))
 																			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																				className: "flex items-center gap-1 shrink-0",
+																				className: "flex items-center gap-1 shrink-0 ml-auto",
 																				children: [
 																					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 																						className: "font-mono tabular-nums",
@@ -130629,14 +132134,14 @@ var RevisionView = () => {
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0",
+											className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-												className: "flex items-center gap-2.5 min-w-0 flex-1",
+												className: "flex items-start sm:items-center gap-2.5 min-w-0 flex-1",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-													className: "w-2.5 h-2.5 rounded-full shrink-0",
+													className: "w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0",
 													style: { backgroundColor: sGroup.subjectColor }
 												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
-													className: "text-sm font-bold text-slate-900 dark:text-slate-100 truncate",
+													className: "text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words",
 													children: sGroup.subjectName
 												})]
 											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -130656,9 +132161,9 @@ var RevisionView = () => {
 											children: chapterGroups.map((cGroup) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 												className: "space-y-2.5 min-w-0",
 												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-													className: "flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0",
+													className: "flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0",
 													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														className: "font-semibold truncate",
+														className: "font-semibold leading-snug break-words flex-1 min-w-0",
 														children: cGroup.chapterName
 													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 														className: "font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap",
@@ -130682,11 +132187,11 @@ var RevisionView = () => {
 															className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2 min-w-0 break-words",
 															children: [
 																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-																	className: "flex items-start justify-between gap-2 min-w-0",
+																	className: "flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-2 min-w-0",
 																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																		className: "min-w-0 flex-1",
 																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-																			className: "text-xs text-slate-500 font-mono tabular-nums truncate",
+																			className: "text-xs text-slate-500 font-mono tabular-nums leading-snug break-words",
 																			children: [
 																				m.mistake_date,
 																				m.category,
@@ -130694,10 +132199,10 @@ var RevisionView = () => {
 																			].filter(Boolean).join(" · ")
 																		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
 																			className: "text-sm font-semibold mt-0.5 break-words",
-																			children: m.question_text
+																			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: m.question_text })
 																		})]
 																	}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-																		className: `text-xs font-medium shrink-0 ${m.is_corrected ? "text-emerald-600" : "text-amber-600"}`,
+																		className: `text-xs font-medium shrink-0 self-start ${m.is_corrected ? "text-emerald-600" : "text-amber-600"}`,
 																		children: m.is_corrected ? isBn ? "সংশোধিত" : "Corrected" : isBn ? "পুনরায় অনুশীলন প্রয়োজন" : "Needs Practice"
 																	})]
 																}),
@@ -130716,7 +132221,7 @@ var RevisionView = () => {
 																	children: [
 																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: isBn ? "ভুল সমাধান:" : "Attempted:" }),
 																		" ",
-																		m.attempted_solution
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: m.attempted_solution })
 																	]
 																}),
 																m.correct_solution && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
@@ -130724,12 +132229,12 @@ var RevisionView = () => {
 																	children: [
 																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: isBn ? "সঠিক সমাধান:" : "Correct:" }),
 																		" ",
-																		m.correct_solution
+																		/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: m.correct_solution })
 																	]
 																}),
 																m.personal_explanation && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 																	className: "text-xs text-slate-600 dark:text-slate-300 break-words",
-																	children: m.personal_explanation
+																	children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: m.personal_explanation })
 																}),
 																mLinks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 																	className: "flex flex-wrap gap-2 pt-0.5",
@@ -130800,7 +132305,16 @@ var RevisionView = () => {
 					...c,
 					count: flashcards.filter((f) => f.chapter_id === c.id).length
 				}));
+				const qrTopics = allTopics.filter((tp) => {
+					if (qrChapterId && qrChapterId !== "__all__") return tp.chapterId === Number(qrChapterId);
+					if (qrSubjectId) return tp.subjectId === Number(qrSubjectId);
+					return true;
+				}).map((tp) => ({
+					...tp,
+					count: flashcards.filter((f) => f.topic_id === tp.id).length
+				}));
 				const matchingCount = flashcards.filter((fc) => {
+					if (qrTopicId) return String(fc.topic_id || "") === qrTopicId;
 					if (qrChapterId && qrChapterId !== "__all__") return String(fc.chapter_id || "") === qrChapterId;
 					if (qrSubjectId) return String(fc.subject_id || "") === qrSubjectId;
 					return false;
@@ -130825,7 +132339,11 @@ var RevisionView = () => {
 										})]
 									}), qrStage === "deck" && currentCard && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 										className: "text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5",
-										children: [currentCard.subject_name, currentCard.chapter_name].filter(Boolean).join(" · ")
+										children: [
+											currentCard.subject_name,
+											currentCard.chapter_name,
+											currentCard.topic_name
+										].filter(Boolean).join(" · ")
 									})]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 									className: "flex items-center gap-2 shrink-0",
@@ -130850,82 +132368,121 @@ var RevisionView = () => {
 								children: [
 									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 										className: "text-xs text-slate-600 dark:text-slate-300 leading-relaxed",
-										children: isBn ? "সাবজেক্ট ও অধ্যায় নির্বাচন করুন। স্টার (★) মার্ক করা ফ্ল্যাশকার্ড সবার আগে (বেশি স্টার থেকে কম স্টার) এবং প্রতিটি ধাপের কার্ড এলোমেলো (Random) ক্রমে দেখাবে।" : "Select Subject & Chapter. Star-marked (★) cards appear first (highest stars to lowest), randomly shuffled within each star tier."
+										children: isBn ? "বিষয়, অধ্যায় ও প্রয়োজনে টপিক (ঐচ্ছিক) নির্বাচন করুন। টপিক সিলেক্ট না করলে সম্পূর্ণ অধ্যায় বা বিষয়ের ওপর কুইজ হবে। স্টার (★) মার্ক করা কার্ডগুলো আগে দেখাবে।" : "Select Subject, Chapter, and optionally a Topic. Leave Topic empty to quiz the full Chapter or Subject. Star-marked (★) cards appear first."
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "space-y-2.5",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "block space-y-1",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-xs font-medium text-slate-700 dark:text-slate-300",
-												children: isBn ? "বিষয় (Subject)" : "Subject"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-												value: qrSubjectId,
-												onChange: (e) => {
-													setQrSubjectId(e.target.value);
-													setQrChapterId("");
-												},
-												className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm",
-												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-													value: "",
-													children: isBn ? "সব বিষয় (ফিল্টার)" : "All Subjects (Filter)"
-												}), subjects.map((s) => {
-													const sCount = flashcards.filter((f) => f.subject_id === s.id).length;
-													return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-														value: String(s.id),
-														children: [
-															s.name,
-															" (",
-															sCount,
-															")"
-														]
-													}, s.id);
-												})]
-											})]
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
-											className: "block space-y-1",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "text-xs font-medium text-slate-700 dark:text-slate-300",
-												children: isBn ? "অধ্যায় (Chapter) *" : "Chapter *"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-												value: qrChapterId,
-												onChange: (e) => {
-													const cid = e.target.value;
-													setQrChapterId(cid);
-													if (cid && cid !== "__all__" && !qrSubjectId) {
-														const found = allChapters.find((c) => c.id === Number(cid));
-														if (found) setQrSubjectId(String(found.subjectId));
-													}
-												},
-												className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm",
-												children: [
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+												className: "block space-y-1",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-xs font-medium text-slate-700 dark:text-slate-300",
+													children: isBn ? "বিষয় (Subject)" : "Subject"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: qrSubjectId,
+													onChange: (e) => {
+														setQrSubjectId(e.target.value);
+														setQrChapterId("");
+														setQrTopicId("");
+													},
+													className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 														value: "",
-														children: isBn ? "অধ্যায় নির্বাচন করুন..." : "Select Chapter..."
-													}),
-													qrSubjectId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-														value: "__all__",
-														children: isBn ? "এই বিষয়ের সব অধ্যায়ের কার্ড" : "All Chapters in Selected Subject"
-													}),
-													qrChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-														value: String(c.id),
+														children: isBn ? "সব বিষয় (ফিল্টার)" : "All Subjects (Filter)"
+													}), subjects.map((s) => {
+														const sCount = flashcards.filter((f) => f.subject_id === s.id).length;
+														return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+															value: String(s.id),
+															children: [
+																s.name,
+																" (",
+																sCount,
+																")"
+															]
+														}, s.id);
+													})]
+												})]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+												className: "block space-y-1",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-xs font-medium text-slate-700 dark:text-slate-300",
+													children: isBn ? "অধ্যায় (Chapter)" : "Chapter"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: qrChapterId,
+													onChange: (e) => {
+														const cid = e.target.value;
+														setQrChapterId(cid);
+														setQrTopicId("");
+														if (cid && cid !== "__all__" && !qrSubjectId) {
+															const found = allChapters.find((c) => c.id === Number(cid));
+															if (found) setQrSubjectId(String(found.subjectId));
+														}
+													},
+													className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm",
+													children: [
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "",
+															children: isBn ? "অধ্যায় নির্বাচন করুন..." : "Select Chapter..."
+														}),
+														qrSubjectId && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+															value: "__all__",
+															children: isBn ? "এই বিষয়ের সব অধ্যায়ের কার্ড" : "All Chapters in Selected Subject"
+														}),
+														qrChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+															value: String(c.id),
+															children: [
+																!qrSubjectId ? `${c.subjectName} — ${c.name}` : c.name,
+																" (",
+																c.count,
+																")"
+															]
+														}, c.id))
+													]
+												})]
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+												className: "block space-y-1",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+													className: "text-xs font-medium text-slate-700 dark:text-slate-300",
+													children: isBn ? "টপিক (Topic — ঐচ্ছিক)" : "Topic (Optional)"
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+													value: qrTopicId,
+													onChange: (e) => {
+														const tid = e.target.value;
+														setQrTopicId(tid);
+														if (tid) {
+															const found = allTopics.find((tp) => tp.id === Number(tid));
+															if (found) {
+																setQrSubjectId(String(found.subjectId));
+																setQrChapterId(String(found.chapterId));
+															}
+														}
+													},
+													className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+														value: "",
+														children: isBn ? "সব টপিক / সম্পূর্ণ অধ্যায় (ঐচ্ছিক)" : "All Topics / Full Chapter (Optional)"
+													}), qrTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+														value: String(tp.id),
 														children: [
-															!qrSubjectId ? `${c.subjectName} — ${c.name}` : c.name,
-															" (",
-															c.count,
+															!qrChapterId || qrChapterId === "__all__" ? `${!qrSubjectId ? `${tp.subjectName} · ` : ""}${tp.chapterName} — ${tp.name}` : tp.name,
+															" ",
+															"(",
+															tp.count,
 															")"
 														]
-													}, c.id))
-												]
-											})]
-										})]
+													}, tp.id))]
+												})]
+											})
+										]
 									}),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										disabled: matchingCount === 0,
-										onClick: () => startQuickRevisionDeck(qrSubjectId, qrChapterId),
+										onClick: () => startQuickRevisionDeck(qrSubjectId, qrChapterId, qrTopicId),
 										className: "w-full min-h-[48px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: matchingCount > 0 ? isBn ? `রিভিশন শুরু করুন (${matchingCount}টি কার্ড)` : `Start Quick Revision (${matchingCount} cards)` : isBn ? "এই অধ্যায়ে কোনো কার্ড নেই" : "No cards in selection" })]
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: matchingCount > 0 ? isBn ? `রিভিশন শুরু করুন (${matchingCount}টি কার্ড)` : `Start Quick Revision (${matchingCount} cards)` : isBn ? "নির্বাচিত অংশে কোনো কার্ড নেই" : "No cards in selection" })]
 									})
 								]
 							}),
@@ -130999,8 +132556,8 @@ var RevisionView = () => {
 															})]
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-															className: "text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center",
-															children: currentCard.question
+															className: `text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto ${currentCard.question.includes("\n") ? "text-left" : "text-center"}`,
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentCard.question })
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 															className: "flex items-center justify-center gap-1.5 text-xs text-slate-400",
@@ -131022,8 +132579,8 @@ var RevisionView = () => {
 															})]
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-															className: "text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center",
-															children: currentCard.answer
+															className: `text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto ${currentCard.answer.includes("\n") ? "text-left" : "text-center"}`,
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentCard.answer })
 														}),
 														/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 															className: "flex items-center justify-center gap-1.5 text-xs text-teal-700/80 dark:text-teal-300/80",
@@ -131102,7 +132659,7 @@ var RevisionView = () => {
 										className: "space-y-1",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
 											className: "text-base font-bold text-slate-900 dark:text-slate-100",
-											children: isBn ? "অধ্যায়ের সব ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!" : "Chapter Quick Revision Complete!"
+											children: qrTopicId ? isBn ? "টপিকের সব ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!" : "Topic Quick Revision Complete!" : isBn ? "নির্বাচিত ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!" : "Quick Revision Complete!"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
 											className: "text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums",
 											children: isBn ? `মোট ${qrDeck.length}টি কার্ড · ফ্লিপ করা হয়েছে ${qrReviewedCount} বার` : `${qrDeck.length} cards · flipped ${qrReviewedCount} times`
@@ -131112,7 +132669,7 @@ var RevisionView = () => {
 										className: "grid grid-cols-2 gap-2.5 pt-2",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
-											onClick: () => startQuickRevisionDeck(qrSubjectId, qrChapterId),
+											onClick: () => startQuickRevisionDeck(qrSubjectId, qrChapterId, qrTopicId),
 											className: "min-h-[46px] px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs sm:text-sm font-medium cursor-pointer",
 											children: isBn ? "আবার শুরু করুন" : "Restart Deck"
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -132145,9 +133702,9 @@ var AnalyticsView = () => {
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 										className: "space-y-1 text-xs",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex items-center justify-between gap-2",
+											className: "flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-												className: "font-medium truncate",
+												className: "font-medium leading-snug break-words min-w-0 flex-1",
 												children: [app.app_name, /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 													className: "text-slate-400 font-normal",
 													children: [
@@ -132200,14 +133757,14 @@ var AnalyticsView = () => {
 							className: "text-slate-500 py-6 text-center",
 							children: t("noData")
 						}) : focusHistory.map((fs) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "py-2.5 flex justify-between gap-2",
+							className: "py-2.5 flex items-start justify-between gap-2",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "min-w-0",
+								className: "min-w-0 flex-1",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-									className: "font-medium truncate",
+									className: "font-medium leading-snug break-words",
 									children: String(fs.task_title || fs.subject_name || "Focus Session")
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-									className: "text-slate-400 font-mono tabular-nums",
+									className: "text-slate-400 font-mono tabular-nums mt-0.5",
 									children: [
 										String(fs.started_at).slice(0, 16).replace("T", " "),
 										" · ",
@@ -132502,18 +134059,21 @@ var AIAssistantView = () => {
 								children: actions.map((act, idx) => {
 									const applied = appliedMap[`${m.id}-${idx}`];
 									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "p-3 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 text-xs flex items-center justify-between gap-3",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "font-semibold",
-											children: act.title
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-											className: "text-slate-500",
-											children: act.reason
-										})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										className: "p-3 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "min-w-0 flex-1",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "font-semibold leading-snug break-words",
+												children: act.title
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-slate-500 break-words mt-0.5",
+												children: act.reason
+											})]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											disabled: applied,
 											onClick: () => approveAction(m.id, idx, act),
-											className: "min-h-[34px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50",
+											className: "min-h-[36px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center justify-center gap-1 shrink-0 self-end sm:self-center cursor-pointer disabled:opacity-50",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: applied ? isBn ? "সম্পন্ন" : "Applied" : t("approve") })]
 										})]
 									}, idx);
@@ -132565,7 +134125,7 @@ var PRESET_BLOCKED_APPS = [
 	"Reddit"
 ];
 var SettingsView = () => {
-	const { user, signOutUser, settings, language, t, updateSettings, bumpDataVersion, notifPermission, requestNotificationPermission, triggerCustomNotification, nativeCaps, refreshNativeCaps, syncNativeAppUsage, showActionFeedback } = useApp();
+	const { user, signOutUser, settings, language, t, updateSettings, bumpDataVersion, notifPermission, requestNotificationPermission, triggerCustomNotification, nativeCaps, refreshNativeCaps, syncNativeAppUsage, showActionFeedback, trashCount } = useApp();
 	const isBn = language === "bn";
 	const [notifications, setNotifications] = (0, import_react.useState)([]);
 	const [aiStatus, setAiStatus] = (0, import_react.useState)(null);
@@ -132578,18 +134138,9 @@ var SettingsView = () => {
 	const [apiKeyInput, setApiKeyInput] = (0, import_react.useState)(() => getStoredGeminiApiKey());
 	const [showApiKey, setShowApiKey] = (0, import_react.useState)(false);
 	const [customBlockedApp, setCustomBlockedApp] = (0, import_react.useState)("");
-	const [customAllowedApp, setCustomAllowedApp] = (0, import_react.useState)("");
 	const blockedApps = (() => {
 		try {
 			const p = JSON.parse(settings.blocked_apps_json || "[]");
-			return Array.isArray(p) ? p : [];
-		} catch {
-			return [];
-		}
-	})();
-	const allowedApps = (() => {
-		try {
-			const p = JSON.parse(settings.allowed_apps_json || "[]");
 			return Array.isArray(p) ? p : [];
 		} catch {
 			return [];
@@ -132626,20 +134177,6 @@ var SettingsView = () => {
 			showActionFeedback(isBn ? `${val} ব্লক তালিকায় যোগ হয়েছে।` : `Added ${val} to blocked list.`);
 		}
 		setCustomBlockedApp("");
-	};
-	const addCustomAllowedApp = (e) => {
-		e.preventDefault();
-		const val = customAllowedApp.trim();
-		if (!val) return;
-		if (!allowedApps.some((a) => a.toLowerCase() === val.toLowerCase())) {
-			updateSettings({ allowed_apps_json: JSON.stringify([...allowedApps, val]) });
-			showActionFeedback(isBn ? `${val} অনুমোদিত তালিকায় যোগ হয়েছে।` : `Added ${val} to allowlist.`);
-		}
-		setCustomAllowedApp("");
-	};
-	const removeAllowedApp = (app) => {
-		updateSettings({ allowed_apps_json: JSON.stringify(allowedApps.filter((a) => a !== app)) });
-		showActionFeedback(isBn ? `${app} অনুমোদিত তালিকা থেকে সরানো হয়েছে।` : `Removed ${app} from allowlist.`, "info");
 	};
 	const handleSaveApiKey = (e) => {
 		if (e) e.preventDefault();
@@ -133030,38 +134567,13 @@ var SettingsView = () => {
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 						className: "pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5",
-						children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-xs font-semibold text-slate-700 dark:text-slate-200",
-								children: isBn ? "সর্বদা অনুমোদিত জরুরি অ্যাপ (Allowlist)" : "Always Allowed Emergency / Utility Apps"
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "flex flex-wrap gap-2",
-								children: allowedApps.map((app) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30 text-xs text-emerald-700 dark:text-emerald-300",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: app }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => removeAllowedApp(app),
-										className: "hover:text-rose-600 cursor-pointer",
-										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
-									})]
-								}, app))
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
-								onSubmit: addCustomAllowedApp,
-								className: "flex gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									value: customAllowedApp,
-									onChange: (e) => setCustomAllowedApp(e.target.value),
-									placeholder: isBn ? "অনুমোদিত অ্যাপ যোগ করুন" : "Add allowed app",
-									className: "flex-1 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "submit",
-									className: "min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer",
-									children: t("add")
-								})]
-							})
-						]
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs font-semibold text-slate-700 dark:text-slate-200",
+							children: isBn ? "ক্লাস মোড ও সর্বদা অনুমোদিত অ্যাপ (Allowlist)" : "Class Mode & Always Allowed Apps (Allowlist)"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-slate-500 mt-0.5",
+							children: isBn ? "ক্লাস মোড অন করলে শুধুমাত্র এখানে সিলেক্ট করা অ্যাপগুলোই খোলা যাবে, বাকি সব অ্যাপ স্বয়ংক্রিয়ভাবে ব্লক থাকবে।" : "When Class Mode is ON, ONLY the apps selected here can open; all other apps are blocked."
+						})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AllowedAppsSelector, {})]
 					})
 				]
 			}),
@@ -133442,6 +134954,23 @@ var SettingsView = () => {
 						}, n.id))
 					})
 				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center justify-between gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+						className: "text-base font-semibold flex items-center gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-4 h-4 text-teal-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "রিসাইকেল বিন (২৪ ঘণ্টা ব্যাকআপ ফোল্ডার)" : "Recycle Bin (24-Hour Trash Folder)" })]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "text-xs font-mono tabular-nums text-slate-500",
+						children: [
+							trashCount,
+							" ",
+							isBn ? "টি আইটেম" : "item(s)"
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TrashBinPanel, { compact: true })]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4",

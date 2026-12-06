@@ -49,6 +49,7 @@ class StudyOSNativePlugin : Plugin() {
     companion object {
         const val PREFS_NAME = "studyos_focus_prefs"
         const val KEY_FOCUS_ACTIVE = "focus_active"
+        const val KEY_CLASS_MODE = "class_mode_active"
         const val KEY_BLOCKED_APPS = "blocked_apps_json"
         const val KEY_ALLOWED_APPS = "allowed_apps_json"
         const val KEY_TASK_TITLE = "task_title"
@@ -585,8 +586,54 @@ class StudyOSNativePlugin : Plugin() {
     }
 
     @PluginMethod
+    fun getInstalledApps(call: PluginCall) {
+        val pm = context.packageManager
+        val launcherIntent = Intent(Intent.ACTION_MAIN, null).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val resolveInfos = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(launcherIntent, PackageManager.ResolveInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(launcherIntent, 0)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val seen = HashSet<String>()
+        val list = ArrayList<Pair<String, String>>()
+        for (ri in resolveInfos) {
+            val pkg = ri.activityInfo?.packageName ?: continue
+            if (pkg == context.packageName || !seen.add(pkg)) continue
+            val lowerPkg = pkg.lowercase()
+            if (lowerPkg == "com.android.systemui" || lowerPkg.contains("launcher")) continue
+            val label = try {
+                ri.loadLabel(pm).toString().trim().ifEmpty { pkg }
+            } catch (_: Exception) {
+                pkg
+            }
+            list.add(Pair(label, pkg))
+        }
+        list.sortBy { it.first.lowercase() }
+
+        val appsArray = JSArray()
+        for ((label, pkg) in list) {
+            val obj = JSObject()
+            obj.put("appName", label)
+            obj.put("packageName", pkg)
+            appsArray.put(obj)
+        }
+        val ret = JSObject()
+        ret.put("apps", appsArray)
+        call.resolve(ret)
+    }
+
+    @PluginMethod
     fun setFocusLockState(call: PluginCall) {
         val active = call.getBoolean("active", false) ?: false
+        val classMode = call.getBoolean("classMode", false) ?: false
         val blocked = call.getArray("blockedApps") ?: JSArray()
         val allowed = call.getArray("allowedApps") ?: JSArray()
         val taskTitle = call.getString("taskTitle") ?: ""
@@ -595,6 +642,7 @@ class StudyOSNativePlugin : Plugin() {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
             .putBoolean(KEY_FOCUS_ACTIVE, active)
+            .putBoolean(KEY_CLASS_MODE, classMode)
             .putString(KEY_BLOCKED_APPS, blocked.toString())
             .putString(KEY_ALLOWED_APPS, allowed.toString())
             .putString(KEY_TASK_TITLE, taskTitle)
@@ -616,6 +664,7 @@ class StudyOSNativePlugin : Plugin() {
     fun getFocusLockState(call: PluginCall) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val active = prefs.getBoolean(KEY_FOCUS_ACTIVE, false)
+        val classMode = prefs.getBoolean(KEY_CLASS_MODE, false)
         val unlockUntilMs = prefs.getLong(KEY_UNLOCK_UNTIL_MS, 0L)
         val blocked = try {
             JSArray(JSONArray(prefs.getString(KEY_BLOCKED_APPS, "[]")).toString())
@@ -629,6 +678,7 @@ class StudyOSNativePlugin : Plugin() {
         }
         val ret = JSObject()
         ret.put("active", active)
+        ret.put("classMode", classMode)
         ret.put("unlockUntilMs", unlockUntilMs)
         ret.put("blockedApps", blocked)
         ret.put("allowedApps", allowed)

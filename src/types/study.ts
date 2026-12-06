@@ -214,3 +214,33 @@ export interface CustomTargetPlanItem {
   notes: string;
   created_at: string;
 }
+
+export type TrashItemType =
+  | 'subject'
+  | 'chapter'
+  | 'topic'
+  | 'subtopic'
+  | 'phase'
+  | 'examination'
+  | 'customTargetPlan'
+  | 'studyPlan'
+  | 'studyTask'
+  | 'revisionItem'
+  | 'flashcard'
+  | 'mistakeRecord'
+  | 'resource'
+  | 'aiConversation';
+
+export interface TrashItemRecord {
+  id: number;
+  item_type: TrashItemType;
+  source_collection: string;
+  original_id: number;
+  title: string;
+  subtitle: string;
+  related_count: number;
+  deleted_at_ms: number;
+  expires_at_ms: number;
+  remaining_ms: number;
+}
+

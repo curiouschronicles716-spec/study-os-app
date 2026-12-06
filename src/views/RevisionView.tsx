@@ -31,6 +31,7 @@ import { AttachmentStrip } from '../components/AttachmentStrip';
 import { MediaViewerModal } from '../components/MediaViewerModal';
 import { LinkActionButton } from '../components/LinkActionButton';
 import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
+import { FormattedStudyText } from '../components/FormattedStudyText';
 import {
   formatFileSize,
   MAX_MEDIA_FILE_BYTES,
@@ -120,6 +121,7 @@ export const RevisionView: React.FC = () => {
   const [fcStars, setFcStars] = useState(0);
   const [fcFilterSubjectId, setFcFilterSubjectId] = useState('');
   const [fcFilterChapterId, setFcFilterChapterId] = useState('');
+  const [fcFilterTopicId, setFcFilterTopicId] = useState('');
   const [fcSourceMaterial, setFcSourceMaterial] = useState('');
   const [fcNoteImages, setFcNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
   const [fcSuggestCount, setFcSuggestCount] = useState('');
@@ -142,6 +144,7 @@ export const RevisionView: React.FC = () => {
   const [qrStage, setQrStage] = useState<'picker' | 'deck' | 'done'>('picker');
   const [qrSubjectId, setQrSubjectId] = useState('');
   const [qrChapterId, setQrChapterId] = useState('');
+  const [qrTopicId, setQrTopicId] = useState('');
   const [qrDeck, setQrDeck] = useState<Flashcard[]>([]);
   const [qrIndex, setQrIndex] = useState(0);
   const [qrFlipped, setQrFlipped] = useState(false);
@@ -365,8 +368,10 @@ export const RevisionView: React.FC = () => {
   const openQuickRevisionModal = () => {
     const validSubj = fcFilterSubjectId && fcFilterSubjectId !== '__unassigned__' ? fcFilterSubjectId : '';
     const validChap = fcFilterChapterId && fcFilterChapterId !== '__unassigned__' ? fcFilterChapterId : '';
+    const validTopic = fcFilterTopicId && fcFilterTopicId !== '__unassigned__' ? fcFilterTopicId : '';
     setQrSubjectId(validSubj);
     setQrChapterId(validChap);
+    setQrTopicId(validTopic);
     setQrStage('picker');
     setQrFlipped(false);
     setQrIndex(0);
@@ -374,8 +379,11 @@ export const RevisionView: React.FC = () => {
     setQrOpen(true);
   };
 
-  const startQuickRevisionDeck = (subjectIdStr: string, chapterIdStr: string) => {
+  const startQuickRevisionDeck = (subjectIdStr: string, chapterIdStr: string, topicIdStr = '') => {
     const matching = flashcards.filter((fc) => {
+      if (topicIdStr) {
+        return String(fc.topic_id || '') === topicIdStr;
+      }
       if (chapterIdStr && chapterIdStr !== '__all__') {
         return String(fc.chapter_id || '') === chapterIdStr;
       }
@@ -387,7 +395,7 @@ export const RevisionView: React.FC = () => {
 
     if (matching.length === 0) {
       showActionFeedback(
-        isBn ? 'এই অধ্যায়ে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।' : 'No flashcards found for this chapter.',
+        isBn ? 'নির্বাচিত অংশে কোনো ফ্ল্যাশকার্ড পাওয়া যায়নি।' : 'No flashcards found in this selection.',
         'error'
       );
       return;
@@ -1055,13 +1063,13 @@ export const RevisionView: React.FC = () => {
               filteredRevisions.map((item) => (
                 <div key={item.id} className="p-4 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold">{item.topic_name}</h3>
-                      <p className="text-xs text-slate-500 font-mono tabular-nums">
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold leading-snug break-words">{item.topic_name}</h3>
+                      <p className="text-xs text-slate-500 font-mono tabular-nums break-words mt-0.5">
                         {item.subject_name} · {item.chapter_name} · {item.scheduled_date} · {t('mastery')} {item.mastery_level}%
                       </p>
                       {item.notes && (
-                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{item.notes}</p>
+                        <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 break-words">{item.notes}</p>
                       )}
                     </div>
                     <div className="flex items-center gap-2 self-start">
@@ -1113,13 +1121,13 @@ export const RevisionView: React.FC = () => {
                           </button>
                         ))}
                       </div>
-                      <label className="block text-xs text-slate-500 pt-1">
-                        {isBn ? 'ইচ্ছে করলে পরবর্তী তারিখ পরিবর্তন করুন (ঐচ্ছিক):' : 'Override next date (optional):'}
+                      <label className="flex flex-wrap items-center gap-2 text-xs text-slate-500 pt-1">
+                        <span>{isBn ? 'ইচ্ছে করলে পরবর্তী তারিখ পরিবর্তন করুন (ঐচ্ছিক):' : 'Override next date (optional):'}</span>
                         <input
                           type="date"
                           value={overrideDate}
                           onChange={(e) => setOverrideDate(e.target.value)}
-                          className="ml-2 px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                         />
                       </label>
                     </div>
@@ -1169,6 +1177,11 @@ export const RevisionView: React.FC = () => {
                 (!fcChapterId || tp.chapterId === Number(fcChapterId))
             );
             const fcFilterChapters = allChapters.filter((c) => !fcFilterSubjectId || c.subjectId === Number(fcFilterSubjectId));
+            const fcFilterTopics = allTopics.filter(
+              (tp) =>
+                (!fcFilterSubjectId || fcFilterSubjectId === '__unassigned__' || tp.subjectId === Number(fcFilterSubjectId)) &&
+                (!fcFilterChapterId || fcFilterChapterId === '__unassigned__' || tp.chapterId === Number(fcFilterChapterId))
+            );
 
             const filteredFlashcards = flashcards
               .filter((fc) => {
@@ -1176,6 +1189,8 @@ export const RevisionView: React.FC = () => {
                 if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) return false;
                 if (fcFilterChapterId === '__unassigned__') return !fc.chapter_id;
                 if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) return false;
+                if (fcFilterTopicId === '__unassigned__') return !fc.topic_id;
+                if (fcFilterTopicId && String(fc.topic_id || '') !== fcFilterTopicId) return false;
                 return true;
               })
               .sort(sortByStarsDesc);
@@ -1281,17 +1296,20 @@ export const RevisionView: React.FC = () => {
                     ))}
                   </select>
 
-                  <AssistiveInput
+                  <AssistiveTextarea
+                    rows={3}
                     value={fcQuestion}
                     onValueChange={setFcQuestion}
-                    placeholder={isBn ? 'প্রশ্ন বা প্রম্পট...' : 'Question or prompt...'}
-                    className="w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                    assistLabel={isBn ? 'ফ্ল্যাশকার্ড প্রশ্ন' : 'Flashcard Question'}
+                    placeholder={isBn ? 'প্রশ্ন বা প্রম্পট... (Enter চাপলে নতুন লাইন হবে)' : 'Question or prompt... (Enter for new line)'}
+                    className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
                   <AssistiveTextarea
-                    rows={2}
+                    rows={3}
                     value={fcAnswer}
                     onValueChange={setFcAnswer}
-                    placeholder={isBn ? 'উত্তর...' : 'Answer...'}
+                    assistLabel={isBn ? 'ফ্ল্যাশকার্ড উত্তর' : 'Flashcard Answer'}
+                    placeholder={isBn ? 'উত্তর... (Enter চাপলে নতুন লাইন হবে)' : 'Answer... (Enter for new line)'}
                     className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                   />
 
@@ -1544,9 +1562,13 @@ export const RevisionView: React.FC = () => {
                                   }}
                                   className="mt-0.5 w-4 h-4 accent-teal-600 shrink-0"
                                 />
-                                <div className="min-w-0 flex-1">
-                                  <p className="font-semibold">Q: {sc.question}</p>
-                                  <p className="text-slate-600 dark:text-slate-300 mt-0.5">A: {sc.answer}</p>
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <p className="font-semibold">
+                                    Q: <FormattedStudyText text={sc.question} />
+                                  </p>
+                                  <p className="text-slate-600 dark:text-slate-300">
+                                    A: <FormattedStudyText text={sc.answer} />
+                                  </p>
                                 </div>
                               </label>
                             );
@@ -1564,8 +1586,9 @@ export const RevisionView: React.FC = () => {
                         onChange={(e) => {
                           setFcFilterSubjectId(e.target.value);
                           setFcFilterChapterId('');
+                          setFcFilterTopicId('');
                         }}
-                        className="w-full sm:w-auto sm:max-w-[200px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                        className="w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
                       >
                         <option value="">{isBn ? 'সব বিষয়' : 'All Subjects'}</option>
                         {subjects.map((s) => (
@@ -1578,8 +1601,11 @@ export const RevisionView: React.FC = () => {
 
                       <select
                         value={fcFilterChapterId}
-                        onChange={(e) => setFcFilterChapterId(e.target.value)}
-                        className="w-full sm:w-auto sm:max-w-[220px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                        onChange={(e) => {
+                          setFcFilterChapterId(e.target.value);
+                          setFcFilterTopicId('');
+                        }}
+                        className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
                       >
                         <option value="">{isBn ? 'সব অধ্যায়' : 'All Chapters'}</option>
                         {fcFilterChapters.map((c) => (
@@ -1591,15 +1617,32 @@ export const RevisionView: React.FC = () => {
                           <option value="__unassigned__">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
                         )}
                       </select>
+
+                      <select
+                        value={fcFilterTopicId}
+                        onChange={(e) => setFcFilterTopicId(e.target.value)}
+                        className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                      >
+                        <option value="">{isBn ? 'সব টপিক (ঐচ্ছিক)' : 'All Topics (Optional)'}</option>
+                        {fcFilterTopics.map((tp) => (
+                          <option key={tp.id} value={String(tp.id)}>
+                            {!fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name}
+                          </option>
+                        ))}
+                        {flashcards.some((f) => !f.topic_id) && (
+                          <option value="__unassigned__">{isBn ? 'অনির্ধারিত টপিক' : 'Unassigned Topic'}</option>
+                        )}
+                      </select>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                      {(fcFilterSubjectId || fcFilterChapterId) && (
+                      {(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && (
                         <button
                           type="button"
                           onClick={() => {
                             setFcFilterSubjectId('');
                             setFcFilterChapterId('');
+                            setFcFilterTopicId('');
                           }}
                           className="text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1"
                         >
@@ -1636,13 +1679,13 @@ export const RevisionView: React.FC = () => {
                             key={sGroup.key}
                             className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden"
                           >
-                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
-                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
+                              <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                                 <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0"
                                   style={{ backgroundColor: sGroup.subjectColor }}
                                 />
-                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                                   {sGroup.subjectName}
                                 </h3>
                               </div>
@@ -1656,8 +1699,8 @@ export const RevisionView: React.FC = () => {
                                 const sortedItems = [...cGroup.items].sort(sortByStarsDesc);
                                 return (
                                   <div key={cGroup.key} className="space-y-2.5 min-w-0">
-                                    <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-                                      <span className="font-semibold truncate">{cGroup.chapterName}</span>
+                                    <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
+                                      <span className="font-semibold leading-snug break-words flex-1 min-w-0">{cGroup.chapterName}</span>
                                       <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
                                         {sortedItems.length} {isBn ? 'টি' : 'cards'}
                                       </span>
@@ -1685,15 +1728,15 @@ export const RevisionView: React.FC = () => {
                                               }}
                                               className="cursor-pointer min-h-[78px] min-w-0"
                                             >
-                                              <span className="text-[11px] font-mono text-slate-400 block truncate">
+                                              <span className="text-[11px] font-mono text-slate-400 block leading-snug break-words">
                                                 {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
                                                 {fc.topic_name && ` · ${fc.topic_name}`}
                                               </span>
                                               <p className="text-sm font-medium mt-1.5 leading-relaxed break-words">
-                                                {flipped ? fc.answer : fc.question}
+                                                <FormattedStudyText text={flipped ? fc.answer : fc.question} />
                                               </p>
                                             </div>
-                                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
                                               <div className="flex items-center gap-0.5">
                                                 {[1, 2, 3, 4, 5].map((n) => (
                                                   <button
@@ -1713,7 +1756,7 @@ export const RevisionView: React.FC = () => {
                                                   </button>
                                                 ))}
                                               </div>
-                                              <div className="flex items-center gap-1 shrink-0">
+                                              <div className="flex items-center gap-1 shrink-0 ml-auto">
                                                 <span className="font-mono tabular-nums">Reviewed {fc.review_count}x</span>
                                                 <button
                                                   type="button"
@@ -2573,13 +2616,13 @@ export const RevisionView: React.FC = () => {
                         key={sGroup.key}
                         className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-4 min-w-0 overflow-hidden"
                       >
-                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5 min-w-0">
+                          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                             <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0"
                               style={{ backgroundColor: sGroup.subjectColor }}
                             />
-                            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                               {sGroup.subjectName}
                             </h3>
                           </div>
@@ -2591,8 +2634,8 @@ export const RevisionView: React.FC = () => {
                         <div className="space-y-4 min-w-0">
                           {chapterGroups.map((cGroup) => (
                             <div key={cGroup.key} className="space-y-2.5 min-w-0">
-                              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
-                                <span className="font-semibold truncate">{cGroup.chapterName}</span>
+                              <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 min-w-0">
+                                <span className="font-semibold leading-snug break-words flex-1 min-w-0">{cGroup.chapterName}</span>
                                 <span className="font-mono tabular-nums text-slate-400 shrink-0 whitespace-nowrap">
                                   {cGroup.items.length} {isBn ? 'টি' : 'items'}
                                 </span>
@@ -2611,14 +2654,16 @@ export const RevisionView: React.FC = () => {
                                       key={m.id}
                                       className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2 min-w-0 break-words"
                                     >
-                                      <div className="flex items-start justify-between gap-2 min-w-0">
+                                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-1.5 sm:gap-2 min-w-0">
                                         <div className="min-w-0 flex-1">
-                                          <p className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                                          <p className="text-xs text-slate-500 font-mono tabular-nums leading-snug break-words">
                                             {[m.mistake_date, m.category, m.topic_name].filter(Boolean).join(' · ')}
                                           </p>
-                                          <h4 className="text-sm font-semibold mt-0.5 break-words">{m.question_text}</h4>
+                                          <h4 className="text-sm font-semibold mt-0.5 break-words">
+                                            <FormattedStudyText text={m.question_text} />
+                                          </h4>
                                         </div>
-                                        <span className={`text-xs font-medium shrink-0 ${m.is_corrected ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                        <span className={`text-xs font-medium shrink-0 self-start ${m.is_corrected ? 'text-emerald-600' : 'text-amber-600'}`}>
                                           {m.is_corrected ? (isBn ? 'সংশোধিত' : 'Corrected') : (isBn ? 'পুনরায় অনুশীলন প্রয়োজন' : 'Needs Practice')}
                                         </span>
                                       </div>
@@ -2638,16 +2683,20 @@ export const RevisionView: React.FC = () => {
                                       )}
                                       {m.attempted_solution && (
                                         <p className="text-xs text-rose-700 dark:text-rose-300 break-words">
-                                          <strong>{isBn ? 'ভুল সমাধান:' : 'Attempted:'}</strong> {m.attempted_solution}
+                                          <strong>{isBn ? 'ভুল সমাধান:' : 'Attempted:'}</strong>{' '}
+                                          <FormattedStudyText text={m.attempted_solution} />
                                         </p>
                                       )}
                                       {m.correct_solution && (
                                         <p className="text-xs text-emerald-700 dark:text-emerald-300 break-words">
-                                          <strong>{isBn ? 'সঠিক সমাধান:' : 'Correct:'}</strong> {m.correct_solution}
+                                          <strong>{isBn ? 'সঠিক সমাধান:' : 'Correct:'}</strong>{' '}
+                                          <FormattedStudyText text={m.correct_solution} />
                                         </p>
                                       )}
                                       {m.personal_explanation && (
-                                        <p className="text-xs text-slate-600 dark:text-slate-300 break-words">{m.personal_explanation}</p>
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                                          <FormattedStudyText text={m.personal_explanation} />
+                                        </p>
                                       )}
                                       {mLinks.length > 0 && (
                                         <div className="flex flex-wrap gap-2 pt-0.5">
@@ -2734,7 +2783,20 @@ export const RevisionView: React.FC = () => {
             ...c,
             count: flashcards.filter((f) => f.chapter_id === c.id).length,
           }));
+        const qrTopics = allTopics
+          .filter((tp) => {
+            if (qrChapterId && qrChapterId !== '__all__') return tp.chapterId === Number(qrChapterId);
+            if (qrSubjectId) return tp.subjectId === Number(qrSubjectId);
+            return true;
+          })
+          .map((tp) => ({
+            ...tp,
+            count: flashcards.filter((f) => f.topic_id === tp.id).length,
+          }));
         const matchingCount = flashcards.filter((fc) => {
+          if (qrTopicId) {
+            return String(fc.topic_id || '') === qrTopicId;
+          }
           if (qrChapterId && qrChapterId !== '__all__') {
             return String(fc.chapter_id || '') === qrChapterId;
           }
@@ -2761,7 +2823,7 @@ export const RevisionView: React.FC = () => {
                   </div>
                   {qrStage === 'deck' && currentCard && (
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                      {[currentCard.subject_name, currentCard.chapter_name].filter(Boolean).join(' · ')}
+                      {[currentCard.subject_name, currentCard.chapter_name, currentCard.topic_name].filter(Boolean).join(' · ')}
                     </p>
                   )}
                 </div>
@@ -2786,8 +2848,8 @@ export const RevisionView: React.FC = () => {
                 <div className="p-4 sm:p-5 space-y-4 overflow-y-auto">
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                     {isBn
-                      ? 'সাবজেক্ট ও অধ্যায় নির্বাচন করুন। স্টার (★) মার্ক করা ফ্ল্যাশকার্ড সবার আগে (বেশি স্টার থেকে কম স্টার) এবং প্রতিটি ধাপের কার্ড এলোমেলো (Random) ক্রমে দেখাবে।'
-                      : 'Select Subject & Chapter. Star-marked (★) cards appear first (highest stars to lowest), randomly shuffled within each star tier.'}
+                      ? 'বিষয়, অধ্যায় ও প্রয়োজনে টপিক (ঐচ্ছিক) নির্বাচন করুন। টপিক সিলেক্ট না করলে সম্পূর্ণ অধ্যায় বা বিষয়ের ওপর কুইজ হবে। স্টার (★) মার্ক করা কার্ডগুলো আগে দেখাবে।'
+                      : 'Select Subject, Chapter, and optionally a Topic. Leave Topic empty to quiz the full Chapter or Subject. Star-marked (★) cards appear first.'}
                   </p>
 
                   <div className="space-y-2.5">
@@ -2800,6 +2862,7 @@ export const RevisionView: React.FC = () => {
                         onChange={(e) => {
                           setQrSubjectId(e.target.value);
                           setQrChapterId('');
+                          setQrTopicId('');
                         }}
                         className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
                       >
@@ -2817,13 +2880,14 @@ export const RevisionView: React.FC = () => {
 
                     <label className="block space-y-1">
                       <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                        {isBn ? 'অধ্যায় (Chapter) *' : 'Chapter *'}
+                        {isBn ? 'অধ্যায় (Chapter)' : 'Chapter'}
                       </span>
                       <select
                         value={qrChapterId}
                         onChange={(e) => {
                           const cid = e.target.value;
                           setQrChapterId(cid);
+                          setQrTopicId('');
                           if (cid && cid !== '__all__' && !qrSubjectId) {
                             const found = allChapters.find((c) => c.id === Number(cid));
                             if (found) setQrSubjectId(String(found.subjectId));
@@ -2844,12 +2908,45 @@ export const RevisionView: React.FC = () => {
                         ))}
                       </select>
                     </label>
+
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                        {isBn ? 'টপিক (Topic — ঐচ্ছিক)' : 'Topic (Optional)'}
+                      </span>
+                      <select
+                        value={qrTopicId}
+                        onChange={(e) => {
+                          const tid = e.target.value;
+                          setQrTopicId(tid);
+                          if (tid) {
+                            const found = allTopics.find((tp) => tp.id === Number(tid));
+                            if (found) {
+                              setQrSubjectId(String(found.subjectId));
+                              setQrChapterId(String(found.chapterId));
+                            }
+                          }
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+                      >
+                        <option value="">
+                          {isBn ? 'সব টপিক / সম্পূর্ণ অধ্যায় (ঐচ্ছিক)' : 'All Topics / Full Chapter (Optional)'}
+                        </option>
+                        {qrTopics.map((tp) => (
+                          <option key={tp.id} value={String(tp.id)}>
+                            {!qrChapterId || qrChapterId === '__all__'
+                              ? `${!qrSubjectId ? `${tp.subjectName} · ` : ''}${tp.chapterName} — ${tp.name}`
+                              : tp.name}{' '}
+                            ({tp.count})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
 
                   <button
                     type="button"
                     disabled={matchingCount === 0}
-                    onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId)}
+                    onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId, qrTopicId)}
                     className="w-full min-h-[48px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                   >
                     <Zap className="w-4 h-4" />
@@ -2859,7 +2956,7 @@ export const RevisionView: React.FC = () => {
                           ? `রিভিশন শুরু করুন (${matchingCount}টি কার্ড)`
                           : `Start Quick Revision (${matchingCount} cards)`
                         : isBn
-                          ? 'এই অধ্যায়ে কোনো কার্ড নেই'
+                          ? 'নির্বাচিত অংশে কোনো কার্ড নেই'
                           : 'No cards in selection'}
                     </span>
                   </button>
@@ -2920,8 +3017,12 @@ export const RevisionView: React.FC = () => {
                               )}
                             </div>
 
-                            <p className="text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center">
-                              {currentCard.question}
+                            <p
+                              className={`text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto ${
+                                currentCard.question.includes('\n') ? 'text-left' : 'text-center'
+                              }`}
+                            >
+                              <FormattedStudyText text={currentCard.question} />
                             </p>
 
                             <div className="flex items-center justify-center gap-1.5 text-xs text-slate-400">
@@ -2945,8 +3046,12 @@ export const RevisionView: React.FC = () => {
                               )}
                             </div>
 
-                            <p className="text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto text-center">
-                              {currentCard.answer}
+                            <p
+                              className={`text-base sm:text-lg font-medium text-slate-900 dark:text-slate-100 leading-relaxed break-words my-auto ${
+                                currentCard.answer.includes('\n') ? 'text-left' : 'text-center'
+                              }`}
+                            >
+                              <FormattedStudyText text={currentCard.answer} />
                             </p>
 
                             <div className="flex items-center justify-center gap-1.5 text-xs text-teal-700/80 dark:text-teal-300/80">
@@ -3050,7 +3155,13 @@ export const RevisionView: React.FC = () => {
                   </div>
                   <div className="space-y-1">
                     <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                      {isBn ? 'অধ্যায়ের সব ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!' : 'Chapter Quick Revision Complete!'}
+                      {qrTopicId
+                        ? isBn
+                          ? 'টপিকের সব ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!'
+                          : 'Topic Quick Revision Complete!'
+                        : isBn
+                          ? 'নির্বাচিত ফ্ল্যাশকার্ড রিভিশন সম্পন্ন!'
+                          : 'Quick Revision Complete!'}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                       {isBn
@@ -3061,7 +3172,7 @@ export const RevisionView: React.FC = () => {
                   <div className="grid grid-cols-2 gap-2.5 pt-2">
                     <button
                       type="button"
-                      onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId)}
+                      onClick={() => startQuickRevisionDeck(qrSubjectId, qrChapterId, qrTopicId)}
                       className="min-h-[46px] px-4 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 text-xs sm:text-sm font-medium cursor-pointer"
                     >
                       {isBn ? 'আবার শুরু করুন' : 'Restart Deck'}

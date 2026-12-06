@@ -14,7 +14,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
-import type { UserSettings } from '../types/study';
+import type { TrashItemType, UserSettings } from '../types/study';
 import {
   deleteMediaBlobsFromRaw,
   MAX_MEDIA_FILE_BYTES,
@@ -129,6 +129,8 @@ export class FirestoreStore {
   private aiMessages: AnyDoc[] = [];
   private aiReports: AnyDoc[] = [];
   private motivationEvents: AnyDoc[] = [];
+  private trashItems: AnyDoc[] = [];
+  private static readonly TRASH_RETENTION_MS = 24 * 60 * 60 * 1000;
 
   private initPromise: Promise<void> | null = null;
 
@@ -247,6 +249,7 @@ export class FirestoreStore {
       aiMsgList,
       aiReportsList,
       motivationList,
+      trashList,
     ] = await Promise.all([
       this.listCol('settings'),
       this.listCol('notificationPrefs'),
@@ -273,6 +276,7 @@ export class FirestoreStore {
       this.listCol('aiMessages'),
       this.listCol('aiReports'),
       this.listCol('motivationEvents'),
+      this.listCol('trashItems'),
     ]);
 
     if (settingsList.length > 0) {
@@ -315,6 +319,243 @@ export class FirestoreStore {
     this.aiMessages = aiMsgList;
     this.aiReports = aiReportsList;
     this.motivationEvents = motivationList;
+    this.trashItems = trashList;
+    await this.purgeExpiredTrash();
+  }
+
+  private stripFirestoreMeta(raw: AnyDoc): AnyDoc {
+    const clean: AnyDoc = {};
+    for (const [k, v] of Object.entries(raw || {})) {
+      if (k === 'ownerId' || k === 'createdAt' || k === 'updatedAt') continue;
+      clean[k] = v;
+    }
+    return clean;
+  }
+
+  private emitTrashUpdated(): void {
+    if (typeof window === 'undefined') return;
+    const now = Date.now();
+    const count = this.trashItems.filter((t) => Number(t.expiresAtMs || 0) > now).length;
+    window.dispatchEvent(new CustomEvent('studyos-trash-updated', { detail: { count } }));
+  }
+
+  private getCollectionArray(colName: string): AnyDoc[] | null {
+    switch (colName) {
+      case 'subjects': return this.subjects;
+      case 'chapters': return this.chapters;
+      case 'topics': return this.topics;
+      case 'subtopics': return this.subtopics;
+      case 'phases': return this.phases;
+      case 'examinations': return this.examinations;
+      case 'examSyllabusItems': return this.examSyllabusItems;
+      case 'customTargetPlans': return this.customTargetPlans;
+      case 'studyPlans': return this.studyPlans;
+      case 'studyTasks': return this.studyTasks;
+      case 'revisionItems': return this.revisionItems;
+      case 'flashcards': return this.flashcards;
+      case 'mistakeRecords': return this.mistakeRecords;
+      case 'resources': return this.resources;
+      case 'aiConversations': return this.aiConversations;
+      case 'aiMessages': return this.aiMessages;
+      default: return null;
+    }
+  }
+
+  private async purgeTrashDocMediaAndRemove(trashDoc: AnyDoc): Promise<void> {
+    if (trashDoc.itemType === 'mistakeRecord' && trashDoc.payload?.imageDataUrl) {
+      await deleteMediaBlobsFromRaw(String(trashDoc.payload.imageDataUrl));
+    }
+    if (trashDoc.itemType === 'resource' && trashDoc.payload?.urlOrPath) {
+      await deleteMediaBlobsFromRaw(String(trashDoc.payload.urlOrPath));
+    }
+    await this.removeDoc('trashItems', trashDoc.id);
+  }
+
+  public async purgeExpiredTrash(): Promise<number> {
+    const now = Date.now();
+    const expired = this.trashItems.filter((t) => Number(t.expiresAtMs || 0) <= now);
+    if (expired.length === 0) return 0;
+    const expiredIds = new Set(expired.map((t) => Number(t.id)));
+    this.trashItems = this.trashItems.filter((t) => !expiredIds.has(Number(t.id)));
+    await Promise.all(expired.map((t) => this.purgeTrashDocMediaAndRemove(t)));
+    this.emitTrashUpdated();
+    return expired.length;
+  }
+
+  public getActiveTrashCount(): number {
+    const now = Date.now();
+    return this.trashItems.filter((t) => Number(t.expiresAtMs || 0) > now).length;
+  }
+
+  private async moveToTrash(params: {
+    itemType: TrashItemType;
+    sourceCollection: string;
+    originalDoc: AnyDoc;
+    title: string;
+    subtitle?: string;
+    relatedItems?: Array<{ collection: string; id: number; data: AnyDoc }>;
+  }): Promise<void> {
+    const now = Date.now();
+    const trashId = this.genId();
+    const cleanTitle = (String(params.title || '').trim() || 'Deleted Item').slice(0, 280);
+    const cleanSubtitle = String(params.subtitle || '').trim().slice(0, 400);
+    const cleanPayload = this.stripFirestoreMeta(params.originalDoc);
+    const cleanRelated = (params.relatedItems || []).slice(0, 500).map((ri) => ({
+      collection: String(ri.collection),
+      id: Number(ri.id),
+      data: this.stripFirestoreMeta(ri.data),
+    }));
+    const trashDoc = {
+      id: trashId,
+      itemType: params.itemType,
+      sourceCollection: params.sourceCollection,
+      originalId: Number(params.originalDoc.id),
+      title: cleanTitle,
+      subtitle: cleanSubtitle,
+      payload: cleanPayload,
+      relatedItems: cleanRelated,
+      deletedAtMs: now,
+      expiresAtMs: now + FirestoreStore.TRASH_RETENTION_MS,
+    };
+    this.trashItems.unshift(trashDoc);
+    await this.putDoc('trashItems', trashId, trashDoc);
+    this.emitTrashUpdated();
+  }
+
+  private async ensureRestoredParentExists(itemType: string, payload: AnyDoc): Promise<void> {
+    if (itemType === 'chapter') {
+      const sid = Number(payload.subjectId);
+      if (!this.subjects.some((s) => Number(s.id) === sid)) {
+        const trashedSubj = this.trashItems.find((t) => t.itemType === 'subject' && Number(t.originalId) === sid);
+        const subjDoc = trashedSubj?.payload
+          ? { ...this.stripFirestoreMeta(trashedSubj.payload), id: sid }
+          : {
+              id: sid,
+              name: this.settings.language === 'bn' ? 'পুনরুদ্ধারকৃত বিষয়' : 'Restored Subject',
+              code: '',
+              color: '#0D9488',
+              sortOrder: this.subjects.length + 1,
+              description: '',
+            };
+        this.subjects.push(subjDoc);
+        await this.putDoc('subjects', sid, subjDoc);
+      }
+    } else if (itemType === 'topic') {
+      const cid = Number(payload.chapterId);
+      if (!this.chapters.some((c) => Number(c.id) === cid)) {
+        let chapPayload: AnyDoc | null = null;
+        const trashedChap = this.trashItems.find((t) => t.itemType === 'chapter' && Number(t.originalId) === cid);
+        if (trashedChap?.payload) {
+          chapPayload = this.stripFirestoreMeta(trashedChap.payload);
+        } else {
+          for (const t of this.trashItems) {
+            if (Array.isArray(t.relatedItems)) {
+              const found = t.relatedItems.find((ri: AnyDoc) => ri.collection === 'chapters' && Number(ri.id) === cid);
+              if (found?.data) {
+                chapPayload = this.stripFirestoreMeta(found.data);
+                break;
+              }
+            }
+          }
+        }
+        const fallbackSid = Number(chapPayload?.subjectId || this.subjects[0]?.id || this.genId());
+        await this.ensureRestoredParentExists('chapter', { subjectId: fallbackSid });
+        const chapDoc = chapPayload
+          ? { ...chapPayload, id: cid, subjectId: fallbackSid }
+          : {
+              id: cid,
+              subjectId: fallbackSid,
+              name: this.settings.language === 'bn' ? 'পুনরুদ্ধারকৃত অধ্যায়' : 'Restored Chapter',
+              sortOrder: this.chapters.length + 1,
+              description: '',
+              sizeLevel: 'medium',
+              difficulty: 'medium',
+              progClass: false,
+              progNote: false,
+              progBook1: false,
+              progBook2: false,
+              progPractice: false,
+              progRevCount: 0,
+            };
+        this.chapters.push(chapDoc);
+        await this.putDoc('chapters', cid, chapDoc);
+      }
+    } else if (itemType === 'phase') {
+      const jid = Number(payload.journeyId);
+      if (!this.journeys.some((j) => Number(j.id) === jid) && this.journeys.length > 0) {
+        payload.journeyId = Number(this.journeys[0].id);
+      }
+    }
+  }
+
+  private async restoreTrashItem(trashId: number): Promise<{ status: number; body: AnyDoc }> {
+    await this.purgeExpiredTrash();
+    const trashDoc = this.trashItems.find((t) => Number(t.id) === trashId);
+    if (!trashDoc) {
+      return {
+        status: 404,
+        body: {
+          error:
+            this.settings.language === 'bn'
+              ? 'আইটেমটি ২৪ ঘণ্টা পার হওয়ায় চিরতরে মুছে গেছে বা পাওয়া যায়নি।'
+              : 'Item has expired after 24 hours or was not found.',
+        },
+      };
+    }
+
+    const sourceCol = String(trashDoc.sourceCollection);
+    const colArr = this.getCollectionArray(sourceCol);
+    if (!colArr) {
+      return { status: 400, body: { error: `Unsupported trash collection: ${sourceCol}` } };
+    }
+
+    const restoredDoc = this.stripFirestoreMeta(trashDoc.payload || {});
+    const origId = Number(trashDoc.originalId || restoredDoc.id);
+    restoredDoc.id = origId;
+
+    await this.ensureRestoredParentExists(String(trashDoc.itemType), restoredDoc);
+
+    if (!colArr.some((x) => Number(x.id) === origId)) {
+      colArr.push(restoredDoc);
+    }
+    await this.putDoc(sourceCol, origId, restoredDoc);
+
+    const colOrder: Record<string, number> = {
+      subjects: 1,
+      chapters: 2,
+      topics: 3,
+      subtopics: 4,
+      examSyllabusItems: 5,
+      aiMessages: 6,
+    };
+    const related = Array.isArray(trashDoc.relatedItems)
+      ? [...trashDoc.relatedItems].sort(
+          (a: AnyDoc, b: AnyDoc) => (colOrder[String(a.collection)] ?? 99) - (colOrder[String(b.collection)] ?? 99)
+        )
+      : [];
+
+    for (const ri of related) {
+      const rCol = String(ri.collection || '');
+      const rArr = this.getCollectionArray(rCol);
+      if (!rArr || !ri.data) continue;
+      const rData = this.stripFirestoreMeta(ri.data);
+      const rId = Number(ri.id || rData.id);
+      rData.id = rId;
+      if (rCol === 'examSyllabusItems') {
+        const examExists = this.examinations.some((e) => Number(e.id) === Number(rData.examinationId));
+        if (!examExists) continue;
+      }
+      if (!rArr.some((x) => Number(x.id) === rId)) {
+        rArr.push(rData);
+      }
+      await this.putDoc(rCol, rId, rData);
+    }
+
+    this.trashItems = this.trashItems.filter((t) => Number(t.id) !== trashId);
+    await this.removeDoc('trashItems', trashId);
+    this.emitTrashUpdated();
+
+    return { status: 200, body: { ok: true, itemType: trashDoc.itemType, title: trashDoc.title } };
   }
 
   // Serializers (Firestore camelCase -> Frontend snake_case DTOs)
@@ -1922,13 +2163,32 @@ export class FirestoreStore {
 
     if (subjMatch && method === 'DELETE') {
       const id = Number(subjMatch[1]);
-      const chapIds = new Set(this.chapters.filter((c) => Number(c.subjectId) === id).map((c) => Number(c.id)));
-      const topicIds = new Set(this.topics.filter((t) => chapIds.has(Number(t.chapterId))).map((t) => Number(t.id)));
+      const target = this.subjects.find((s) => Number(s.id) === id);
+      if (!target) return { status: 404, body: { error: 'Subject not found' } };
+      const chaps = this.chapters.filter((c) => Number(c.subjectId) === id);
+      const chapIds = new Set(chaps.map((c) => Number(c.id)));
+      const tops = this.topics.filter((t) => chapIds.has(Number(t.chapterId)));
+      const topicIds = new Set(tops.map((t) => Number(t.id)));
+      const subtops = this.subtopics.filter((st) => topicIds.has(Number(st.topicId)));
+      const exItems = this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.subjectId) === id);
+      await this.moveToTrash({
+        itemType: 'subject',
+        sourceCollection: 'subjects',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: `${target.code ? `${target.code} · ` : ''}${chaps.length} chapters · ${tops.length} topics`,
+        relatedItems: [
+          ...chaps.map((c) => ({ collection: 'chapters', id: Number(c.id), data: c })),
+          ...tops.map((t) => ({ collection: 'topics', id: Number(t.id), data: t })),
+          ...subtops.map((st) => ({ collection: 'subtopics', id: Number(st.id), data: st })),
+          ...exItems.map((e) => ({ collection: 'examSyllabusItems', id: Number(e.id), data: e })),
+        ],
+      });
       await Promise.all([
-        ...this.subtopics.filter((st) => topicIds.has(Number(st.topicId))).map((st) => this.removeDoc('subtopics', st.id)),
-        ...this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.subjectId) === id).map((e) => this.removeDoc('examSyllabusItems', e.id)),
-        ...this.topics.filter((t) => chapIds.has(Number(t.chapterId))).map((t) => this.removeDoc('topics', t.id)),
-        ...this.chapters.filter((c) => Number(c.subjectId) === id).map((c) => this.removeDoc('chapters', c.id)),
+        ...subtops.map((st) => this.removeDoc('subtopics', st.id)),
+        ...exItems.map((e) => this.removeDoc('examSyllabusItems', e.id)),
+        ...tops.map((t) => this.removeDoc('topics', t.id)),
+        ...chaps.map((c) => this.removeDoc('chapters', c.id)),
         this.removeDoc('subjects', id),
       ]);
       this.subtopics = this.subtopics.filter((st) => !topicIds.has(Number(st.topicId)));
@@ -1936,7 +2196,7 @@ export class FirestoreStore {
       this.topics = this.topics.filter((t) => !chapIds.has(Number(t.chapterId)));
       this.chapters = this.chapters.filter((c) => Number(c.subjectId) !== id);
       this.subjects = this.subjects.filter((s) => Number(s.id) !== id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/chapters' && method === 'POST') {
@@ -2024,18 +2284,36 @@ export class FirestoreStore {
 
     if (chapMatch && method === 'DELETE') {
       const id = Number(chapMatch[1]);
-      const topicIds = new Set(this.topics.filter((t) => Number(t.chapterId) === id).map((t) => Number(t.id)));
+      const target = this.chapters.find((c) => Number(c.id) === id);
+      if (!target) return { status: 404, body: { error: 'Chapter not found' } };
+      const subj = this.subjects.find((s) => Number(s.id) === Number(target.subjectId));
+      const tops = this.topics.filter((t) => Number(t.chapterId) === id);
+      const topicIds = new Set(tops.map((t) => Number(t.id)));
+      const subtops = this.subtopics.filter((st) => topicIds.has(Number(st.topicId)));
+      const exItems = this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.chapterId) === id);
+      await this.moveToTrash({
+        itemType: 'chapter',
+        sourceCollection: 'chapters',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: [subj?.name, `${tops.length} topics`].filter(Boolean).join(' · '),
+        relatedItems: [
+          ...tops.map((t) => ({ collection: 'topics', id: Number(t.id), data: t })),
+          ...subtops.map((st) => ({ collection: 'subtopics', id: Number(st.id), data: st })),
+          ...exItems.map((e) => ({ collection: 'examSyllabusItems', id: Number(e.id), data: e })),
+        ],
+      });
       await Promise.all([
-        ...this.subtopics.filter((st) => topicIds.has(Number(st.topicId))).map((st) => this.removeDoc('subtopics', st.id)),
-        ...this.examSyllabusItems.filter((e) => topicIds.has(Number(e.topicId)) || Number(e.chapterId) === id).map((e) => this.removeDoc('examSyllabusItems', e.id)),
-        ...this.topics.filter((t) => Number(t.chapterId) === id).map((t) => this.removeDoc('topics', t.id)),
+        ...subtops.map((st) => this.removeDoc('subtopics', st.id)),
+        ...exItems.map((e) => this.removeDoc('examSyllabusItems', e.id)),
+        ...tops.map((t) => this.removeDoc('topics', t.id)),
         this.removeDoc('chapters', id),
       ]);
       this.subtopics = this.subtopics.filter((st) => !topicIds.has(Number(st.topicId)));
       this.examSyllabusItems = this.examSyllabusItems.filter((e) => !topicIds.has(Number(e.topicId)) && Number(e.chapterId) !== id);
       this.topics = this.topics.filter((t) => Number(t.chapterId) !== id);
       this.chapters = this.chapters.filter((c) => Number(c.id) !== id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/topics' && method === 'POST') {
@@ -2134,15 +2412,32 @@ export class FirestoreStore {
 
     if (topicMatch && method === 'DELETE') {
       const id = Number(topicMatch[1]);
+      const target = this.topics.find((t) => Number(t.id) === id);
+      if (!target) return { status: 404, body: { error: 'Topic not found' } };
+      const chap = this.chapters.find((c) => Number(c.id) === Number(target.chapterId));
+      const subj = chap ? this.subjects.find((s) => Number(s.id) === Number(chap.subjectId)) : undefined;
+      const subtops = this.subtopics.filter((st) => Number(st.topicId) === id);
+      const exItems = this.examSyllabusItems.filter((e) => Number(e.topicId) === id);
+      await this.moveToTrash({
+        itemType: 'topic',
+        sourceCollection: 'topics',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: [subj?.name, chap?.name].filter(Boolean).join(' › '),
+        relatedItems: [
+          ...subtops.map((st) => ({ collection: 'subtopics', id: Number(st.id), data: st })),
+          ...exItems.map((e) => ({ collection: 'examSyllabusItems', id: Number(e.id), data: e })),
+        ],
+      });
       await Promise.all([
-        ...this.subtopics.filter((st) => Number(st.topicId) === id).map((st) => this.removeDoc('subtopics', st.id)),
-        ...this.examSyllabusItems.filter((e) => Number(e.topicId) === id).map((e) => this.removeDoc('examSyllabusItems', e.id)),
+        ...subtops.map((st) => this.removeDoc('subtopics', st.id)),
+        ...exItems.map((e) => this.removeDoc('examSyllabusItems', e.id)),
         this.removeDoc('topics', id),
       ]);
       this.subtopics = this.subtopics.filter((st) => Number(st.topicId) !== id);
       this.examSyllabusItems = this.examSyllabusItems.filter((e) => Number(e.topicId) !== id);
       this.topics = this.topics.filter((t) => Number(t.id) !== id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/syllabus/bulk-import' && method === 'POST') {
@@ -2344,9 +2639,18 @@ export class FirestoreStore {
 
     if (phaseMatch && method === 'DELETE') {
       const id = Number(phaseMatch[1]);
+      const target = this.phases.find((p) => Number(p.id) === id);
+      if (!target) return { status: 404, body: { error: 'Phase not found' } };
+      await this.moveToTrash({
+        itemType: 'phase',
+        sourceCollection: 'phases',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: `${target.startDate} → ${target.endDate}`,
+      });
       this.phases = this.phases.filter((p) => Number(p.id) !== id);
       await this.removeDoc('phases', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/examinations' && method === 'POST') {
@@ -2518,13 +2822,24 @@ export class FirestoreStore {
 
     if (examMatch && method === 'DELETE') {
       const id = Number(examMatch[1]);
+      const target = this.examinations.find((e) => Number(e.id) === id);
+      if (!target) return { status: 404, body: { error: 'Exam not found' } };
+      const exItems = this.examSyllabusItems.filter((i) => Number(i.examinationId) === id);
+      await this.moveToTrash({
+        itemType: 'examination',
+        sourceCollection: 'examinations',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: [target.category, target.examDate].filter(Boolean).join(' · '),
+        relatedItems: exItems.map((i) => ({ collection: 'examSyllabusItems', id: Number(i.id), data: i })),
+      });
       await Promise.all([
-        ...this.examSyllabusItems.filter((i) => Number(i.examinationId) === id).map((i) => this.removeDoc('examSyllabusItems', i.id)),
+        ...exItems.map((i) => this.removeDoc('examSyllabusItems', i.id)),
         this.removeDoc('examinations', id),
       ]);
       this.examSyllabusItems = this.examSyllabusItems.filter((i) => Number(i.examinationId) !== id);
       this.examinations = this.examinations.filter((e) => Number(e.id) !== id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     // 6. Custom Target Plans
@@ -2588,9 +2903,18 @@ export class FirestoreStore {
 
     if (cpMatch && method === 'DELETE') {
       const id = Number(cpMatch[1]);
+      const target = this.customTargetPlans.find((p) => Number(p.id) === id);
+      if (!target) return { status: 404, body: { error: 'Custom plan not found' } };
+      await this.moveToTrash({
+        itemType: 'customTargetPlan',
+        sourceCollection: 'customTargetPlans',
+        originalDoc: target,
+        title: String(target.name),
+        subtitle: [target.durationLabel, target.targetDate].filter(Boolean).join(' · '),
+      });
       this.customTargetPlans = this.customTargetPlans.filter((p) => Number(p.id) !== id);
       await this.removeDoc('customTargetPlans', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     // 7. Plans & Study Tasks
@@ -2764,9 +3088,19 @@ export class FirestoreStore {
 
     if (taskMatch && method === 'DELETE') {
       const id = Number(taskMatch[1]);
+      const target = this.studyTasks.find((t) => Number(t.id) === id);
+      if (!target) return { status: 404, body: { error: 'Task not found' } };
+      const subj = this.subjects.find((s) => Number(s.id) === Number(target.subjectId));
+      await this.moveToTrash({
+        itemType: 'studyTask',
+        sourceCollection: 'studyTasks',
+        originalDoc: target,
+        title: String(target.title),
+        subtitle: [subj?.name, target.taskDate, target.timeBlock].filter(Boolean).join(' · '),
+      });
       this.studyTasks = this.studyTasks.filter((t) => Number(t.id) !== id);
       await this.removeDoc('studyTasks', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     // 8. Recovery Engine
@@ -2861,6 +3195,14 @@ export class FirestoreStore {
         Object.assign(task, patch);
         await this.patchDoc('studyTasks', id, patch);
       } else if (action === 'remove') {
+        const subj = this.subjects.find((s) => Number(s.id) === Number(task.subjectId));
+        await this.moveToTrash({
+          itemType: 'studyTask',
+          sourceCollection: 'studyTasks',
+          originalDoc: task,
+          title: String(task.title),
+          subtitle: [subj?.name, task.taskDate, task.timeBlock].filter(Boolean).join(' · '),
+        });
         this.studyTasks = this.studyTasks.filter((t) => Number(t.id) !== id);
         await this.removeDoc('studyTasks', id);
       }
@@ -3215,9 +3557,21 @@ export class FirestoreStore {
     const revMatch = pathname.match(/^\/revisions\/(\d+)$/);
     if (revMatch && method === 'DELETE') {
       const id = Number(revMatch[1]);
+      const target = this.revisionItems.find((r) => Number(r.id) === id);
+      if (!target) return { status: 404, body: { error: 'Revision item not found' } };
+      const tp = this.topics.find((t) => Number(t.id) === Number(target.topicId));
+      const ch = tp ? this.chapters.find((c) => Number(c.id) === Number(tp.chapterId)) : undefined;
+      const sb = ch ? this.subjects.find((s) => Number(s.id) === Number(ch.subjectId)) : undefined;
+      await this.moveToTrash({
+        itemType: 'revisionItem',
+        sourceCollection: 'revisionItems',
+        originalDoc: target,
+        title: String(tp?.name || `Revision #${id}`),
+        subtitle: [sb?.name, target.scheduledDate].filter(Boolean).join(' · '),
+      });
       this.revisionItems = this.revisionItems.filter((r) => Number(r.id) !== id);
       await this.removeDoc('revisionItems', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/flashcards' && method === 'GET') {
@@ -3345,9 +3699,21 @@ export class FirestoreStore {
 
     if (fcMatch && method === 'DELETE') {
       const id = Number(fcMatch[1]);
+      const target = this.flashcards.find((f) => Number(f.id) === id);
+      if (!target) return { status: 404, body: { error: 'Flashcard not found' } };
+      const tp = target.topicId ? this.topics.find((t) => Number(t.id) === Number(target.topicId)) : undefined;
+      const ch = target.chapterId ? this.chapters.find((c) => Number(c.id) === Number(target.chapterId)) : undefined;
+      const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : undefined;
+      await this.moveToTrash({
+        itemType: 'flashcard',
+        sourceCollection: 'flashcards',
+        originalDoc: target,
+        title: String(target.question).slice(0, 200),
+        subtitle: [sb?.name, ch?.name, tp?.name].filter(Boolean).join(' › '),
+      });
       this.flashcards = this.flashcards.filter((f) => Number(f.id) !== id);
       await this.removeDoc('flashcards', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/recall/sessions' && method === 'POST') {
@@ -3482,12 +3848,18 @@ export class FirestoreStore {
     if (mistakeMatch && method === 'DELETE') {
       const id = Number(mistakeMatch[1]);
       const target = this.mistakeRecords.find((m) => Number(m.id) === id);
-      if (target?.imageDataUrl) {
-        await deleteMediaBlobsFromRaw(String(target.imageDataUrl));
-      }
+      if (!target) return { status: 404, body: { error: 'Mistake record not found' } };
+      const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : undefined;
+      await this.moveToTrash({
+        itemType: 'mistakeRecord',
+        sourceCollection: 'mistakeRecords',
+        originalDoc: target,
+        title: String(target.questionText).slice(0, 200),
+        subtitle: [sb?.name, target.category, target.mistakeDate].filter(Boolean).join(' · '),
+      });
       this.mistakeRecords = this.mistakeRecords.filter((m) => Number(m.id) !== id);
       await this.removeDoc('mistakeRecords', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     // 11. Resources
@@ -3568,12 +3940,18 @@ export class FirestoreStore {
     if (resMatch && method === 'DELETE') {
       const id = Number(resMatch[1]);
       const target = this.resources.find((r) => Number(r.id) === id);
-      if (target?.urlOrPath) {
-        await deleteMediaBlobsFromRaw(String(target.urlOrPath));
-      }
+      if (!target) return { status: 404, body: { error: 'Resource not found' } };
+      const sb = target.subjectId ? this.subjects.find((s) => Number(s.id) === Number(target.subjectId)) : undefined;
+      await this.moveToTrash({
+        itemType: 'resource',
+        sourceCollection: 'resources',
+        originalDoc: target,
+        title: String(target.title),
+        subtitle: [sb?.name, target.resourceType].filter(Boolean).join(' · '),
+      });
       this.resources = this.resources.filter((r) => Number(r.id) !== id);
       await this.removeDoc('resources', id);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     // 12. Analytics Overview
@@ -3651,13 +4029,24 @@ export class FirestoreStore {
     const convDelMatch = pathname.match(/^\/ai\/conversations\/(\d+)$/);
     if (convDelMatch && method === 'DELETE') {
       const convId = Number(convDelMatch[1]);
+      const target = this.aiConversations.find((c) => Number(c.id) === convId);
+      if (!target) return { status: 404, body: { error: 'Conversation not found' } };
+      const msgs = this.aiMessages.filter((m) => Number(m.conversationId) === convId);
+      await this.moveToTrash({
+        itemType: 'aiConversation',
+        sourceCollection: 'aiConversations',
+        originalDoc: target,
+        title: String(target.title),
+        subtitle: `${msgs.length} messages`,
+        relatedItems: msgs.map((m) => ({ collection: 'aiMessages', id: Number(m.id), data: m })),
+      });
       await Promise.all([
-        ...this.aiMessages.filter((m) => Number(m.conversationId) === convId).map((m) => this.removeDoc('aiMessages', m.id)),
+        ...msgs.map((m) => this.removeDoc('aiMessages', m.id)),
         this.removeDoc('aiConversations', convId),
       ]);
       this.aiMessages = this.aiMessages.filter((m) => Number(m.conversationId) !== convId);
       this.aiConversations = this.aiConversations.filter((c) => Number(c.id) !== convId);
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/ai/apply-audit-action' && method === 'POST') {
@@ -3853,6 +4242,11 @@ export class FirestoreStore {
         this.studyTasks = [];
         this.studyPlans = [];
       } else {
+        await Promise.all([
+          ...this.mistakeRecords.filter((m) => m.imageDataUrl).map((m) => deleteMediaBlobsFromRaw(String(m.imageDataUrl))),
+          ...this.resources.filter((r) => r.urlOrPath).map((r) => deleteMediaBlobsFromRaw(String(r.urlOrPath))),
+          ...this.trashItems.map((t) => this.purgeTrashDocMediaAndRemove(t)),
+        ]);
         const allCols = [
           'motivationEvents',
           'resources',
@@ -3877,6 +4271,7 @@ export class FirestoreStore {
           'aiMessages',
           'aiConversations',
           'notifications',
+          'trashItems',
         ];
         await this.clearCollections(allCols);
         this.motivationEvents = [];
@@ -3902,7 +4297,55 @@ export class FirestoreStore {
         this.aiMessages = [];
         this.aiConversations = [];
         this.notifications = [];
+        this.trashItems = [];
+        this.emitTrashUpdated();
       }
+      return { status: 200, body: { ok: true } };
+    }
+
+    // 15. 24-Hour Recycle Bin / Trash
+    if (pathname === '/trash' && method === 'GET') {
+      await this.purgeExpiredTrash();
+      const now = Date.now();
+      const items = [...this.trashItems]
+        .filter((t) => Number(t.expiresAtMs || 0) > now)
+        .sort((a, b) => Number(b.deletedAtMs || 0) - Number(a.deletedAtMs || 0))
+        .map((t) => ({
+          id: Number(t.id),
+          item_type: String(t.itemType),
+          source_collection: String(t.sourceCollection),
+          original_id: Number(t.originalId),
+          title: String(t.title),
+          subtitle: String(t.subtitle || ''),
+          related_count: Array.isArray(t.relatedItems) ? t.relatedItems.length : 0,
+          deleted_at_ms: Number(t.deletedAtMs),
+          expires_at_ms: Number(t.expiresAtMs),
+          remaining_ms: Math.max(0, Number(t.expiresAtMs) - now),
+        }));
+      return { status: 200, body: { items, count: items.length } };
+    }
+
+    const trashRestoreMatch = pathname.match(/^\/trash\/(\d+)\/restore$/);
+    if (trashRestoreMatch && method === 'POST') {
+      return this.restoreTrashItem(Number(trashRestoreMatch[1]));
+    }
+
+    const trashDelMatch = pathname.match(/^\/trash\/(\d+)$/);
+    if (trashDelMatch && method === 'DELETE') {
+      const trashId = Number(trashDelMatch[1]);
+      const target = this.trashItems.find((t) => Number(t.id) === trashId);
+      if (!target) return { status: 404, body: { error: 'Trash item not found' } };
+      this.trashItems = this.trashItems.filter((t) => Number(t.id) !== trashId);
+      await this.purgeTrashDocMediaAndRemove(target);
+      this.emitTrashUpdated();
+      return { status: 200, body: { ok: true } };
+    }
+
+    if (pathname === '/trash' && method === 'DELETE') {
+      const all = [...this.trashItems];
+      this.trashItems = [];
+      await Promise.all(all.map((t) => this.purgeTrashDocMediaAndRemove(t)));
+      this.emitTrashUpdated();
       return { status: 200, body: { ok: true } };
     }
 

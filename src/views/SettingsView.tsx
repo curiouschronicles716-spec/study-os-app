@@ -19,10 +19,11 @@ import {
   Trash2,
   Upload,
   User as UserIcon,
-  X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { AllowedAppsSelector } from '../components/focus/AllowedAppsSelector';
+import { TrashBinPanel } from '../components/TrashBinPanel';
 import {
   openAccessibilitySettings,
   openBatteryOptimizationSettings,
@@ -83,6 +84,7 @@ export const SettingsView: React.FC = () => {
     refreshNativeCaps,
     syncNativeAppUsage,
     showActionFeedback,
+    trashCount,
   } = useApp();
   const isBn = language === 'bn';
 
@@ -99,20 +101,10 @@ export const SettingsView: React.FC = () => {
 
   // App Blocker Inputs
   const [customBlockedApp, setCustomBlockedApp] = useState('');
-  const [customAllowedApp, setCustomAllowedApp] = useState('');
 
   const blockedApps: string[] = (() => {
     try {
       const p = JSON.parse(settings.blocked_apps_json || '[]');
-      return Array.isArray(p) ? p : [];
-    } catch {
-      return [];
-    }
-  })();
-
-  const allowedApps: string[] = (() => {
-    try {
-      const p = JSON.parse(settings.allowed_apps_json || '[]');
       return Array.isArray(p) ? p : [];
     } catch {
       return [];
@@ -163,22 +155,6 @@ export const SettingsView: React.FC = () => {
       showActionFeedback(isBn ? `${val} ব্লক তালিকায় যোগ হয়েছে।` : `Added ${val} to blocked list.`);
     }
     setCustomBlockedApp('');
-  };
-
-  const addCustomAllowedApp = (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = customAllowedApp.trim();
-    if (!val) return;
-    if (!allowedApps.some((a) => a.toLowerCase() === val.toLowerCase())) {
-      updateSettings({ allowed_apps_json: JSON.stringify([...allowedApps, val]) });
-      showActionFeedback(isBn ? `${val} অনুমোদিত তালিকায় যোগ হয়েছে।` : `Added ${val} to allowlist.`);
-    }
-    setCustomAllowedApp('');
-  };
-
-  const removeAllowedApp = (app: string) => {
-    updateSettings({ allowed_apps_json: JSON.stringify(allowedApps.filter((a) => a !== app)) });
-    showActionFeedback(isBn ? `${app} অনুমোদিত তালিকা থেকে সরানো হয়েছে।` : `Removed ${app} from allowlist.`, 'info');
   };
 
   const handleSaveApiKey = (e?: React.FormEvent) => {
@@ -522,38 +498,21 @@ export const SettingsView: React.FC = () => {
           </form>
         </div>
 
-        {/* Always Allowed Apps */}
+        {/* Always Allowed & Class Mode Apps */}
         <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-            {isBn ? 'সর্বদা অনুমোদিত জরুরি অ্যাপ (Allowlist)' : 'Always Allowed Emergency / Utility Apps'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {allowedApps.map((app) => (
-              <span
-                key={app}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30 text-xs text-emerald-700 dark:text-emerald-300"
-              >
-                <span>{app}</span>
-                <button type="button" onClick={() => removeAllowedApp(app)} className="hover:text-rose-600 cursor-pointer">
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </span>
-            ))}
+          <div>
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {isBn
+                ? 'ক্লাস মোড ও সর্বদা অনুমোদিত অ্যাপ (Allowlist)'
+                : 'Class Mode & Always Allowed Apps (Allowlist)'}
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isBn
+                ? 'ক্লাস মোড অন করলে শুধুমাত্র এখানে সিলেক্ট করা অ্যাপগুলোই খোলা যাবে, বাকি সব অ্যাপ স্বয়ংক্রিয়ভাবে ব্লক থাকবে।'
+                : 'When Class Mode is ON, ONLY the apps selected here can open; all other apps are blocked.'}
+            </p>
           </div>
-          <form onSubmit={addCustomAllowedApp} className="flex gap-2">
-            <input
-              value={customAllowedApp}
-              onChange={(e) => setCustomAllowedApp(e.target.value)}
-              placeholder={isBn ? 'অনুমোদিত অ্যাপ যোগ করুন' : 'Add allowed app'}
-              className="flex-1 min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-            />
-            <button
-              type="submit"
-              className="min-h-[40px] px-3.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
-            >
-              {t('add')}
-            </button>
-          </form>
+          <AllowedAppsSelector />
         </div>
       </section>
 
@@ -1013,6 +972,20 @@ export const SettingsView: React.FC = () => {
             </div>
           ))}
         </div>
+      </section>
+
+      {/* 24-Hour Recycle Bin / Trash Folder */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold flex items-center gap-2">
+            <Trash2 className="w-4 h-4 text-teal-600" />
+            <span>{isBn ? 'রিসাইকেল বিন (২৪ ঘণ্টা ব্যাকআপ ফোল্ডার)' : 'Recycle Bin (24-Hour Trash Folder)'}</span>
+          </h2>
+          <span className="text-xs font-mono tabular-nums text-slate-500">
+            {trashCount} {isBn ? 'টি আইটেম' : 'item(s)'}
+          </span>
+        </div>
+        <TrashBinPanel compact />
       </section>
 
       {/* Data Ownership, Backup & Restore */}

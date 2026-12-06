@@ -26,7 +26,33 @@ object FocusPrefsHelper {
         "reddit" to listOf("com.reddit.frontpage"),
         "telegram" to listOf("org.telegram.messenger", "org.thunderdog.challegram"),
         "snapchat" to listOf("com.snapchat.android"),
-        "games" to listOf("com.tencent.ig", "com.dts.freefireth", "com.supercell.clashofclans", "com.roblox.client")
+        "games" to listOf("com.tencent.ig", "com.dts.freefireth", "com.supercell.clashofclans", "com.roblox.client"),
+        "chrome" to listOf("com.android.chrome", "com.chrome.beta", "com.chrome.dev"),
+        "google chrome" to listOf("com.android.chrome", "com.chrome.beta"),
+        "zoom" to listOf("us.zoom.videomeetings"),
+        "meet" to listOf("com.google.android.apps.meetings", "com.google.android.apps.tachyon"),
+        "google meet" to listOf("com.google.android.apps.meetings", "com.google.android.apps.tachyon"),
+        "classroom" to listOf("com.google.android.apps.classroom"),
+        "google classroom" to listOf("com.google.android.apps.classroom"),
+        "drive" to listOf("com.google.android.apps.docs"),
+        "google drive" to listOf("com.google.android.apps.docs"),
+        "docs" to listOf("com.google.android.apps.docs.editors.docs"),
+        "google docs" to listOf("com.google.android.apps.docs.editors.docs"),
+        "teams" to listOf("com.microsoft.teams"),
+        "microsoft teams" to listOf("com.microsoft.teams"),
+        "anki" to listOf("com.ichi2.anki"),
+        "notion" to listOf("notion.id"),
+        "physics wallah" to listOf("xyz.penpencil.physicswala"),
+        "pw" to listOf("xyz.penpencil.physicswala"),
+        "udemy" to listOf("com.udemy.android"),
+        "coursera" to listOf("org.coursera.android"),
+        "khan academy" to listOf("org.khanacademy.android"),
+        "pdf" to listOf("com.adobe.reader", "com.foxit.mobile.pdf.lite", "com.google.android.apps.pdfviewer"),
+        "adobe acrobat" to listOf("com.adobe.reader"),
+        "calculator" to listOf("com.google.android.calculator", "com.miui.calculator", "com.sec.android.app.popupcalculator", "com.android.calculator2"),
+        "clock" to listOf("com.google.android.deskclock", "com.android.deskclock", "com.sec.android.app.clockpackage"),
+        "phone" to listOf("com.google.android.dialer", "com.android.dialer", "com.samsung.android.dialer"),
+        "dictionary" to listOf("com.merriamwebster", "livio.pack.lang.en_us")
     )
 
     val SYSTEM_WHITELIST_FRAGMENTS = listOf(
@@ -34,6 +60,7 @@ object FocusPrefsHelper {
         "com.android.settings",
         "com.google.android.packageinstaller",
         "com.android.permissioncontroller",
+        "com.android.intentresolver",
         "com.miui.securitycenter",
         "launcher",
         "trebuchet",
@@ -98,15 +125,21 @@ object FocusPrefsHelper {
         if (pkgRaw.isBlank()) return false
         val pkg = pkgRaw.lowercase()
         if (pkg == context.packageName.lowercase()) return false
-        if (SYSTEM_WHITELIST_FRAGMENTS.any { pkg.contains(it) }) return false
+        if (pkg == "android" || SYSTEM_WHITELIST_FRAGMENTS.any { pkg.contains(it) }) return false
         if (!isFocusLockEnforcedNow(context)) return false
 
         val prefs = context.getSharedPreferences(StudyOSNativePlugin.PREFS_NAME, Context.MODE_PRIVATE)
+        val classMode = prefs.getBoolean(StudyOSNativePlugin.KEY_CLASS_MODE, false)
+        val allowedList = parseJsonList(prefs.getString(StudyOSNativePlugin.KEY_ALLOWED_APPS, "[]"))
+        val appLabel = resolveAppLabel(context, pkgRaw).lowercase()
+
+        if (classMode) {
+            // Strict Allowlist Mode: block EVERY non-system app except user-selected allowed apps
+            return !matchesList(pkg, appLabel, allowedList)
+        }
+
         val blockedList = parseJsonList(prefs.getString(StudyOSNativePlugin.KEY_BLOCKED_APPS, "[]"))
         if (blockedList.isEmpty()) return false
-        val allowedList = parseJsonList(prefs.getString(StudyOSNativePlugin.KEY_ALLOWED_APPS, "[]"))
-
-        val appLabel = resolveAppLabel(context, pkgRaw).lowercase()
         if (matchesList(pkg, appLabel, allowedList)) return false
         return matchesList(pkg, appLabel, blockedList)
     }
@@ -146,10 +179,17 @@ object FocusPrefsHelper {
         }
         if (now - lastToastMs > 2500L) {
             lastToastMs = now
+            val prefs = context.getSharedPreferences(StudyOSNativePlugin.PREFS_NAME, Context.MODE_PRIVATE)
+            val classMode = prefs.getBoolean(StudyOSNativePlugin.KEY_CLASS_MODE, false)
+            val msg = if (classMode) {
+                "ক্লাস মোড চালু — শুধু নির্বাচিত অ্যাপ ব্যবহার করা যাবে"
+            } else {
+                "Study OS Focus Mode Active — App Blocked"
+            }
             mainHandler.post {
                 Toast.makeText(
                     context.applicationContext,
-                    "Study OS Focus Mode Active — App Blocked",
+                    msg,
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -183,8 +223,20 @@ object FocusPrefsHelper {
 
     fun matchesList(pkg: String, label: String, entries: List<String>): Boolean {
         for (entry in entries) {
-            if (pkg == entry || pkg.contains(entry)) return true
-            if (label.isNotEmpty() && (label == entry || label.contains(entry))) return true
+            val parenStart = entry.lastIndexOf('(')
+            if (parenStart > 0 && entry.endsWith(")")) {
+                val pkgFromParen = entry.substring(parenStart + 1, entry.length - 1).trim()
+                val nameFromParen = entry.substring(0, parenStart).trim()
+                if (pkgFromParen.isNotEmpty() && (pkg == pkgFromParen || pkg.startsWith("$pkgFromParen."))) {
+                    return true
+                }
+                if (nameFromParen.isNotEmpty() && label.isNotEmpty() && (label == nameFromParen || (nameFromParen.length >= 3 && label.contains(nameFromParen)))) {
+                    return true
+                }
+            }
+
+            if (pkg == entry || (entry.contains('.') && pkg.contains(entry))) return true
+            if (label.isNotEmpty() && (label == entry || (entry.length >= 3 && label.contains(entry)))) return true
             val knownPkgs = KNOWN_APP_PACKAGES[entry]
             if (knownPkgs != null && knownPkgs.any { pkg == it || pkg.startsWith("$it.") }) {
                 return true

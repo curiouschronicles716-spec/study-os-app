@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Coffee,
   GraduationCap,
   Lock,
@@ -14,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { AllowedAppsSelector } from './AllowedAppsSelector';
 
 export const FocusOverlay: React.FC = () => {
   const {
@@ -35,6 +38,7 @@ export const FocusOverlay: React.FC = () => {
   const [confirmExit, setConfirmExit] = useState(false);
   const [exitCooldown, setExitCooldown] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showAllowlistEditor, setShowAllowlistEditor] = useState(false);
 
   useEffect(() => {
     const onFs = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -81,9 +85,8 @@ export const FocusOverlay: React.FC = () => {
   const isClassMode = Boolean(activeFocus.classMode);
   const appsCurrentlyLocked =
     activeFocus.isRunning &&
-    !isClassMode &&
     !(activeFocus.isBreak && unlockDuringBreak) &&
-    (activeFocus.enforcementLevel >= 2 || isStrict);
+    (isClassMode || activeFocus.enforcementLevel >= 2 || isStrict);
 
   const toggleFullscreen = async () => {
     try {
@@ -99,8 +102,8 @@ export const FocusOverlay: React.FC = () => {
 
   const levelLabel = isClassMode
     ? isBn
-      ? 'ক্লাস মোড — ব্যাকগ্রাউন্ড টাইমার চালু (অন্য অ্যাপ অনুমোদিত)'
-      : 'Class Mode — Background Timer Active (Other Apps Allowed)'
+      ? 'ক্লাস মোড — শুধুমাত্র নির্বাচিত অ্যাপ অনুমোদিত (বাকি সব ব্লকড)'
+      : 'Class Mode — Only Selected Allowed Apps Permitted'
     : activeFocus.enforcementLevel === 1
     ? isBn
       ? 'লেভেল ১ — বেসিক ফোকাস'
@@ -223,8 +226,8 @@ export const FocusOverlay: React.FC = () => {
               <span>
                 {isClassMode
                   ? isBn
-                    ? 'ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে ও কোনো ব্লক/অ্যালার্ট হবে না'
-                    : 'Class Mode Active — Timer runs in background, no blocking or switch alerts'
+                    ? `ক্লাস মোড চালু — শুধু ${allowedApps.length}টি অনুমোদিত অ্যাপ চলবে, বাকি সব ব্লকড`
+                    : `Class Mode ON — Only ${allowedApps.length} selected apps allowed; all others blocked`
                   : appsCurrentlyLocked
                   ? isBn
                     ? `অ্যাপ লক সক্রিয় (${blockedApps.length}টি অ্যাপ ব্লকড)`
@@ -250,11 +253,38 @@ export const FocusOverlay: React.FC = () => {
                     ? 'ক্লাস মোড চালু ✓'
                     : 'Class Mode ON ✓'
                   : isBn
-                  ? 'অন্য অ্যাপে ক্লাস? (Class Mode)'
-                  : 'Attending Class in Other App?'}
+                  ? 'ক্লাস মোড (Class Mode)'
+                  : 'Enable Class Mode'}
               </span>
             </button>
           </div>
+          {isClassMode && (
+            <div className="space-y-2 pt-1 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-emerald-300/90 leading-relaxed">
+                  <span className="font-semibold">{isBn ? 'অনুমোদিত অ্যাপ: ' : 'Allowed: '}</span>
+                  {allowedApps.length > 0
+                    ? allowedApps.join(' · ')
+                    : isBn
+                    ? 'কোনোটিই নির্বাচন করা হয়নি (শুধু Study OS খোলা থাকবে)'
+                    : 'None selected (only Study OS remains accessible)'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowAllowlistEditor((v) => !v)}
+                  className="min-h-[30px] px-2.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-[11px] font-medium text-teal-300 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span>{isBn ? 'অনুমোদিত অ্যাপ বাছুন' : 'Select Allowed Apps'}</span>
+                  {showAllowlistEditor ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+              {showAllowlistEditor && (
+                <div className="pt-2 border-t border-slate-800/60">
+                  <AllowedAppsSelector compact darkSurface />
+                </div>
+              )}
+            </div>
+          )}
           {!isClassMode && blockedApps.length > 0 && (
             <p className="text-xs text-slate-400 leading-relaxed">
               <span className="text-rose-300 font-medium">{isBn ? 'লকড অ্যাপ: ' : 'Locked: '}</span>
@@ -357,7 +387,11 @@ export const FocusOverlay: React.FC = () => {
         <div className="flex items-start gap-2">
           <ShieldAlert className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
           <span>
-            {isBn
+            {isClassMode
+              ? isBn
+                ? `ক্লাস মোড চলাকালীন শুধুমাত্র অনুমোদিত অ্যাপ (${allowedApps.length > 0 ? allowedApps.join(', ') : 'Study OS'}) খোলা থাকবে; বাকি যেকোনো অ্যাপ খুললে স্বয়ংক্রিয়ভাবে ব্লক হবে।`
+                : `During Class Mode, ONLY your allowlist (${allowedApps.length > 0 ? allowedApps.join(', ') : 'Study OS'}) stays open; every other app is blocked.`
+              : isBn
               ? `জরুরি কল ও অনুমোদিত অ্যাপ (${allowedApps.join(', ')}) সর্বদা খোলা। ফোকাস মোড চলাকালীন অ্যান্ড্রয়েড অ্যাপ ব্লকার নির্বাচিত অ্যাপ খুললে স্বয়ংক্রিয়ভাবে হোম স্ক্রিনে ফিরিয়ে দেবে।`
               : `Emergency calls & allowlist (${allowedApps.join(', ')}) stay unlocked. The Android Focus Blocker returns you to Home Screen if a blocked app is opened.`}
           </span>

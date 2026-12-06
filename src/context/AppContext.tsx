@@ -19,7 +19,7 @@ import {
 } from '../native/studyOsNative';
 import { FirestoreStore } from '../services/firestoreStore';
 import type { ActiveFocusState, AppLanguage, AppTheme, NavTab, NotificationItem, UserSettings } from '../types/study';
-import { apiFetch, setActiveFirestoreStore } from '../utils/apiClient';
+import { apiFetch, getActiveFirestoreStore, setActiveFirestoreStore } from '../utils/apiClient';
 
 const DEFAULT_SETTINGS: UserSettings = {
   id: 1,
@@ -117,6 +117,10 @@ interface AppContextValue {
   actionFeedback: { id: number; message: string; type: 'success' | 'error' | 'info' } | null;
   showActionFeedback: (message: string, type?: 'success' | 'error' | 'info') => void;
   dismissActionFeedback: () => void;
+  trashCount: number;
+  trashOpen: boolean;
+  setTrashOpen: (open: boolean) => void;
+  refreshTrashCount: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -258,6 +262,8 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     message: string;
     type: 'success' | 'error' | 'info';
   } | null>(null);
+  const [trashCount, setTrashCount] = useState(0);
+  const [trashOpen, setTrashOpen] = useState(false);
 
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
   const hiddenAtRef = useRef<number | null>(null);
@@ -305,6 +311,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
       .then(() => {
         if (cancelled) return;
         setSettings({ ...DEFAULT_SETTINGS, ...store.getSettingsDto() });
+        setTrashCount(store.getActiveTrashCount());
         setStoreReady(true);
       })
       .catch((err) => {
@@ -317,6 +324,42 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
       setActiveFirestoreStore(null);
     };
   }, [user]);
+
+  const refreshTrashCount = useCallback(async () => {
+    const store = getActiveFirestoreStore();
+    if (!store) return;
+    try {
+      await store.purgeExpiredTrash();
+      setTrashCount(store.getActiveTrashCount());
+    } catch {
+      // ignore transient errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!storeReady) return;
+    const onTrashUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ count?: number }>).detail;
+      if (typeof detail?.count === 'number') {
+        setTrashCount(detail.count);
+      } else {
+        void refreshTrashCount();
+      }
+    };
+    const checkExpiry = () => {
+      void refreshTrashCount();
+    };
+    window.addEventListener('studyos-trash-updated', onTrashUpdated);
+    window.addEventListener('focus', checkExpiry);
+    document.addEventListener('visibilitychange', checkExpiry);
+    const interval = window.setInterval(checkExpiry, 60000);
+    return () => {
+      window.removeEventListener('studyos-trash-updated', onTrashUpdated);
+      window.removeEventListener('focus', checkExpiry);
+      document.removeEventListener('visibilitychange', checkExpiry);
+      window.clearInterval(interval);
+    };
+  }, [storeReady, refreshTrashCount]);
 
   // Restore running focus session from localStorage if app was suspended/reloaded in background
   useEffect(() => {
@@ -688,8 +731,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     const wantsLock = Boolean(
       activeFocus &&
         activeFocus.isRunning &&
-        !activeFocus.classMode &&
-        (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
+        (activeFocus.classMode || activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
     );
     const inBreakWithUnlock = Boolean(activeFocus?.isBreak && settings.unlock_during_breaks === 1);
     const nativeActive = wantsLock && (!activeFocus?.isBreak || inBreakWithUnlock);
@@ -697,6 +739,7 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
 
     pushFocusLockToNative({
       active: nativeActive,
+      classMode: Boolean(activeFocus?.classMode),
       blockedApps: parseJsonStringArray(settings.blocked_apps_json),
       allowedApps: parseJsonStringArray(settings.allowed_apps_json),
       taskTitle: activeFocus?.taskTitle || '',
@@ -739,16 +782,15 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         : 'Focus session paused'
       : activeFocus.classMode
       ? settings.language === 'bn'
-        ? 'ক্লাস মোড চালু — ব্যাকগ্রাউন্ড টাইমার চলছে'
-        : 'Class Mode ON — background timer running'
+        ? 'ক্লাস মোড চালু — শুধুমাত্র অনুমোদিত অ্যাপ চলবে'
+        : 'Class Mode ON — Only selected allowed apps permitted'
       : settings.language === 'bn'
       ? 'ফোকাস মোড ও অ্যাপ লক চালু আছে'
       : 'Focus Mode & App Lock active';
 
     const wantsLock = Boolean(
       activeFocus.isRunning &&
-        !activeFocus.classMode &&
-        (activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
+        (activeFocus.classMode || activeFocus.enforcementLevel >= 2 || settings.strict_focus_lock === 1)
     );
     const inBreakWithUnlock = Boolean(activeFocus.isBreak && settings.unlock_during_breaks === 1);
     const nativeGuardActive = wantsLock && (!activeFocus.isBreak || inBreakWithUnlock);
@@ -1222,10 +1264,10 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
     showActionFeedback(
       nextClassMode
         ? settings.language === 'bn'
-          ? 'ক্লাস মোড চালু — অন্য অ্যাপে ক্লাস করলে টাইমার চলবে, কোনো অ্যালার্ট বা ব্লক হবে না।'
-          : 'Class Mode ON — timer keeps counting across other apps with no alerts or blocking.'
+          ? 'ক্লাস মোড চালু — এখন শুধুমাত্র আপনার নির্বাচিত অনুমোদিত অ্যাপগুলোই চলবে, বাকি সব অ্যাপ ব্লক থাকবে।'
+          : 'Class Mode ON — ONLY your selected allowed apps can open; all other apps are blocked.'
         : settings.language === 'bn'
-        ? 'ক্লাস মোড বন্ধ — স্বাভাবিক অ্যাপ লক সক্রিয় হয়েছে।'
+        ? 'ক্লাস মোড বন্ধ — স্বাভাবিক ফোকাস লক সক্রিয় হয়েছে।'
         : 'Class Mode OFF — standard Focus Lock active.',
       'info'
     );
@@ -1447,6 +1489,10 @@ export const AppProvider: React.FC<{ user: User; children: React.ReactNode }> = 
         actionFeedback,
         showActionFeedback,
         dismissActionFeedback,
+        trashCount,
+        trashOpen,
+        setTrashOpen,
+        refreshTrashCount,
       }}
     >
       {children}

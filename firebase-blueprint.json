@@ -539,6 +539,79 @@
       },
       "required": ["id", "ownerId", "eventType", "xp", "title", "eventDate", "createdAt", "updatedAt"]
     },
+    "TrashItem": {
+      "title": "TrashItem",
+      "description": "Soft-deleted record stored in the 24-hour Recycle Bin before automatic permanent deletion.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": {
+          "type": "string",
+          "enum": [
+            "subject",
+            "chapter",
+            "topic",
+            "subtopic",
+            "phase",
+            "examination",
+            "customTargetPlan",
+            "studyPlan",
+            "studyTask",
+            "revisionItem",
+            "flashcard",
+            "mistakeRecord",
+            "resource",
+            "aiConversation"
+          ],
+          "maxLength": 40
+        },
+        "sourceCollection": {
+          "type": "string",
+          "enum": [
+            "subjects",
+            "chapters",
+            "topics",
+            "subtopics",
+            "phases",
+            "examinations",
+            "customTargetPlans",
+            "studyPlans",
+            "studyTasks",
+            "revisionItems",
+            "flashcards",
+            "mistakeRecords",
+            "resources",
+            "aiConversations"
+          ],
+          "maxLength": 48
+        },
+        "originalId": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "subtitle": { "type": "string", "maxLength": 400 },
+        "payload": { "type": "object", "description": "Original Firestore document payload" },
+        "relatedItems": { "type": "array", "description": "Cascaded child records to restore together (max 500)" },
+        "deletedAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "itemType",
+        "sourceCollection",
+        "originalId",
+        "title",
+        "subtitle",
+        "payload",
+        "relatedItems",
+        "deletedAtMs",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "TestConnection": {
       "title": "TestConnection",
       "description": "Connectivity probe document.",
@@ -652,6 +725,10 @@
     "/users/{userId}/motivationEvents/{eventId}": {
       "schema": { "$ref": "#/entities/MotivationEvent" },
       "description": "XP and consistency events."
+    },
+    "/users/{userId}/trashItems/{trashId}": {
+      "schema": { "$ref": "#/entities/TrashItem" },
+      "description": "24-hour Recycle Bin items pending restore or auto-purge."
     },
     "/test/connection": {
       "schema": { "$ref": "#/entities/TestConnection" },

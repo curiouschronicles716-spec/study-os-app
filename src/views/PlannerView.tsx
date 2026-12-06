@@ -824,7 +824,7 @@ export const PlannerView: React.FC = () => {
                         {blockTasks.map((task) => {
                           const done = task.status === 'completed';
                           return (
-                            <div key={task.id} className="py-2.5 flex items-center justify-between gap-3">
+                            <div key={task.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                               <button
                                 type="button"
                                 onClick={async () => {
@@ -842,17 +842,17 @@ export const PlannerView: React.FC = () => {
                                     nextStatus === 'completed' ? 'success' : 'info'
                                   );
                                 }}
-                                className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
+                                className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer"
                               >
-                                {done ? <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" /> : <Circle className="w-5 h-5 text-slate-400 shrink-0" />}
-                                <div className="min-w-0">
-                                  <p className={`text-sm font-medium truncate ${done ? 'line-through text-slate-400' : ''}`}>{task.title}</p>
-                                  <p className="text-xs text-slate-500 font-mono tabular-nums truncate">
+                                {done ? <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" /> : <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />}
+                                <div className="min-w-0 flex-1">
+                                  <p className={`text-sm font-medium leading-snug break-words ${done ? 'line-through text-slate-400' : ''}`}>{task.title}</p>
+                                  <p className="text-xs text-slate-500 font-mono tabular-nums leading-snug break-words mt-0.5">
                                     {[task.subject_name, task.topic_name, task.exam_name, `${task.estimated_minutes}m`, task.task_type].filter(Boolean).join(' · ')}
                                   </p>
                                 </div>
                               </button>
-                              <div className="flex items-center gap-1.5 shrink-0">
+                              <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 pl-8 sm:pl-0">
                                 {!done && task.task_type !== 'rest' && (
                                   <button
                                     type="button"
@@ -867,6 +867,7 @@ export const PlannerView: React.FC = () => {
                                         plannedMinutes: task.estimated_minutes,
                                       })
                                     }
+                                    aria-label="Start focus"
                                     className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-slate-700 text-teal-600 flex items-center justify-center cursor-pointer"
                                   >
                                     <Play className="w-3.5 h-3.5" />
@@ -876,7 +877,7 @@ export const PlannerView: React.FC = () => {
                                   type="button"
                                   onClick={() => openTaskEditor(task)}
                                   title={t('edit')}
-                                  className="min-h-[36px] min-w-[36px] text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer"
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
@@ -892,7 +893,7 @@ export const PlannerView: React.FC = () => {
                                     showActionFeedback(isBn ? 'টাস্কটি রিকভারি তালিকা (Study Debt)-এ পাঠানো হয়েছে।' : 'Task moved to Study Debt recovery.', 'info');
                                   }}
                                   title={isBn ? 'অসমাপ্ত হিসেবে ডেট-এ পাঠান' : 'Move to Study Debt'}
-                                  className="min-h-[36px] px-2 rounded-lg text-xs text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950 cursor-pointer"
+                                  className="min-h-[36px] px-2.5 rounded-lg border border-amber-200/80 dark:border-amber-900/60 text-xs text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950 cursor-pointer"
                                 >
                                   {isBn ? 'অসমাপ্ত' : 'Debt'}
                                 </button>
@@ -903,7 +904,8 @@ export const PlannerView: React.FC = () => {
                                     bumpDataVersion();
                                     showActionFeedback(isBn ? 'টাস্কটি মুছে ফেলা হয়েছে।' : 'Task deleted.', 'info');
                                   }}
-                                  className="min-h-[36px] min-w-[36px] text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+                                  aria-label={t('delete')}
+                                  className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -978,8 +980,8 @@ export const PlannerView: React.FC = () => {
                       {dayTasks.map((tk) => (
                         <div key={tk.id} className="text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-950 flex items-start justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <p className="font-medium truncate">{tk.title}</p>
-                            <p className="text-slate-500 font-mono tabular-nums">{tk.subject_name || tk.task_type} · {tk.estimated_minutes}m</p>
+                            <p className="font-medium leading-snug break-words">{tk.title}</p>
+                            <p className="text-slate-500 font-mono tabular-nums break-words mt-0.5">{tk.subject_name || tk.task_type} · {tk.estimated_minutes}m</p>
                           </div>
                           <button
                             type="button"
@@ -1053,11 +1055,11 @@ export const PlannerView: React.FC = () => {
                 <p className="text-sm text-slate-400 py-4">{t('noData')}</p>
               ) : (
                 monthGoals.map((g, i) => (
-                  <div key={i} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+                  <div key={i} className="py-2.5 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-sm">
                     {editingGoalIndex === i ? (
-                      <div className="flex-1 flex items-center gap-2">
+                      <div className="flex-1 flex items-center gap-2 min-w-0">
                         <AssistiveInput
-                          wrapperClassName="flex-1"
+                          wrapperClassName="flex-1 min-w-0"
                           value={editingGoalText}
                           onValueChange={setEditingGoalText}
                           className="w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
@@ -1072,21 +1074,21 @@ export const PlannerView: React.FC = () => {
                             setEditingGoalIndex(null);
                             saveMonthlyPlan(next);
                           }}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                          className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer shrink-0"
                         >
                           {t('save')}
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingGoalIndex(null)}
-                          className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+                          className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer shrink-0"
                         >
                           {t('cancel')}
                         </button>
                       </div>
                     ) : (
                       <>
-                        <span className="flex-1">{g}</span>
+                        <span className="flex-1 min-w-0 leading-snug break-words">{g}</span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
@@ -1477,10 +1479,10 @@ export const PlannerView: React.FC = () => {
                   const dirty = readinessDrafts[item.id] !== undefined && readinessDrafts[item.id] !== String(item.exam_readiness_percent);
 
                   return (
-                    <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                      <div className="min-w-0">
-                        <p className="font-medium truncate">{item.current_topic_name}</p>
-                        <p className="text-slate-500">
+                    <div key={item.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium leading-snug break-words">{item.current_topic_name}</p>
+                        <p className="text-slate-500 break-words mt-0.5">
                           {item.subject_name} · {item.chapter_name} · Global: {item.global_completion ?? 0}% ({item.global_status})
                         </p>
                       </div>

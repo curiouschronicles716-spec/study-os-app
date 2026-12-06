@@ -113,6 +113,10 @@ export const AcademicsView: React.FC = () => {
   const [addingTopicFor, setAddingTopicFor] = useState<number | null>(null);
   const [newTopicName, setNewTopicName] = useState('');
   const [newTopicMins, setNewTopicMins] = useState(90);
+  const [editingTopicId, setEditingTopicId] = useState<number | null>(null);
+  const [editTopicName, setEditTopicName] = useState('');
+  const [editTopicMins, setEditTopicMins] = useState(90);
+  const [editTopicDifficulty, setEditTopicDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
 
   // Progression filters & Target Plan Calculation Mode
   const [progSubjectFilter, setProgSubjectFilter] = useState<string>('');
@@ -524,6 +528,60 @@ export const AcademicsView: React.FC = () => {
     if (res.ok) {
       bumpDataVersion();
       showActionFeedback(isBn ? 'টপিকের অগ্রগতি আপডেট হয়েছে।' : 'Topic progress updated.');
+    }
+  };
+
+  const saveTopicEdit = async (topicId: number) => {
+    const cleanName = editTopicName.trim();
+    if (!cleanName) {
+      showActionFeedback(isBn ? 'টপিকের নাম লিখুন।' : 'Enter a topic name.', 'error');
+      return;
+    }
+    const res = await apiFetch(`/api/topics/${topicId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: cleanName,
+        estimated_minutes: Math.max(5, Number(editTopicMins) || 60),
+        difficulty: editTopicDifficulty,
+      }),
+    });
+    if (res.ok) {
+      setEditingTopicId(null);
+      bumpDataVersion();
+      showActionFeedback(isBn ? 'টপিকের তথ্য আপডেট হয়েছে।' : 'Topic updated.');
+    } else {
+      showActionFeedback(isBn ? 'টপিক আপডেট ব্যর্থ হয়েছে।' : 'Failed to update topic.', 'error');
+    }
+  };
+
+  const deleteTopic = async (topicId: number, topicName: string) => {
+    const res = await apiFetch(`/api/topics/${topicId}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (editingTopicId === topicId) setEditingTopicId(null);
+      if (reviseTopicId === topicId) setReviseTopicId(null);
+      bumpDataVersion();
+      showActionFeedback(
+        isBn ? `টপিক রিসাইকেল বিনে পাঠানো হয়েছে: ${topicName}` : `Moved topic to Recycle Bin: ${topicName}`,
+        'info'
+      );
+    } else {
+      showActionFeedback(isBn ? 'টপিক মুছে ফেলা যায়নি।' : 'Could not delete topic.', 'error');
+    }
+  };
+
+  const deleteChapter = async (chapterId: number, chapterName: string) => {
+    const res = await apiFetch(`/api/chapters/${chapterId}`, { method: 'DELETE' });
+    if (res.ok) {
+      if (editingChapterId === chapterId) setEditingChapterId(null);
+      if (addingTopicFor === chapterId) setAddingTopicFor(null);
+      bumpDataVersion();
+      showActionFeedback(
+        isBn ? `অধ্যায় রিসাইকেল বিনে পাঠানো হয়েছে: ${chapterName}` : `Moved chapter to Recycle Bin: ${chapterName}`,
+        'info'
+      );
+    } else {
+      showActionFeedback(isBn ? 'অধ্যায় মুছে ফেলা যায়নি।' : 'Could not delete chapter.', 'error');
     }
   };
 
@@ -1335,28 +1393,28 @@ export const AcademicsView: React.FC = () => {
 
               return (
                 <div key={subj.id} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-                  <div className="px-4 py-3.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800">
+                  <div className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800">
                     <button
                       type="button"
                       onClick={() => setExpandedSubjects((p) => ({ ...p, [subj.id]: !isSubjOpen }))}
-                      className="flex items-center gap-3 text-left flex-1 min-w-0 cursor-pointer min-h-[40px]"
+                      className="flex items-start sm:items-center gap-3 text-left flex-1 min-w-0 cursor-pointer min-h-[40px]"
                     >
-                      {isSubjOpen ? <ChevronDown className="w-4 h-4 shrink-0" /> : <ChevronRight className="w-4 h-4 shrink-0" />}
-                      <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: subj.color }} />
-                      <div className="min-w-0">
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {isSubjOpen ? <ChevronDown className="w-4 h-4 shrink-0 mt-1 sm:mt-0" /> : <ChevronRight className="w-4 h-4 shrink-0 mt-1 sm:mt-0" />}
+                      <span className="w-3 h-3 rounded-full shrink-0 mt-1.5 sm:mt-0" style={{ backgroundColor: subj.color }} />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
                           {subj.name}
                           {subj.code ? (
                             <span className="ml-1.5 text-xs font-mono text-slate-400">({subj.code})</span>
                           ) : null}
                         </h3>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                           {subj.chapters.length} {isBn ? 'অধ্যায়' : 'chapters'} · {subjTopics.length} {t('topics')} · {subjComp}%
                         </p>
                       </div>
                     </button>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 pl-7 sm:pl-0">
                       <button
                         type="button"
                         onClick={() => {
@@ -1381,7 +1439,7 @@ export const AcademicsView: React.FC = () => {
                         }}
                         aria-label={isBn ? 'বিষয় এডিট করুন' : 'Edit subject'}
                         title={isBn ? 'বিষয় এডিট' : 'Edit Subject'}
-                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -1393,7 +1451,8 @@ export const AcademicsView: React.FC = () => {
                           showActionFeedback(isBn ? `বিষয় মুছে ফেলা হয়েছে: ${subj.name}` : `Deleted subject: ${subj.name}`, 'info');
                         }}
                         aria-label="Delete subject"
-                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-rose-600 flex items-center justify-center cursor-pointer"
+                        title={isBn ? 'বিষয় মুছুন' : 'Delete Subject'}
+                        className="min-h-[38px] min-w-[38px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1528,27 +1587,29 @@ export const AcademicsView: React.FC = () => {
                         }
 
                         return (
-                          <div key={chap.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3 last:pb-0">
-                            <div className="flex flex-wrap items-center justify-between gap-2 py-1.5 min-w-0">
+                          <div key={chap.id} className="border-b last:border-b-0 border-slate-100 dark:border-slate-800 pb-3.5 last:pb-0">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 py-2 min-w-0">
                               {editingChapterId === chap.id ? (
-                                <div className="flex items-center gap-1.5 flex-1 min-w-[200px]">
+                                <div className="flex items-center gap-1.5 flex-1 min-w-0">
                                   <AssistiveInput
-                                    wrapperClassName="flex-1"
+                                    wrapperClassName="flex-1 min-w-0"
                                     value={editChapName}
                                     onValueChange={setEditChapName}
-                                    className="w-full min-h-[34px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
+                                    className="w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-white dark:bg-slate-950 text-xs"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => saveChapterName(chap.id)}
-                                    className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs cursor-pointer"
+                                    aria-label={t('save')}
+                                    className="min-h-[36px] min-w-[36px] rounded-lg bg-teal-600 text-white text-xs flex items-center justify-center cursor-pointer shrink-0"
                                   >
                                     <Check className="w-3.5 h-3.5" />
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setEditingChapterId(null)}
-                                    className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs cursor-pointer"
+                                    aria-label={t('cancel')}
+                                    className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-slate-700 text-xs flex items-center justify-center cursor-pointer shrink-0"
                                   >
                                     <X className="w-3.5 h-3.5" />
                                   </button>
@@ -1557,13 +1618,18 @@ export const AcademicsView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => setExpandedChapters((p) => ({ ...p, [chap.id]: !isChapOpen }))}
-                                  className="flex items-center gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1"
+                                  className="flex items-start gap-2 text-left text-sm font-semibold text-slate-800 dark:text-slate-200 cursor-pointer min-w-0 flex-1 py-0.5"
                                 >
-                                  {isChapOpen ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
-                                  <span className="truncate">{chap.name}</span>
+                                  {isChapOpen ? (
+                                    <ChevronDown className="w-4 h-4 shrink-0 mt-0.5" />
+                                  ) : (
+                                    <ChevronRight className="w-4 h-4 shrink-0 mt-0.5" />
+                                  )}
+                                  <span className="leading-snug break-words flex-1 min-w-0">{chap.name}</span>
                                 </button>
                               )}
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-6 md:pl-0">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1571,7 +1637,8 @@ export const AcademicsView: React.FC = () => {
                                     setEditChapName(chap.name);
                                   }}
                                   aria-label={isBn ? 'অধ্যায় এডিট' : 'Rename chapter'}
-                                  className="min-h-[30px] min-w-[30px] rounded-lg text-slate-400 hover:text-teal-600 flex items-center justify-center cursor-pointer"
+                                  title={isBn ? 'অধ্যায়ের নাম এডিট' : 'Rename chapter'}
+                                  className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200/80 dark:border-slate-800 text-slate-500 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer"
                                 >
                                   <Pencil className="w-3.5 h-3.5" />
                                 </button>
@@ -1583,7 +1650,7 @@ export const AcademicsView: React.FC = () => {
                                     })
                                   }
                                   aria-label={isBn ? 'অধ্যায়ের আকার' : 'Chapter size'}
-                                  className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300"
+                                  className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300"
                                 >
                                   <option value="small">{isBn ? 'ছোট' : 'Small'}</option>
                                   <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
@@ -1597,7 +1664,7 @@ export const AcademicsView: React.FC = () => {
                                     })
                                   }
                                   aria-label={isBn ? 'অধ্যায়ের কাঠিন্য' : 'Chapter difficulty'}
-                                  className="min-h-[30px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300"
+                                  className="min-h-[34px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-[11px] text-slate-600 dark:text-slate-300"
                                 >
                                   <option value="easy">{isBn ? 'সহজ' : 'Easy'}</option>
                                   <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
@@ -1605,16 +1672,28 @@ export const AcademicsView: React.FC = () => {
                                 </select>
                                 <button
                                   type="button"
-                                  onClick={() => setAddingTopicFor(chap.id)}
-                                  className="min-h-[30px] px-2 text-xs text-teal-600 dark:text-teal-400 font-medium cursor-pointer"
+                                  onClick={() => {
+                                    setExpandedChapters((p) => ({ ...p, [chap.id]: true }));
+                                    setAddingTopicFor(addingTopicFor === chap.id ? null : chap.id);
+                                  }}
+                                  className="min-h-[34px] px-2.5 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/30 text-xs text-teal-700 dark:text-teal-300 font-medium cursor-pointer"
                                 >
                                   + {isBn ? 'টপিক (ঐচ্ছিক)' : 'Topic (Opt.)'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => deleteChapter(chap.id, chap.name)}
+                                  aria-label={isBn ? 'অধ্যায় মুছুন' : 'Delete chapter'}
+                                  title={isBn ? 'অধ্যায় রিসাইকেল বিনে পাঠান' : 'Move chapter to Recycle Bin'}
+                                  className="min-h-[34px] min-w-[34px] rounded-lg border border-slate-200/80 dark:border-slate-800 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </div>
 
                             {addingTopicFor === chap.id && (
-                              <div className="flex flex-wrap gap-2 py-2 pl-5">
+                              <div className="flex flex-wrap items-center gap-2 py-2 pl-3 sm:pl-5">
                                 <AssistiveInput
                                   wrapperClassName="flex-1 min-w-[180px]"
                                   value={newTopicName}
@@ -1624,82 +1703,202 @@ export const AcademicsView: React.FC = () => {
                                 />
                                 <input
                                   type="number"
+                                  min={5}
                                   value={newTopicMins}
                                   onChange={(e) => setNewTopicMins(Number(e.target.value))}
+                                  aria-label={isBn ? 'আনুমানিক মিনিট' : 'Estimated minutes'}
                                   className="w-24 min-h-[40px] px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-mono tabular-nums"
                                 />
                                 <button
                                   type="button"
                                   onClick={() => addTopic(chap.id)}
-                                  className="min-h-[40px] px-3 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                                  className="min-h-[40px] px-3.5 rounded-xl bg-teal-600 text-white text-xs font-medium cursor-pointer"
                                 >
                                   {t('save')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAddingTopicFor(null)}
+                                  className="min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+                                >
+                                  {t('cancel')}
                                 </button>
                               </div>
                             )}
 
                             {isChapOpen && (
-                              <div className="pl-5 mt-1 divide-y divide-slate-100 dark:divide-slate-800/80">
+                              <div className="pl-3 sm:pl-5 mt-1 divide-y divide-slate-100 dark:divide-slate-800/80">
                                 {filteredTopics.map((topic) => (
                                   <div key={topic.id} className="py-2.5 space-y-2">
-                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                      <div className="min-w-0 space-y-0.5">
-                                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{topic.name}</p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                                          {topic.estimated_minutes}m est · {topic.actual_minutes}m actual · {topic.difficulty}
-                                          {topic.examinations && topic.examinations.length > 0 && (
-                                            <> · {topic.examinations.map((e) => e.exam_name).join(', ')}</>
-                                          )}
-                                        </p>
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                        <select
-                                          value={topic.status}
-                                          onChange={(e) =>
-                                            updateTopic(topic.id, { status: e.target.value as TopicItem['status'] })
-                                          }
-                                          className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
-                                        >
-                                          <option value="not_started">{t('notStarted')}</option>
-                                          <option value="in_progress">{t('inProgress')}</option>
-                                          <option value="completed">{t('completed')}</option>
-                                          <option value="needs_revision">{t('needsRevision')}</option>
-                                        </select>
-
-                                        <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                                          <span>{t('mastery')}</span>
-                                          <input
-                                            type="number"
-                                            min={0}
-                                            max={100}
-                                            value={topic.mastery_level}
+                                    {editingTopicId === topic.id ? (
+                                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-teal-200 dark:border-teal-800/80 space-y-2">
+                                        <AssistiveInput
+                                          value={editTopicName}
+                                          onValueChange={setEditTopicName}
+                                          placeholder={isBn ? 'টপিকের নাম...' : 'Topic name...'}
+                                          className="w-full min-h-[38px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                                        />
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                            <span>{isBn ? 'সময় (মিনিট):' : 'Mins:'}</span>
+                                            <input
+                                              type="number"
+                                              min={5}
+                                              value={editTopicMins}
+                                              onChange={(e) => setEditTopicMins(Number(e.target.value))}
+                                              className="w-20 min-h-[36px] px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono tabular-nums"
+                                            />
+                                          </label>
+                                          <select
+                                            value={editTopicDifficulty}
                                             onChange={(e) =>
-                                              updateTopic(topic.id, { mastery_level: Math.min(100, Math.max(0, Number(e.target.value))) })
+                                              setEditTopicDifficulty(e.target.value as 'easy' | 'medium' | 'hard')
                                             }
-                                            className="w-14 min-h-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                                          />
-                                          <span>%</span>
-                                        </label>
-
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            if (reviseTopicId === topic.id) {
-                                              setReviseTopicId(null);
-                                            } else {
-                                              setReviseTopicId(topic.id);
-                                              setReviseDate(offsetDateStr(3));
-                                            }
-                                          }}
-                                          title={isBn ? 'তারিখসহ রিভিশন শিডিউল করুন' : 'Schedule Revision Date'}
-                                          className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950 inline-flex items-center gap-1 cursor-pointer"
-                                        >
-                                          <RotateCcw className="w-3.5 h-3.5" />
-                                          <span>{isBn ? 'রিভিশন' : 'Revise'}</span>
-                                        </button>
+                                            aria-label={isBn ? 'টপিকের কাঠিন্য' : 'Topic difficulty'}
+                                            className="min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                                          >
+                                            <option value="easy">{isBn ? 'সহজ' : 'Easy'}</option>
+                                            <option value="medium">{isBn ? 'মাঝারি' : 'Medium'}</option>
+                                            <option value="hard">{isBn ? 'কঠিন' : 'Hard'}</option>
+                                          </select>
+                                          <div className="flex items-center gap-1.5 ml-auto">
+                                            <button
+                                              type="button"
+                                              onClick={() => saveTopicEdit(topic.id)}
+                                              className="min-h-[36px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                              <Check className="w-3.5 h-3.5" />
+                                              <span>{t('save')}</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingTopicId(null)}
+                                              className="min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer"
+                                            >
+                                              {t('cancel')}
+                                            </button>
+                                          </div>
+                                        </div>
                                       </div>
-                                    </div>
+                                    ) : (
+                                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                                        <div className="flex items-start justify-between gap-2 min-w-0 flex-1">
+                                          <div className="min-w-0 flex-1 space-y-0.5">
+                                            <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug break-words">
+                                              {topic.name}
+                                            </p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums break-words">
+                                              {topic.estimated_minutes}m est · {topic.actual_minutes}m actual · {topic.difficulty}
+                                              {topic.examinations && topic.examinations.length > 0 && (
+                                                <> · {topic.examinations.map((e) => e.exam_name).join(', ')}</>
+                                              )}
+                                            </p>
+                                          </div>
+                                          <div className="flex items-center gap-1 shrink-0 lg:hidden">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingTopicId(topic.id);
+                                                setEditTopicName(topic.name);
+                                                setEditTopicMins(topic.estimated_minutes || 90);
+                                                setEditTopicDifficulty(
+                                                  (topic.difficulty as 'easy' | 'medium' | 'hard') || 'medium'
+                                                );
+                                              }}
+                                              aria-label={isBn ? 'টপিক এডিট করুন' : 'Edit topic'}
+                                              title={isBn ? 'টপিক এডিট' : 'Edit Topic'}
+                                              className="min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => deleteTopic(topic.id, topic.name)}
+                                              aria-label={isBn ? 'টপিক মুছুন' : 'Delete topic'}
+                                              title={isBn ? 'টপিক রিসাইকেল বিনে পাঠান' : 'Move topic to Recycle Bin'}
+                                              className="min-h-[34px] min-w-[34px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                          <select
+                                            value={topic.status}
+                                            onChange={(e) =>
+                                              updateTopic(topic.id, { status: e.target.value as TopicItem['status'] })
+                                            }
+                                            className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs"
+                                          >
+                                            <option value="not_started">{t('notStarted')}</option>
+                                            <option value="in_progress">{t('inProgress')}</option>
+                                            <option value="completed">{t('completed')}</option>
+                                            <option value="needs_revision">{t('needsRevision')}</option>
+                                          </select>
+
+                                          <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                            <span>{t('mastery')}</span>
+                                            <input
+                                              type="number"
+                                              min={0}
+                                              max={100}
+                                              value={topic.mastery_level}
+                                              onChange={(e) =>
+                                                updateTopic(topic.id, { mastery_level: Math.min(100, Math.max(0, Number(e.target.value))) })
+                                              }
+                                              className="w-14 min-h-[36px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                                            />
+                                            <span>%</span>
+                                          </label>
+
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (reviseTopicId === topic.id) {
+                                                setReviseTopicId(null);
+                                              } else {
+                                                setReviseTopicId(topic.id);
+                                                setReviseDate(offsetDateStr(3));
+                                              }
+                                            }}
+                                            title={isBn ? 'তারিখসহ রিভিশন শিডিউল করুন' : 'Schedule Revision Date'}
+                                            className="min-h-[36px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950 inline-flex items-center gap-1 cursor-pointer"
+                                          >
+                                            <RotateCcw className="w-3.5 h-3.5" />
+                                            <span>{isBn ? 'রিভিশন' : 'Revise'}</span>
+                                          </button>
+
+                                          <div className="hidden lg:flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setEditingTopicId(topic.id);
+                                                setEditTopicName(topic.name);
+                                                setEditTopicMins(topic.estimated_minutes || 90);
+                                                setEditTopicDifficulty(
+                                                  (topic.difficulty as 'easy' | 'medium' | 'hard') || 'medium'
+                                                );
+                                              }}
+                                              aria-label={isBn ? 'টপিক এডিট করুন' : 'Edit topic'}
+                                              title={isBn ? 'টপিক এডিট' : 'Edit Topic'}
+                                              className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => deleteTopic(topic.id, topic.name)}
+                                              aria-label={isBn ? 'টপিক মুছুন' : 'Delete topic'}
+                                              title={isBn ? 'টপিক রিসাইকেল বিনে পাঠান' : 'Move topic to Recycle Bin'}
+                                              className="min-h-[36px] min-w-[36px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    )}
                                     {reviseTopicId === topic.id && (
                                       <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
                                         <Calendar className="w-3.5 h-3.5 text-teal-600 shrink-0" />
@@ -1905,13 +2104,13 @@ export const AcademicsView: React.FC = () => {
                     >
                       {/* Subject Header + Progress Bar */}
                       <div className="space-y-2 min-w-0">
-                        <div className="flex items-center justify-between gap-3 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 min-w-0">
+                          <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                             <span
-                              className="w-3 h-3 rounded-full shrink-0"
+                              className="w-3 h-3 rounded-full shrink-0 mt-1.5 sm:mt-0"
                               style={{ backgroundColor: subj.color || '#0D9488' }}
                             />
-                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 truncate">
+                            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                               {subj.name}
                             </h3>
                           </div>
@@ -1950,24 +2149,24 @@ export const AcademicsView: React.FC = () => {
                         <div className="divide-y divide-slate-100 dark:divide-slate-800">
                           {visibleChapters.map(({ raw: chap, summary }) => (
                             <div key={chap.id} className="py-3.5 first:pt-1 last:pb-0 space-y-3 min-w-0">
-                              <div className="flex items-center justify-between gap-3 min-w-0">
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start gap-2 min-w-0">
+                                    <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">
                                       {chap.name}
                                     </p>
                                     {summary.isFullyCompleted && (
-                                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                      <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                                     )}
                                   </div>
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                                     {sizeLabel(chap.size_level)} · {diffLabel(chap.difficulty)} ·{' '}
                                     {chap.topics.length} {t('topics')}
                                   </p>
                                 </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <div className="w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden hidden sm:block">
+                                <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                                  <div className="w-16 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                     <div
                                       className="h-full bg-teal-600 dark:bg-teal-500 rounded-full transition-all"
                                       style={{ width: `${summary.progressPercent}%` }}
@@ -2392,13 +2591,13 @@ export const AcademicsView: React.FC = () => {
                             key={subj.id}
                             className="p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-2"
                           >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 min-w-0 flex-1">
                                 <span
                                   className="w-2.5 h-2.5 rounded-full shrink-0"
                                   style={{ backgroundColor: subj.color }}
                                 />
-                                <span className="truncate">{subj.name}</span>
+                                <span className="leading-snug break-words">{subj.name}</span>
                               </span>
                               <button
                                 type="button"
@@ -2419,7 +2618,7 @@ export const AcademicsView: React.FC = () => {
                                 return (
                                   <label
                                     key={c.id}
-                                    className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 cursor-pointer text-xs min-w-0"
+                                    className="flex items-start gap-2 p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-900 cursor-pointer text-xs min-w-0"
                                   >
                                     <input
                                       type="checkbox"
@@ -2430,9 +2629,9 @@ export const AcademicsView: React.FC = () => {
                                         else next.add(c.id);
                                         setCustomPlanChapterIds(next);
                                       }}
-                                      className="w-4 h-4 accent-teal-600 shrink-0"
+                                      className="w-4 h-4 mt-0.5 accent-teal-600 shrink-0"
                                     />
-                                    <span className="truncate text-slate-700 dark:text-slate-300">
+                                    <span className="leading-snug break-words text-slate-700 dark:text-slate-300">
                                       {c.name}
                                     </span>
                                   </label>
@@ -2707,15 +2906,15 @@ export const AcademicsView: React.FC = () => {
                         return (
                           <div key={subj.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 min-w-0">
+                              <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
                                 <span
-                                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                                  className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0"
                                   style={{ backgroundColor: subj.color }}
                                 />
-                                <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                                <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 leading-snug break-words">
                                   {subj.name}
                                 </span>
-                                <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+                                <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0 mt-0.5 sm:mt-0">
                                   ({selectedSubjChapterCount}/{subj.chapters.length} {isBn ? 'অধ্যায়' : 'ch'})
                                 </span>
                               </div>
@@ -2795,7 +2994,7 @@ export const AcademicsView: React.FC = () => {
                                             return (
                                               <label
                                                 key={tp.id}
-                                                className="flex items-center gap-2 py-1 rounded-lg hover:bg-white/70 dark:hover:bg-slate-900/70 cursor-pointer text-xs"
+                                                className="flex items-start gap-2 py-1 rounded-lg hover:bg-white/70 dark:hover:bg-slate-900/70 cursor-pointer text-xs"
                                               >
                                                 <input
                                                   type="checkbox"
@@ -2814,9 +3013,9 @@ export const AcademicsView: React.FC = () => {
                                                     setSelectedTopicIds(nextTp);
                                                     setSelectedChapterIds(nextCh);
                                                   }}
-                                                  className="w-3.5 h-3.5 accent-teal-600 shrink-0"
+                                                  className="w-3.5 h-3.5 mt-0.5 accent-teal-600 shrink-0"
                                                 />
-                                                <span className="truncate text-slate-700 dark:text-slate-300">
+                                                <span className="leading-snug break-words text-slate-700 dark:text-slate-300">
                                                   {tp.name}
                                                 </span>
                                               </label>
@@ -3072,13 +3271,13 @@ export const AcademicsView: React.FC = () => {
                           key={group.key}
                           className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-2"
                         >
-                          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                            <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
                               <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5 sm:mt-0"
                                 style={{ backgroundColor: group.subjectColor }}
                               />
-                              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+                              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 leading-snug break-words">
                                 {group.subjectName}
                               </h3>
                             </div>
@@ -3102,15 +3301,15 @@ export const AcademicsView: React.FC = () => {
                               return (
                                 <div key={r.id} className="py-3.5 first:pt-2 last:pb-0 flex items-start justify-between gap-3">
                                   <div className="space-y-2 min-w-0 flex-1">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-start gap-2">
                                       {r.resource_type === 'link' || r.resource_type === 'youtube' ? (
-                                        <Link2 className="w-4 h-4 text-teal-600 shrink-0" />
+                                        <Link2 className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
                                       ) : isImage ? (
-                                        <ImageIcon className="w-4 h-4 text-teal-600 shrink-0" />
+                                        <ImageIcon className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
                                       ) : (
-                                        <FileText className="w-4 h-4 text-teal-600 shrink-0" />
+                                        <FileText className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
                                       )}
-                                      <h4 className="text-sm font-semibold truncate">{r.title}</h4>
+                                      <h4 className="text-sm font-semibold leading-snug break-words">{r.title}</h4>
                                     </div>
                                     <p className="text-xs text-slate-500">
                                       {[r.resource_type, r.chapter_name, r.topic_name].filter(Boolean).join(' · ')}

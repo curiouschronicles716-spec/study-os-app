@@ -227,8 +227,8 @@ export const HomeView: React.FC = () => {
       {/* Primary Focal Action Row: Next Session + Today Progress */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-teal-600 dark:text-teal-400">{t('nextSession')}</p>
               {nextTask ? (
                 <>
@@ -307,8 +307,8 @@ export const HomeView: React.FC = () => {
               <div className="mt-3 space-y-3">
                 {data.upcomingExams.slice(0, 2).map((ex) => (
                   <div key={ex.id} className="pb-3 last:pb-0 border-b last:border-b-0 border-slate-100 dark:border-slate-800">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{ex.name}</h3>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug break-words">{ex.name}</h3>
                       <span className="text-xs font-mono tabular-nums font-semibold text-amber-600 dark:text-amber-400 shrink-0">
                         {ex.remainingDays} {t('daysLeft')}
                       </span>
@@ -358,18 +358,18 @@ export const HomeView: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => toggleTaskDone(task)}
-                      className="flex items-center gap-3 min-w-0 text-left flex-1 min-h-[40px] cursor-pointer"
+                      className="flex items-start gap-3 min-w-0 text-left flex-1 min-h-[40px] cursor-pointer"
                     >
                       {done ? (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                       ) : (
-                        <Circle className="w-5 h-5 text-slate-400 shrink-0" />
+                        <Circle className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
                       )}
-                      <div className="min-w-0">
-                        <p className={`text-sm font-medium truncate ${done ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
+                      <div className="min-w-0 flex-1">
+                        <p className={`text-sm font-medium leading-snug break-words ${done ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
                           {task.title}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
                           {[task.subject_name, t(task.time_block), `${task.estimated_minutes} ${t('mins')}`].filter(Boolean).join(' · ')}
                         </p>
                       </div>
@@ -424,10 +424,10 @@ export const HomeView: React.FC = () => {
             {data && data.revisionsDue.length > 0 ? (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {data.revisionsDue.map((r) => (
-                  <div key={r.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">{r.topic_name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <div key={r.id} className="py-2.5 flex items-start sm:items-center justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 leading-snug break-words">{r.topic_name}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 break-words mt-0.5">
                         {r.subject_name} · {r.scheduled_date}
                       </p>
                     </div>
@@ -492,9 +492,9 @@ export const HomeView: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {data.syllabus.bySubject.map((s) => (
                 <div key={s.subjectId} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{s.subjectName}</span>
-                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+                    <span className="font-medium text-slate-800 dark:text-slate-200 leading-snug break-words">{s.subjectName}</span>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
                       {s.avgCompletion}% · {t('mastery')} {s.avgMastery}%
                     </span>
                   </div>

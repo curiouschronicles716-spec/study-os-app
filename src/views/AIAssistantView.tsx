@@ -295,16 +295,16 @@ export const AIAssistantView: React.FC = () => {
                       {actions.map((act, idx) => {
                         const applied = appliedMap[`${m.id}-${idx}`];
                         return (
-                          <div key={idx} className="p-3 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 text-xs flex items-center justify-between gap-3">
-                            <div>
-                              <p className="font-semibold">{act.title}</p>
-                              <p className="text-slate-500">{act.reason}</p>
+                          <div key={idx} className="p-3 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold leading-snug break-words">{act.title}</p>
+                              <p className="text-slate-500 break-words mt-0.5">{act.reason}</p>
                             </div>
                             <button
                               type="button"
                               disabled={applied}
                               onClick={() => approveAction(m.id, idx, act)}
-                              className="min-h-[34px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                              className="min-h-[36px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center justify-center gap-1 shrink-0 self-end sm:self-center cursor-pointer disabled:opacity-50"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>{applied ? (isBn ? 'সম্পন্ন' : 'Applied') : t('approve')}</span>

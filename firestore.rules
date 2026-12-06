@@ -582,6 +582,39 @@ service cloud.firestore {
         data.eventDate is string && data.eventDate.size() <= 24;
     }
 
+    function isValidTrashItem(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'itemType', 'sourceCollection', 'originalId',
+          'title', 'subtitle', 'payload', 'relatedItems',
+          'deletedAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'itemType', 'sourceCollection', 'originalId',
+          'title', 'subtitle', 'payload', 'relatedItems',
+          'deletedAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is number &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId.size() <= 128 &&
+        data.itemType in [
+          'subject', 'chapter', 'topic', 'subtopic', 'phase', 'examination',
+          'customTargetPlan', 'studyPlan', 'studyTask', 'revisionItem',
+          'flashcard', 'mistakeRecord', 'resource', 'aiConversation'
+        ] &&
+        data.sourceCollection in [
+          'subjects', 'chapters', 'topics', 'subtopics', 'phases', 'examinations',
+          'customTargetPlans', 'studyPlans', 'studyTasks', 'revisionItems',
+          'flashcards', 'mistakeRecords', 'resources', 'aiConversations'
+        ] &&
+        data.originalId is number &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 280 &&
+        data.subtitle is string && data.subtitle.size() <= 400 &&
+        data.payload is map &&
+        data.relatedItems is list && data.relatedItems.size() <= 500 &&
+        (data.relatedItems.size() == 0 || data.relatedItems[0] is map) &&
+        data.deletedAtMs is number && data.deletedAtMs > 0 &&
+        data.expiresAtMs is number && data.expiresAtMs > data.deletedAtMs;
+    }
+
     // 4. Collection Match Rules
     match /test/connection {
       allow get: if isSignedIn();
@@ -816,6 +849,14 @@ service cloud.firestore {
         allow create: if isVerifiedOwner(userId) && isValidId(eventId) && isValidMotivationEvent(incoming()) && hasValidOwnerAndTimestampsCreate(incoming()) && hasUserProfile(userId);
         allow update: if false;
         allow delete: if isVerifiedOwner(userId) && isValidId(eventId);
+      }
+
+      match /trashItems/{trashId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(trashId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId) && isValidId(trashId) && isValidTrashItem(incoming()) && hasValidOwnerAndTimestampsCreate(incoming()) && hasUserProfile(userId);
+        allow update: if false;
+        allow delete: if isVerifiedOwner(userId) && isValidId(trashId);
       }
     }
   }

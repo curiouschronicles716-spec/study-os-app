@@ -123,10 +123,11 @@ class FocusGuardService : Service() {
 
         val unlockUntilMs = prefs.getLong(StudyOSNativePlugin.KEY_UNLOCK_UNTIL_MS, 0L)
         val isBreak = unlockUntilMs > System.currentTimeMillis()
-        val body = if (isBreak) {
-            "বিরতি চলছে — সময় শেষ হলে অ্যাপ লক চালু হবে"
-        } else {
-            "ফোকাস মোড ও অ্যাপ লক সুরক্ষা চালু আছে"
+        val classMode = prefs.getBoolean(StudyOSNativePlugin.KEY_CLASS_MODE, false)
+        val body = when {
+            isBreak -> "বিরতি চলছে — সময় শেষ হলে অ্যাপ লক চালু হবে"
+            classMode -> "ক্লাস মোড চালু — শুধুমাত্র নির্বাচিত অ্যাপ অনুমোদিত"
+            else -> "ফোকাস মোড ও অ্যাপ লক সুরক্ষা চালু আছে"
         }
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
