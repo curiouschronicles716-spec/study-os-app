@@ -14,6 +14,7 @@ import {
 import { useApp } from '../context/AppContext';
 import type { StudyTaskItem } from '../types/study';
 import { safeFetch } from '../utils/safeFetch';
+import { FocusStreakGoalCard, type FocusGoalStats } from '../components/FocusStreakGoalCard';
 
 interface HomeData {
   today: string;
@@ -65,6 +66,7 @@ interface HomeData {
     level: number;
     streakDays: number;
   };
+  focusGoal?: FocusGoalStats;
   unfinishedDebtCount: number;
   latestReport: {
     id: number;
@@ -335,6 +337,25 @@ export const HomeView: React.FC = () => {
           </button>
         </div>
       </section>
+
+      {/* Pomodoro / Focus Streak & Weekly Study Goal */}
+      <FocusStreakGoalCard
+        stats={data?.focusGoal}
+        isBn={isBn}
+        onGoalUpdated={bumpDataVersion}
+        showFeedback={showActionFeedback}
+        onStartPomodoro={() =>
+          startFocusSession({
+            taskId: nextTask?.id ?? null,
+            subjectId: nextTask?.subject_id ?? null,
+            topicId: nextTask?.topic_id ?? null,
+            taskTitle: nextTask?.title ?? (isBn ? 'পমোডোরো ফোকাস সেশন' : 'Pomodoro Focus Session'),
+            subjectName: nextTask?.subject_name ?? '',
+            topicName: nextTask?.topic_name ?? '',
+            plannedMinutes: nextTask?.estimated_minutes ?? undefined,
+          })
+        }
+      />
 
       {/* Daily Checklist + Revision Reminders */}
       <section className="grid grid-cols-1 lg:grid-cols-2 gap-5">

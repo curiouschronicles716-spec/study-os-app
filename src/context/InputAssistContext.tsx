@@ -7,8 +7,10 @@ export interface ActiveAssistField {
   label?: string;
   getValue: () => string;
   setValue: (next: string) => void;
-  getElement: () => HTMLInputElement | HTMLTextAreaElement | null;
+  getElement: () => HTMLElement | null;
   selectionRef: React.MutableRefObject<{ start: number; end: number }>;
+  insertToken?: (token: string) => void;
+  backspace?: () => void;
 }
 
 interface InputAssistContextValue {
@@ -63,8 +65,14 @@ export const InputAssistProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const handleInsertToken = useCallback((token: string) => {
     const field = activeFieldRef.current;
     if (!field) return;
+    if (field.insertToken) {
+      field.insertToken(token);
+      return;
+    }
+
     const currentVal = field.getValue() || '';
-    const el = field.getElement();
+    const rawEl = field.getElement();
+    const el = rawEl && 'selectionStart' in rawEl ? (rawEl as HTMLInputElement | HTMLTextAreaElement) : null;
     const selStart =
       el && typeof el.selectionStart === 'number' && document.activeElement === el
         ? el.selectionStart
@@ -86,10 +94,12 @@ export const InputAssistProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const targetEl = field.getElement();
       if (targetEl) {
         targetEl.focus({ preventScroll: true });
-        try {
-          targetEl.setSelectionRange(nextCaret, nextCaret);
-        } catch {
-          // ignore on unsupported input types
+        if ('setSelectionRange' in targetEl) {
+          try {
+            (targetEl as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(nextCaret, nextCaret);
+          } catch {
+            // ignore on unsupported input types
+          }
         }
       }
     });
@@ -98,8 +108,14 @@ export const InputAssistProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const handleBackspace = useCallback(() => {
     const field = activeFieldRef.current;
     if (!field) return;
+    if (field.backspace) {
+      field.backspace();
+      return;
+    }
+
     const currentVal = field.getValue() || '';
-    const el = field.getElement();
+    const rawEl = field.getElement();
+    const el = rawEl && 'selectionStart' in rawEl ? (rawEl as HTMLInputElement | HTMLTextAreaElement) : null;
     const selStart =
       el && typeof el.selectionStart === 'number' && document.activeElement === el
         ? el.selectionStart
@@ -119,7 +135,6 @@ export const InputAssistProvider: React.FC<{ children: React.ReactNode }> = ({ c
       nextVal = currentVal.slice(0, safeStart) + currentVal.slice(safeEnd);
       nextCaret = safeStart;
     } else {
-      // Handle multi-byte surrogate pairs cleanly
       const before = Array.from(currentVal.slice(0, safeStart));
       before.pop();
       const joinedBefore = before.join('');
@@ -134,10 +149,12 @@ export const InputAssistProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const targetEl = field.getElement();
       if (targetEl) {
         targetEl.focus({ preventScroll: true });
-        try {
-          targetEl.setSelectionRange(nextCaret, nextCaret);
-        } catch {
-          // ignore
+        if ('setSelectionRange' in targetEl) {
+          try {
+            (targetEl as HTMLInputElement | HTMLTextAreaElement).setSelectionRange(nextCaret, nextCaret);
+          } catch {
+            // ignore
+          }
         }
       }
     });

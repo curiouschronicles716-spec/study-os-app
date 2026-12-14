@@ -640,10 +640,17 @@ export const MediaViewerModal: React.FC<MediaViewerModalProps> = ({
             onDownload={() => void handleDownloadOrOpen(false)}
           />
         ) : !src ? (
-          <div className="text-slate-300 text-sm text-center p-6">
-            {isBn
-              ? 'ফাইল লোড হচ্ছে অথবা এই ডিভাইসে সংরক্ষিত নেই।'
-              : 'Loading attachment or unavailable on this device.'}
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6 text-slate-300 text-sm text-center max-w-sm space-y-2">
+            <p className="font-semibold text-white">{current.name}</p>
+            <p className="text-xs leading-relaxed text-slate-300">
+              {current.url.startsWith('idb://')
+                ? isBn
+                  ? 'এই ফাইলটি আগে অন্য ব্রাউজার বা অ্যাপের লোকাল স্টোরেজে সেভ হয়েছিল (ফায়ারবেসে সিঙ্ক হয়নি)। যে ডিভাইস/অ্যাপ থেকে এটি সেভ করেছিলেন সেখান থেকে খুলতে পারবেন; নতুন ছবি আপলোড করলে তা সরাসরি ফায়ারবেসে সংরক্ষিত হবে।'
+                  : 'This file was saved in local IndexedDB storage on another browser or device. Open it on that original device, or re-upload the image so it syncs via Firebase.'
+                : isBn
+                ? 'ফাইল লোড হচ্ছে অথবা এই ডিভাইসে সংরক্ষিত নেই।'
+                : 'Loading attachment or unavailable on this device.'}
+            </p>
           </div>
         ) : current.kind === 'image' ? (
           <div className="max-w-full max-h-full overflow-auto flex items-center justify-center">

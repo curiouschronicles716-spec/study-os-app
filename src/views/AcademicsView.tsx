@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
+  FlaskConical,
   FolderOpen,
   Image as ImageIcon,
   Link2,
@@ -46,6 +47,8 @@ import {
   type MediaAttachment,
 } from '../utils/localBlobStore';
 import { extractHttpUrlsFromText, isHttpUrl } from '../utils/urlButtonHelper';
+import { FormattedStudyText } from '../components/FormattedStudyText';
+import { FormulaSheetsPanel } from '../components/academics/FormulaSheetsPanel';
 
 interface ExtractedSubject {
   name: string;
@@ -69,6 +72,7 @@ interface ResourceItem {
   subject_color?: string;
   chapter_id?: number | null;
   chapter_name?: string;
+  topic_id?: number | null;
   topic_name?: string;
   exam_name?: string;
 }
@@ -77,7 +81,7 @@ export const AcademicsView: React.FC = () => {
   const { language, t, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
   const isBn = language === 'bn';
 
-  const [subTab, setSubTab] = useState<'syllabus' | 'progression' | 'exam_plans' | 'exams' | 'resources'>('syllabus');
+  const [subTab, setSubTab] = useState<'syllabus' | 'progression' | 'exam_plans' | 'exams' | 'formula_sheets' | 'resources'>('syllabus');
   const [tree, setTree] = useState<SubjectItem[]>([]);
   const [overview, setOverview] = useState<{
     totalTopics: number;
@@ -174,8 +178,13 @@ export const AcademicsView: React.FC = () => {
   const [resUrl, setResUrl] = useState('');
   const [resText, setResText] = useState('');
   const [resSubjectId, setResSubjectId] = useState<string>('');
+  const [resChapterId, setResChapterId] = useState<string>('');
   const [resTopicId, setResTopicId] = useState<string>('');
   const [resFilterSubjectId, setResFilterSubjectId] = useState<string>('');
+  const [formulaTarget, setFormulaTarget] = useState<{ subjectId: string; chapterId: string }>({
+    subjectId: '',
+    chapterId: '',
+  });
   const [resFiles, setResFiles] = useState<
     Array<{ id: string; file: File; previewUrl: string; kind: 'image' | 'pdf' }>
   >([]);
@@ -1007,13 +1016,16 @@ export const AcademicsView: React.FC = () => {
     try {
       let urlOrPath = resUrl.trim();
       if (resFiles.length > 0) {
-        const perFileBudget = resFiles.length === 1 ? 200000 : resFiles.length <= 3 ? Math.floor(280000 / resFiles.length) : 0;
+        const imageCount = resFiles.filter((f) => f.kind === 'image').length;
+        const metadataOverhead = resFiles.length * 220 + 250;
+        const perImageBudget =
+          imageCount > 0 ? Math.floor(Math.max(0, 355000 - metadataOverhead) / imageCount) : 0;
         const uploadedAttachments: MediaAttachment[] = [];
         for (let i = 0; i < resFiles.length; i++) {
           const item = resFiles[i];
           const fd = new FormData();
           fd.append('file', item.file);
-          fd.append('maxInlineChars', String(perFileBudget));
+          fd.append('maxInlineChars', String(item.kind === 'image' ? perImageBudget : 0));
           const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
           const uData = await safeReadJson<{ url: string; error?: string }>(up);
           if (!up.ok) {
@@ -1039,6 +1051,7 @@ export const AcademicsView: React.FC = () => {
           url_or_path: urlOrPath,
           content_text: resText,
           subject_id: resSubjectId ? Number(resSubjectId) : null,
+          chapter_id: resChapterId ? Number(resChapterId) : null,
           topic_id: resTopicId ? Number(resTopicId) : null,
         }),
       });
@@ -1065,7 +1078,15 @@ export const AcademicsView: React.FC = () => {
   };
 
   const allTopicsFlat = tree.flatMap((s) =>
-    s.chapters.flatMap((c) => c.topics.map((tp) => ({ ...tp, subjectId: s.id, subjectName: s.name, chapterName: c.name })))
+    s.chapters.flatMap((c) =>
+      c.topics.map((tp) => ({
+        ...tp,
+        subjectId: s.id,
+        chapterId: c.id,
+        subjectName: s.name,
+        chapterName: c.name,
+      }))
+    )
   );
 
   const selectedExamObj = exams.find((e) => e.exam.id === selectedExamId)?.exam;
@@ -1085,7 +1106,7 @@ export const AcademicsView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-200/70 dark:bg-slate-800 overflow-x-auto max-w-full">
-          {(['syllabus', 'progression', 'exam_plans', 'exams', 'resources'] as const).map((tab) => (
+          {(['syllabus', 'progression', 'exam_plans', 'exams', 'formula_sheets', 'resources'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
@@ -1104,7 +1125,9 @@ export const AcademicsView: React.FC = () => {
                     ? t('tabExamPlans')
                     : tab === 'exams'
                       ? t('tabExamMapping')
-                      : t('tabResources')}
+                      : tab === 'formula_sheets'
+                        ? isBn ? 'সূত্র ও বিক্রিয়া শিট' : 'Formula Sheets'
+                        : t('tabResources')}
             </button>
           ))}
         </div>
@@ -1679,6 +1702,18 @@ export const AcademicsView: React.FC = () => {
                                   className="min-h-[34px] px-2.5 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/30 text-xs text-teal-700 dark:text-teal-300 font-medium cursor-pointer"
                                 >
                                   + {isBn ? 'টপিক (ঐচ্ছিক)' : 'Topic (Opt.)'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setFormulaTarget({ subjectId: String(subj.id), chapterId: String(chap.id) });
+                                    setSubTab('formula_sheets');
+                                  }}
+                                  title={isBn ? 'এই অধ্যায়ের সূত্র ও বিক্রিয়া শিট' : 'Formula & reaction sheets for this chapter'}
+                                  className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-teal-500 text-xs text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <FlaskConical className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                                  <span>{isBn ? 'সূত্র শিট' : 'Formulas'}</span>
                                 </button>
                                 <button
                                   type="button"
@@ -3040,6 +3075,23 @@ export const AcademicsView: React.FC = () => {
         );
       })()}
 
+      {/* TAB: FORMULA & REACTION SHEETS */}
+      {subTab === 'formula_sheets' && (
+        <FormulaSheetsPanel
+          tree={tree}
+          resources={resources}
+          allTopicsFlat={allTopicsFlat}
+          initialSubjectId={formulaTarget.subjectId}
+          initialChapterId={formulaTarget.chapterId}
+          isBn={isBn}
+          bumpDataVersion={bumpDataVersion}
+          showActionFeedback={showActionFeedback}
+          onOpenViewer={(title, attachments, index) =>
+            setViewerState({ open: true, title, attachments, index })
+          }
+        />
+      )}
+
       {/* TAB 3: STUDY RESOURCE VAULT */}
       {subTab === 'resources' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0">
@@ -3158,6 +3210,7 @@ export const AcademicsView: React.FC = () => {
               value={resSubjectId}
               onChange={(e) => {
                 setResSubjectId(e.target.value);
+                setResChapterId('');
                 setResTopicId('');
               }}
               className="w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
@@ -3168,20 +3221,51 @@ export const AcademicsView: React.FC = () => {
               ))}
             </select>
             <select
+              value={resChapterId}
+              onChange={(e) => {
+                const cid = e.target.value;
+                setResChapterId(cid);
+                setResTopicId('');
+                if (cid && !resSubjectId) {
+                  const foundSubj = tree.find((s) => s.chapters.some((c) => c.id === Number(cid)));
+                  if (foundSubj) setResSubjectId(String(foundSubj.id));
+                }
+              }}
+              className="w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+            >
+              <option value="">{isBn ? 'অধ্যায় নির্বাচন (ঐচ্ছিক)' : 'Link Chapter (Optional)'}</option>
+              {tree
+                .filter((s) => !resSubjectId || s.id === Number(resSubjectId))
+                .flatMap((s) =>
+                  s.chapters.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {!resSubjectId ? `${s.name} — ${c.name}` : c.name}
+                    </option>
+                  ))
+                )}
+            </select>
+            <select
               value={resTopicId}
               onChange={(e) => {
                 const tid = e.target.value;
                 setResTopicId(tid);
-                if (tid && !resSubjectId) {
+                if (tid) {
                   const found = allTopicsFlat.find((tp) => tp.id === Number(tid));
-                  if (found) setResSubjectId(String(found.subjectId));
+                  if (found) {
+                    setResSubjectId(String(found.subjectId));
+                    setResChapterId(String(found.chapterId));
+                  }
                 }
               }}
               className="w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
             >
               <option value="">{isBn ? 'টপিক নির্বাচন (ঐচ্ছিক)' : 'Link Topic (Optional)'}</option>
               {allTopicsFlat
-                .filter((tp) => !resSubjectId || tp.subjectId === Number(resSubjectId))
+                .filter(
+                  (tp) =>
+                    (!resSubjectId || tp.subjectId === Number(resSubjectId)) &&
+                    (!resChapterId || tp.chapterId === Number(resChapterId))
+                )
                 .map((tp) => (
                   <option key={tp.id} value={tp.id}>{tp.subjectName} — {tp.name}</option>
                 ))}
@@ -3199,11 +3283,13 @@ export const AcademicsView: React.FC = () => {
           <div className="lg:col-span-2 min-w-0 space-y-4">
             {(() => {
               const subjectColorLookup = new Map(tree.map((s) => [s.id, s.color]));
-              const filteredResources = resources.filter((r) => {
-                if (resFilterSubjectId === '__unassigned__') return !r.subject_id;
-                if (resFilterSubjectId && String(r.subject_id || '') !== resFilterSubjectId) return false;
-                return true;
-              });
+              const filteredResources = resources
+                .filter((r) => r.resource_type !== 'formula_sheet')
+                .filter((r) => {
+                  if (resFilterSubjectId === '__unassigned__') return !r.subject_id;
+                  if (resFilterSubjectId && String(r.subject_id || '') !== resFilterSubjectId) return false;
+                  return true;
+                });
 
               const groupedMap = new Map<
                 string,
@@ -3315,8 +3401,8 @@ export const AcademicsView: React.FC = () => {
                                       {[r.resource_type, r.chapter_name, r.topic_name].filter(Boolean).join(' · ')}
                                     </p>
                                     {r.content_text && (
-                                      <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words">
-                                        {r.content_text}
+                                      <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                                        <FormattedStudyText text={r.content_text} />
                                       </p>
                                     )}
                                     {attachments.length > 0 && (

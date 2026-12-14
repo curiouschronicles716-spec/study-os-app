@@ -8,6 +8,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  HardDrive,
   KeyRound,
   Lock,
   LogOut,
@@ -33,6 +34,7 @@ import {
 } from '../native/studyOsNative';
 import { apiFetch } from '../utils/apiClient';
 import { getStoredGeminiApiKey, setStoredGeminiApiKey } from '../services/clientAi';
+import { getLocalBlobStats } from '../utils/localBlobStore';
 import { safeFetch, safeReadJson } from '../utils/safeFetch';
 
 interface NotifPref {
@@ -53,6 +55,29 @@ interface AiStatus {
   dailyLimit: number;
   usedToday: number;
   logs: Array<{ id: number; endpoint: string; model: string; status: string; tokens_estimate: number; created_at: string }>;
+}
+
+interface FirebaseStorageStats {
+  totalBytes: number;
+  quotaBytes: number;
+  remainingBytes: number;
+  usedPercent: number;
+  totalDocs: number;
+  breakdown: Array<{
+    key: string;
+    labelBn: string;
+    labelEn: string;
+    bytes: number;
+    docs: number;
+  }>;
+}
+
+function formatStorageSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(3)} GB`;
 }
 
 const PRESET_BLOCKED_APPS = [
@@ -77,6 +102,7 @@ export const SettingsView: React.FC = () => {
     t,
     updateSettings,
     bumpDataVersion,
+    dataVersion,
     notifPermission,
     requestNotificationPermission,
     triggerCustomNotification,
@@ -98,6 +124,9 @@ export const SettingsView: React.FC = () => {
   const [syncingNativeUsage, setSyncingNativeUsage] = useState(false);
   const [apiKeyInput, setApiKeyInput] = useState<string>(() => getStoredGeminiApiKey());
   const [showApiKey, setShowApiKey] = useState(false);
+  const [storageStats, setStorageStats] = useState<FirebaseStorageStats | null>(null);
+  const [localBlobStats, setLocalBlobStats] = useState<{ count: number; totalBytes: number }>({ count: 0, totalBytes: 0 });
+  const [loadingStorage, setLoadingStorage] = useState(false);
 
   // App Blocker Inputs
   const [customBlockedApp, setCustomBlockedApp] = useState('');
@@ -110,6 +139,25 @@ export const SettingsView: React.FC = () => {
       return [];
     }
   })();
+
+  const loadStorageStats = useCallback(async () => {
+    setLoadingStorage(true);
+    try {
+      const [stRes, idbStats] = await Promise.all([
+        safeFetch('/api/storage/stats'),
+        getLocalBlobStats(),
+      ]);
+      setLocalBlobStats(idbStats);
+      if (stRes?.ok) {
+        const sJson = await safeReadJson<FirebaseStorageStats | null>(stRes, null);
+        if (sJson) setStorageStats(sJson);
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setLoadingStorage(false);
+    }
+  }, []);
 
   const loadExtra = useCallback(async () => {
     try {
@@ -133,6 +181,10 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     loadExtra();
   }, [loadExtra]);
+
+  useEffect(() => {
+    void loadStorageStats();
+  }, [loadStorageStats, dataVersion]);
 
   const toggleBlockedApp = (app: string) => {
     const exists = blockedApps.some((a) => a.toLowerCase() === app.toLowerCase());
@@ -303,6 +355,122 @@ export const SettingsView: React.FC = () => {
           <LogOut className="w-3.5 h-3.5" />
           <span>{isBn ? 'সাইন আউট' : 'Sign Out'}</span>
         </button>
+      </section>
+
+      {/* Firebase Cloud Storage & Remaining Space */}
+      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold flex items-center gap-2">
+              <HardDrive className="w-4 h-4 text-teal-600 shrink-0" />
+              <span>{isBn ? 'Firebase স্টোরেজ ও খালি জায়গা' : 'Firebase Storage & Remaining Space'}</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isBn
+                ? 'Firebase Firestore ফ্রি প্ল্যানে (১ GB / ১,০২৪ MB) আপনার কতটুকু জায়গা ব্যবহার হয়েছে এবং কতটুকু খালি আছে।'
+                : 'Live estimate of used and remaining space in your 1 GB (1,024 MB) Firebase Firestore free tier.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingStorage}
+            onClick={() => void loadStorageStats()}
+            className="min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loadingStorage ? 'animate-spin' : ''}`} />
+            <span>{isBn ? 'রিফ্রেশ' : 'Refresh'}</span>
+          </button>
+        </div>
+
+        {storageStats ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/70">
+                <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  {isBn ? 'খালি জায়গা (বাকি আছে)' : 'Remaining Free Space'}
+                </p>
+                <p className="text-lg font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200 mt-0.5">
+                  {formatStorageSize(storageStats.remainingBytes)}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-medium text-slate-500">
+                  {isBn ? 'ব্যবহৃত Firebase স্টোরেজ' : 'Used in Firebase'}
+                </p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                  {formatStorageSize(storageStats.totalBytes)}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-medium text-slate-500">
+                  {isBn ? 'মোট সীমা ও ডকুমেন্ট' : 'Free Tier Quota & Docs'}
+                </p>
+                <p className="text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5">
+                  1 GB <span className="text-xs font-normal text-slate-500">({storageStats.totalDocs} docs)</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-slate-600 dark:text-slate-300 font-medium">
+                  {isBn
+                    ? `ব্যবহার: ${storageStats.usedPercent < 0.01 ? '< 0.01' : storageStats.usedPercent}%`
+                    : `Used: ${storageStats.usedPercent < 0.01 ? '< 0.01' : storageStats.usedPercent}%`}
+                </span>
+                <span className="font-mono tabular-nums text-slate-500">
+                  {formatStorageSize(storageStats.totalBytes)} / 1,024 MB
+                </span>
+              </div>
+              <progress
+                value={Math.min(100, Math.max(0.4, storageStats.usedPercent))}
+                max={100}
+                className="w-full h-2.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-slate-200 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-teal-600 [&::-moz-progress-bar]:bg-teal-600"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+              {storageStats.breakdown.map((item) => (
+                <div
+                  key={item.key}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                      {isBn ? item.labelBn : item.labelEn}
+                    </p>
+                    <p className="text-[11px] text-slate-400 font-mono tabular-nums">
+                      {item.docs} {isBn ? 'টি ডকুমেন্ট' : 'docs'}
+                    </p>
+                  </div>
+                  <span className="font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-300 shrink-0">
+                    {formatStorageSize(item.bytes)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <p className="font-medium text-slate-700 dark:text-slate-200">
+                  {isBn ? 'এই ডিভাইসের লোকাল মিডিয়া (PDF / বড় ফাইল)' : 'This Device Local Media (PDFs / Large Files)'}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {isBn
+                    ? 'PDF বা অত্যন্ত বড় ফাইল Firebase-এর জায়গা বাঁচাতে আপনার ডিভাইসের IndexedDB-তে থাকে (রিসাইকেল বিন খালি করলে ডিলিট হওয়া আইটেমের জায়গাও খালি হয়)।'
+                    : 'PDFs and oversized attachments stay in device IndexedDB to save Firebase space.'}
+                </p>
+              </div>
+              <span className="font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-200 shrink-0">
+                {formatStorageSize(localBlobStats.totalBytes)} ({localBlobStats.count} {isBn ? 'টি ফাইল' : 'files'})
+              </span>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-slate-500">
+            {isBn ? 'স্টোরেজ তথ্য লোড হচ্ছে...' : 'Loading Firebase storage metrics...'}
+          </p>
+        )}
       </section>
 
       {/* General */}

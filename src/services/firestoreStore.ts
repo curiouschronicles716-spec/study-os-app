@@ -1284,6 +1284,128 @@ export class FirestoreStore {
     };
   }
 
+  public computeFocusGoalStats(referenceDate?: string) {
+    const todayStr = (referenceDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    const goalDoc = this.studyPlans.find((p) => p.planType === 'weekly' && p.periodKey === 'focus_goal_weekly');
+    const weeklyTargetHours = clamp(Number(goalDoc?.targetHours || 15), 1, 140);
+    let dailyTargetMinutes = 60;
+    if (goalDoc?.notes) {
+      try {
+        const parsed = JSON.parse(String(goalDoc.notes));
+        if (parsed && Number.isFinite(Number(parsed.dailyTargetMinutes))) {
+          dailyTargetMinutes = clamp(Number(parsed.dailyTargetMinutes), 10, 600);
+        }
+      } catch {
+        const n = Number(goalDoc.notes);
+        if (Number.isFinite(n) && n >= 10) dailyTargetMinutes = clamp(n, 10, 600);
+      }
+    }
+
+    const pomodoroUnitMins = Math.max(15, Number(this.settings.defaultFocusMins || 25));
+    const dayTotals = new Map<string, { focusMinutes: number; sessionsCount: number; pomodoros: number }>();
+
+    for (const fs of this.focusSessions) {
+      const dateKey = String(fs.startedAt || '').slice(0, 10);
+      if (!dateKey) continue;
+      const secs = Math.max(0, Number(fs.actualSeconds || 0));
+      if (secs < 60) continue;
+      const mins = Math.round(secs / 60);
+      const entry = dayTotals.get(dateKey) ?? { focusMinutes: 0, sessionsCount: 0, pomodoros: 0 };
+      entry.focusMinutes += mins;
+      entry.sessionsCount += 1;
+      entry.pomodoros += Math.max(1, Math.round(mins / pomodoroUnitMins));
+      dayTotals.set(dateKey, entry);
+    }
+
+    const baseDate = new Date(`${todayStr}T12:00:00Z`);
+    const dateKeyOffset = (offsetDays: number): string => {
+      const d = new Date(baseDate.getTime() - offsetDays * 86400000);
+      return d.toISOString().slice(0, 10);
+    };
+
+    // Current consecutive focus streak (ending today or yesterday)
+    let focusStreakDays = 0;
+    for (let i = 0; i < 180; i++) {
+      const key = dateKeyOffset(i);
+      const entry = dayTotals.get(key);
+      if (entry && entry.focusMinutes >= 5) {
+        focusStreakDays += 1;
+      } else if (i === 0) {
+        continue;
+      } else {
+        break;
+      }
+    }
+
+    // Longest focus streak across all recorded dates
+    const sortedActiveDates = Array.from(dayTotals.entries())
+      .filter(([, v]) => v.focusMinutes >= 5)
+      .map(([k]) => k)
+      .sort();
+    let longestFocusStreak = 0;
+    let run = 0;
+    let prevTime = 0;
+    for (const dStr of sortedActiveDates) {
+      const t = new Date(`${dStr}T12:00:00Z`).getTime();
+      if (prevTime && Math.round((t - prevTime) / 86400000) === 1) {
+        run += 1;
+      } else {
+        run = 1;
+      }
+      if (run > longestFocusStreak) longestFocusStreak = run;
+      prevTime = t;
+    }
+
+    // Rolling 7-day window ending today
+    const weeklyDays: Array<{
+      date: string;
+      focusMinutes: number;
+      sessionsCount: number;
+      pomodoros: number;
+      metDailyGoal: boolean;
+    }> = [];
+    let weeklyFocusMinutes = 0;
+    let weeklyPomodoros = 0;
+    let weeklySessionsCount = 0;
+
+    for (let i = 6; i >= 0; i--) {
+      const key = dateKeyOffset(i);
+      const entry = dayTotals.get(key) ?? { focusMinutes: 0, sessionsCount: 0, pomodoros: 0 };
+      weeklyFocusMinutes += entry.focusMinutes;
+      weeklyPomodoros += entry.pomodoros;
+      weeklySessionsCount += entry.sessionsCount;
+      weeklyDays.push({
+        date: key,
+        focusMinutes: entry.focusMinutes,
+        sessionsCount: entry.sessionsCount,
+        pomodoros: entry.pomodoros,
+        metDailyGoal: entry.focusMinutes >= dailyTargetMinutes,
+      });
+    }
+
+    const todayEntry = dayTotals.get(todayStr) ?? { focusMinutes: 0, sessionsCount: 0, pomodoros: 0 };
+    const weeklyTargetMinutes = weeklyTargetHours * 60;
+    const weeklyProgressPercent =
+      weeklyTargetMinutes > 0 ? Math.min(100, Math.round((weeklyFocusMinutes / weeklyTargetMinutes) * 100)) : 0;
+
+    return {
+      focusStreakDays,
+      longestFocusStreak,
+      todayFocusMinutes: todayEntry.focusMinutes,
+      todayPomodoros: todayEntry.pomodoros,
+      todaySessionsCount: todayEntry.sessionsCount,
+      weeklyFocusMinutes,
+      weeklyPomodoros,
+      weeklySessionsCount,
+      weeklyTargetHours,
+      weeklyTargetMinutes,
+      dailyTargetMinutes,
+      weeklyProgressPercent,
+      pomodoroUnitMins,
+      weeklyDays,
+    };
+  }
+
   private resolveHierarchy(rawSubjectId: unknown, rawChapterId: unknown, rawTopicId: unknown) {
     let subjectId = rawSubjectId ? Number(rawSubjectId) : null;
     let chapterId = rawChapterId ? Number(rawChapterId) : null;
@@ -1609,12 +1731,12 @@ export class FirestoreStore {
         ? Math.max(0, Number(rawBudget))
         : 200000;
 
-    // Keep small compressed images inline when within per-document budget;
-    // store larger or multi-image attachments and PDFs (up to 500 MB) in IndexedDB so Firestore never overflows.
-    if (maxInlineChars >= 40000 && mime.startsWith('image/') && file.size <= 350 * 1024) {
+    // Compress image attachments (including large mobile camera/screenshots) to fit within the Firestore field budget
+    // so they sync across devices/browsers; fall back to IndexedDB for oversized files or PDFs.
+    if (maxInlineChars >= 25000 && mime.startsWith('image/')) {
       try {
-        const compressedDataUrl = await this.compressImageToDataUrl(file);
-        if (compressedDataUrl.length <= maxInlineChars) {
+        const compressedDataUrl = await this.compressImageToDataUrl(file, maxInlineChars);
+        if (compressedDataUrl && compressedDataUrl.length <= maxInlineChars) {
           return {
             filename: file.name,
             url: compressedDataUrl,
@@ -1636,48 +1758,78 @@ export class FirestoreStore {
     };
   }
 
-  private async compressImageToDataUrl(file: File): Promise<string> {
-    try {
-      const bitmap = await createImageBitmap(file);
-      let maxDim = 1280;
-      let quality = 0.8;
-      for (let attempt = 0; attempt < 4; attempt++) {
-        const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-        const w = Math.max(1, Math.round(bitmap.width * scale));
-        const h = Math.max(1, Math.round(bitmap.height * scale));
+  private async compressImageToDataUrl(file: File, targetMaxChars = 340000): Promise<string> {
+    const budget = Math.max(20000, Math.min(380000, targetMaxChars));
+    const steps: Array<[number, number]> = [
+      [1400, 0.82],
+      [1150, 0.72],
+      [960, 0.64],
+      [800, 0.54],
+      [640, 0.45],
+      [520, 0.36],
+      [420, 0.28],
+    ];
+
+    const encodeBitmap = (source: ImageBitmap | HTMLImageElement, srcW: number, srcH: number): string => {
+      for (const [maxDim, quality] of steps) {
+        const scale = Math.min(1, maxDim / Math.max(1, srcW, srcH));
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
         const canvas = document.createElement('canvas');
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) break;
-        ctx.drawImage(bitmap, 0, 0, w, h);
+        ctx.drawImage(source, 0, 0, w, h);
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        if (dataUrl.length <= 380000) {
-          bitmap.close();
+        if (dataUrl.length <= budget) {
           return dataUrl;
         }
-        maxDim = Math.round(maxDim * 0.72);
-        quality = Math.max(0.45, quality - 0.12);
       }
-      bitmap.close();
+      return '';
+    };
+
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const out = encodeBitmap(bitmap, bitmap.width, bitmap.height);
+        if (out) return out;
+      } finally {
+        bitmap.close();
+      }
     } catch {
-      // Fallback below
+      // Fallback to HTMLImageElement below
     }
 
-    const raw = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Image compression failed'));
-      reader.readAsDataURL(file);
-    });
-    if (raw.length > 395000) {
-      throw new Error(
-        this.settings.language === 'bn'
-          ? 'ছবিটি অনেক বড় — অনুগ্রহ করে ছোট ছবি বা স্ক্রিনশট নির্বাচন করুন।'
-          : 'Image is too large after compression — please pick a smaller image.'
-      );
+    try {
+      const objUrl = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image load failed'));
+          el.src = objUrl;
+        });
+        const out = encodeBitmap(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+        if (out) return out;
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
+    } catch {
+      // Fallback to raw DataURL if very small
     }
-    return raw;
+
+    if (file.size <= 250 * 1024) {
+      const raw = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Image compression failed'));
+        reader.readAsDataURL(file);
+      });
+      if (raw.length <= budget) return raw;
+    }
+
+    return '';
   }
 
   private dataUrlToBlob(dataUrl: string, fallbackMime = 'image/jpeg'): Blob {
@@ -2049,6 +2201,7 @@ export class FirestoreStore {
           (t.status === 'unfinished' && t.isDebt) ||
           ((t.status === 'pending' || t.status === 'in_progress') && String(t.taskDate) < today)
       ).length;
+      const focusGoal = this.computeFocusGoalStats(today);
 
       return {
         status: 200,
@@ -2059,6 +2212,7 @@ export class FirestoreStore {
           revisionsDue,
           upcomingExams,
           motivation,
+          focusGoal,
           unfinishedDebtCount,
           latestReport: latestReport
             ? {
@@ -3317,6 +3471,51 @@ export class FirestoreStore {
       return { status: 200, body: { sessions } };
     }
 
+    if (pathname === '/focus/weekly-goal' && method === 'POST') {
+      const b = parseBody();
+      const targetHours = clamp(Number(b.target_hours ?? 15), 1, 140);
+      const dailyTargetMinutes = clamp(Number(b.daily_target_minutes ?? 60), 10, 600);
+      const existing = this.studyPlans.find((p) => p.planType === 'weekly' && p.periodKey === 'focus_goal_weekly');
+      const notesPayload = JSON.stringify({ dailyTargetMinutes });
+      const snapshotEntry = {
+        versionNumber: existing ? Number(existing.currentVersion) + 1 : 1,
+        changeReason: 'Updated weekly focus goal',
+        createdAt: new Date().toISOString(),
+      };
+
+      if (existing) {
+        const nextVersions = [...(Array.isArray(existing.versions) ? existing.versions : []), snapshotEntry].slice(-25);
+        const patch = {
+          title: 'Weekly Focus Goal',
+          goals: [`daily:${dailyTargetMinutes}m`, `weekly:${targetHours}h`],
+          targetHours,
+          notes: notesPayload,
+          isConfirmed: false,
+          currentVersion: snapshotEntry.versionNumber,
+          versions: nextVersions,
+        };
+        Object.assign(existing, patch);
+        await this.patchDoc('studyPlans', Number(existing.id), patch);
+      } else {
+        const planId = this.genId();
+        const docData = {
+          id: planId,
+          planType: 'weekly',
+          periodKey: 'focus_goal_weekly',
+          title: 'Weekly Focus Goal',
+          goals: [`daily:${dailyTargetMinutes}m`, `weekly:${targetHours}h`],
+          targetHours,
+          notes: notesPayload,
+          isConfirmed: false,
+          currentVersion: 1,
+          versions: [snapshotEntry],
+        };
+        this.studyPlans.push(docData);
+        await this.putDoc('studyPlans', planId, docData);
+      }
+      return { status: 200, body: { ok: true, focusGoal: this.computeFocusGoalStats() } };
+    }
+
     if (pathname === '/usage' && method === 'GET') {
       const days = Math.max(1, Number(u.searchParams.get('days') || 14));
       const sinceDt = new Date();
@@ -3633,29 +3832,44 @@ export class FirestoreStore {
 
     if (pathname === '/flashcards/batch' && method === 'POST') {
       const b = parseBody();
-      const cards = Array.isArray(b.cards) ? b.cards : [];
+      const cards = Array.isArray(b.cards) ? b.cards.slice(0, 200) : [];
+      const validSubjIds = new Set(this.subjects.map((s) => Number(s.id)));
+      const validChapIds = new Set(this.chapters.map((c) => Number(c.id)));
+      const validTopicIds = new Set(this.topics.map((t) => Number(t.id)));
+      let importedCount = 0;
+      let skippedCount = 0;
+
       for (const c of cards) {
-        if (!c.question || !c.answer) continue;
-        const h = this.resolveHierarchy(c.subject_id, c.chapter_id, c.topic_id);
+        const q = String(c?.question || '').trim();
+        const a = String(c?.answer || '').trim();
+        if (!q || !a) {
+          skippedCount += 1;
+          continue;
+        }
+        const safeSubj = c.subject_id && validSubjIds.has(Number(c.subject_id)) ? Number(c.subject_id) : null;
+        const safeChap = c.chapter_id && validChapIds.has(Number(c.chapter_id)) ? Number(c.chapter_id) : null;
+        const safeTopic = c.topic_id && validTopicIds.has(Number(c.topic_id)) ? Number(c.topic_id) : null;
+        const h = this.resolveHierarchy(safeSubj, safeChap, safeTopic);
         const id = this.genId();
         const docData = {
           id,
           subjectId: h.subjectId,
           chapterId: h.chapterId,
           topicId: h.topicId,
-          question: String(c.question).slice(0, 4000),
-          answer: String(c.answer).slice(0, 4000),
+          question: q.slice(0, 4000),
+          answer: a.slice(0, 4000),
           difficulty: String(c.difficulty || 'medium').slice(0, 24),
-          notes: '',
-          source: 'ai_approved',
+          notes: String(c.notes || '').slice(0, 4000),
+          source: String(c.source || 'ai_approved').slice(0, 40),
           stars: clamp(Number(c.stars ?? 0), 0, 5),
           reviewCount: 0,
           lastReviewedAt: null,
         };
         this.flashcards.unshift(docData);
         await this.putDoc('flashcards', id, docData);
+        importedCount += 1;
       }
-      return { status: 200, body: { ok: true } };
+      return { status: 200, body: { ok: true, importedCount, skippedCount } };
     }
 
     const fcRevMatch = pathname.match(/^\/flashcards\/(\d+)\/review$/);
@@ -3937,6 +4151,43 @@ export class FirestoreStore {
     }
 
     const resMatch = pathname.match(/^\/resources\/(\d+)$/);
+    if (resMatch && method === 'PUT') {
+      const id = Number(resMatch[1]);
+      const target = this.resources.find((r) => Number(r.id) === id);
+      if (!target) return { status: 404, body: { error: 'Resource not found' } };
+      const b = parseBody();
+      const patch: AnyDoc = {};
+      if (b.title !== undefined && String(b.title).trim()) {
+        patch.title = String(b.title).trim().slice(0, 240);
+      }
+      if (b.content_text !== undefined) {
+        patch.contentText = String(b.content_text).slice(0, 12000);
+      }
+      if (b.url_or_path !== undefined) {
+        let nextUrl = String(b.url_or_path || '');
+        if (nextUrl.length > 360000) {
+          nextUrl = await this.ensureMediaFitsFirestore(nextUrl);
+        }
+        if (nextUrl.length > 400000) {
+          return { status: 400, body: { error: 'Resource attachment metadata exceeded Firestore field limit.' } };
+        }
+        patch.urlOrPath = nextUrl;
+      }
+      if (b.subject_id !== undefined || b.chapter_id !== undefined || b.topic_id !== undefined) {
+        const h = this.resolveHierarchy(
+          b.subject_id !== undefined ? b.subject_id : target.subjectId,
+          b.chapter_id !== undefined ? b.chapter_id : target.chapterId,
+          b.topic_id !== undefined ? b.topic_id : target.topicId
+        );
+        patch.subjectId = h.subjectId;
+        patch.chapterId = h.chapterId;
+        patch.topicId = h.topicId;
+      }
+      Object.assign(target, patch);
+      await this.patchDoc('resources', id, patch);
+      return { status: 200, body: { ok: true } };
+    }
+
     if (resMatch && method === 'DELETE') {
       const id = Number(resMatch[1]);
       const target = this.resources.find((r) => Number(r.id) === id);
@@ -3962,6 +4213,7 @@ export class FirestoreStore {
       const rangeMetrics = this.computeRangeMetrics(start, today);
       const syllabus = this.computeSyllabusOverview();
       const motivation = this.computeMotivationStats();
+      const focusGoal = this.computeFocusGoalStats(today);
 
       const dailySeries: Array<{ date: string; focusMinutes: number; plannedMinutes: number }> = [];
       for (let i = days - 1; i >= 0; i--) {
@@ -3982,7 +4234,7 @@ export class FirestoreStore {
           summary: r.summary || {},
         }));
 
-      return { status: 200, body: { rangeMetrics, syllabus, motivation, dailySeries, reports } };
+      return { status: 200, body: { rangeMetrics, syllabus, motivation, focusGoal, dailySeries, reports } };
     }
 
     // 13. AI Conversations & Actions
@@ -4347,6 +4599,74 @@ export class FirestoreStore {
       await Promise.all(all.map((t) => this.purgeTrashDocMediaAndRemove(t)));
       this.emitTrashUpdated();
       return { status: 200, body: { ok: true } };
+    }
+
+    // 16. Firebase Cloud Storage & Free-Tier Quota Estimate (computed from cached state; zero extra reads)
+    if (pathname === '/storage/stats' && method === 'GET') {
+      const encoder = new TextEncoder();
+      const measure = (docs: AnyDoc[]): { bytes: number; docs: number } => {
+        let bytes = 0;
+        for (const d of docs) {
+          bytes += encoder.encode(JSON.stringify(d)).length + 96;
+        }
+        return { bytes, docs: docs.length };
+      };
+
+      const resourcesStat = measure(this.resources);
+      const mistakesStat = measure(this.mistakeRecords);
+      const flashcardsStat = measure([...this.flashcards, ...this.recallSessions, ...this.revisionItems]);
+      const syllabusStat = measure([
+        ...this.subjects,
+        ...this.chapters,
+        ...this.topics,
+        ...this.subtopics,
+        ...this.journeys,
+        ...this.phases,
+        ...this.examinations,
+        ...this.examSyllabusItems,
+        ...this.studyPlans,
+        ...this.studyTasks,
+        ...this.customTargetPlans,
+      ]);
+      const trashStat = measure(this.trashItems);
+      const otherStat = measure([
+        this.settings,
+        ...this.notificationPrefs,
+        ...this.notifications,
+        ...this.focusSessions,
+        ...this.appUsageRecords,
+        ...this.aiConversations,
+        ...this.aiMessages,
+        ...this.aiReports,
+        ...this.motivationEvents,
+      ]);
+
+      const breakdown = [
+        { key: 'resources', labelBn: 'রিসোর্স ভল্ট ও ফাইল', labelEn: 'Resource Vault & Files', ...resourcesStat },
+        { key: 'mistakes', labelBn: 'ভুলের খাতা ও ছবি', labelEn: 'Mistake Notebook & Photos', ...mistakesStat },
+        { key: 'flashcards', labelBn: 'ফ্ল্যাশকার্ড ও রিভিশন', labelEn: 'Flashcards & Revisions', ...flashcardsStat },
+        { key: 'syllabus', labelBn: 'সিলেবাস, পরীক্ষা ও প্ল্যান', labelEn: 'Syllabus, Exams & Plans', ...syllabusStat },
+        { key: 'trash', labelBn: 'রিসাইকেল বিন (২৪ ঘণ্টা)', labelEn: 'Recycle Bin (24h)', ...trashStat },
+        { key: 'other', labelBn: 'ফোকাস, AI ও সেটিংস', labelEn: 'Focus, AI & Settings', ...otherStat },
+      ];
+
+      const totalBytes = breakdown.reduce((sum, b) => sum + b.bytes, 0);
+      const totalDocs = breakdown.reduce((sum, b) => sum + b.docs, 0);
+      const quotaBytes = 1024 * 1024 * 1024; // 1 GiB Firestore Spark Free Tier storage quota
+      const remainingBytes = Math.max(0, quotaBytes - totalBytes);
+      const usedPercent = Number(((totalBytes / quotaBytes) * 100).toFixed(4));
+
+      return {
+        status: 200,
+        body: {
+          totalBytes,
+          quotaBytes,
+          remainingBytes,
+          usedPercent,
+          totalDocs,
+          breakdown,
+        },
+      };
     }
 
     return { status: 404, body: { error: `Unknown endpoint: ${method} ${pathname}` } };

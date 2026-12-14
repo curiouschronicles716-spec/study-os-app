@@ -8,6 +8,7 @@ import {
 } from '../native/studyOsNative';
 import { apiFetch } from '../utils/apiClient';
 import { safeFetch, safeReadJson } from '../utils/safeFetch';
+import { FocusStreakGoalCard, type FocusGoalStats } from '../components/FocusStreakGoalCard';
 
 interface AnalyticsPayload {
   rangeMetrics: {
@@ -31,6 +32,7 @@ interface AnalyticsPayload {
     mistakesFixed: number;
     badges: Array<{ id: string; earned: boolean; progress: number; target: number }>;
   };
+  focusGoal?: FocusGoalStats;
   dailySeries: Array<{ date: string; focusMinutes: number; plannedMinutes: number }>;
   reports: Array<{
     id: number;
@@ -437,6 +439,14 @@ export const AnalyticsView: React.FC = () => {
           </div>
         </section>
       )}
+
+      {/* Pomodoro / Focus Streak & Weekly Study Goal */}
+      <FocusStreakGoalCard
+        stats={data?.focusGoal}
+        isBn={isBn}
+        onGoalUpdated={bumpDataVersion}
+        showFeedback={showActionFeedback}
+      />
 
       {/* Plan vs Actual Daily Trend Chart + Motivation Badges */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">

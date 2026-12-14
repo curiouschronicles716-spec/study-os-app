@@ -10,11 +10,14 @@ import {
   FileText,
   FlipHorizontal,
   GitBranch,
+  HelpCircle,
   ImagePlus,
   MessageSquare,
   Pencil,
   Plus,
   RotateCcw,
+  Search,
+  Share2,
   Sparkles,
   Star,
   Trash2,
@@ -31,7 +34,7 @@ import { AttachmentStrip } from '../components/AttachmentStrip';
 import { MediaViewerModal } from '../components/MediaViewerModal';
 import { LinkActionButton } from '../components/LinkActionButton';
 import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
-import { FormattedStudyText } from '../components/FormattedStudyText';
+import { FormattedStudyText, normalizeSearchableStudyText } from '../components/FormattedStudyText';
 import {
   formatFileSize,
   MAX_MEDIA_FILE_BYTES,
@@ -40,6 +43,8 @@ import {
   type MediaAttachment,
 } from '../utils/localBlobStore';
 import { extractHttpUrlsFromText } from '../utils/urlButtonHelper';
+import { MistakeQuizModal } from '../components/revision/MistakeQuizModal';
+import { FlashcardShareModal } from '../components/revision/FlashcardShareModal';
 
 interface RevisionItem {
   id: number;
@@ -122,6 +127,8 @@ export const RevisionView: React.FC = () => {
   const [fcFilterSubjectId, setFcFilterSubjectId] = useState('');
   const [fcFilterChapterId, setFcFilterChapterId] = useState('');
   const [fcFilterTopicId, setFcFilterTopicId] = useState('');
+  const [fcSearchQuery, setFcSearchQuery] = useState('');
+  const [fcSearchScope, setFcSearchScope] = useState<'all' | 'question' | 'answer'>('all');
   const [fcSourceMaterial, setFcSourceMaterial] = useState('');
   const [fcNoteImages, setFcNoteImages] = useState<Array<{ file: File; previewUrl: string }>>([]);
   const [fcSuggestCount, setFcSuggestCount] = useState('');
@@ -213,6 +220,9 @@ export const RevisionView: React.FC = () => {
     attachments: MediaAttachment[];
     index: number;
   }>({ open: false, title: '', attachments: [], index: 0 });
+  const [fcShareOpen, setFcShareOpen] = useState(false);
+  const [fcShareFilteredSnapshot, setFcShareFilteredSnapshot] = useState<Flashcard[]>([]);
+  const [mQuizOpen, setMQuizOpen] = useState(false);
   const [aiError, setAiError] = useState('');
 
   const loadAll = useCallback(async () => {
@@ -829,13 +839,16 @@ export const RevisionView: React.FC = () => {
     try {
       let imagePath: string | null = null;
       if (mAttachments.length > 0) {
-        const perFileBudget = mAttachments.length === 1 ? 200000 : mAttachments.length <= 3 ? Math.floor(280000 / mAttachments.length) : 0;
+        const imageCount = mAttachments.filter((att) => att.kind === 'image').length;
+        const metadataOverhead = mAttachments.length * 220 + 250;
+        const perImageBudget =
+          imageCount > 0 ? Math.floor(Math.max(0, 355000 - metadataOverhead) / imageCount) : 0;
         const uploaded: MediaAttachment[] = [];
         for (let i = 0; i < mAttachments.length; i++) {
           const item = mAttachments[i];
           const fd = new FormData();
           fd.append('file', item.file);
-          fd.append('maxInlineChars', String(perFileBudget));
+          fd.append('maxInlineChars', String(item.kind === 'image' ? perImageBudget : 0));
           const up = await apiFetch('/api/upload', { method: 'POST', body: fd });
           const uData = await safeReadJson<{ url: string; error?: string }>(up);
           if (!up.ok) {
@@ -1183,17 +1196,70 @@ export const RevisionView: React.FC = () => {
                 (!fcFilterChapterId || fcFilterChapterId === '__unassigned__' || tp.chapterId === Number(fcFilterChapterId))
             );
 
-            const filteredFlashcards = flashcards
+            const scopedByFilters = flashcards
               .filter((fc) => {
-                if (fcFilterSubjectId === '__unassigned__') return !fc.subject_id;
-                if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) return false;
-                if (fcFilterChapterId === '__unassigned__') return !fc.chapter_id;
-                if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) return false;
-                if (fcFilterTopicId === '__unassigned__') return !fc.topic_id;
-                if (fcFilterTopicId && String(fc.topic_id || '') !== fcFilterTopicId) return false;
+                if (fcFilterSubjectId === '__unassigned__') {
+                  if (fc.subject_id) return false;
+                } else if (fcFilterSubjectId && String(fc.subject_id || '') !== fcFilterSubjectId) {
+                  return false;
+                }
+                if (fcFilterChapterId === '__unassigned__') {
+                  if (fc.chapter_id) return false;
+                } else if (fcFilterChapterId && String(fc.chapter_id || '') !== fcFilterChapterId) {
+                  return false;
+                }
+                if (fcFilterTopicId === '__unassigned__') {
+                  if (fc.topic_id) return false;
+                } else if (fcFilterTopicId && String(fc.topic_id || '') !== fcFilterTopicId) {
+                  return false;
+                }
                 return true;
               })
               .sort(sortByStarsDesc);
+
+            const normalizedQuery = normalizeSearchableStudyText(fcSearchQuery);
+            const queryTerms = normalizedQuery ? normalizedQuery.split(' ').filter(Boolean) : [];
+            const matchMap = new Map<
+              number,
+              { inQuestion: boolean; inAnswer: boolean; inMeta: boolean }
+            >();
+
+            const textMatchesQuery = (rawText: string | null | undefined) => {
+              if (!normalizedQuery) return false;
+              const hay = normalizeSearchableStudyText(rawText);
+              if (!hay) return false;
+              if (hay.includes(normalizedQuery)) return true;
+              return queryTerms.length > 1 && queryTerms.every((term) => hay.includes(term));
+            };
+
+            const filteredFlashcards = normalizedQuery
+              ? scopedByFilters.filter((fc) => {
+                  const inQ = textMatchesQuery(fc.question);
+                  const inA = textMatchesQuery(fc.answer);
+                  const inMeta = textMatchesQuery(
+                    [fc.topic_name, fc.chapter_name, fc.subject_name].filter(Boolean).join(' ')
+                  );
+                  let matched = false;
+                  if (fcSearchScope === 'question') {
+                    matched = inQ;
+                  } else if (fcSearchScope === 'answer') {
+                    matched = inA;
+                  } else {
+                    const combined = normalizeSearchableStudyText(
+                      `${fc.question}\n${fc.answer}\n${fc.topic_name || ''}`
+                    );
+                    matched =
+                      inQ ||
+                      inA ||
+                      inMeta ||
+                      (queryTerms.length > 1 && queryTerms.every((term) => combined.includes(term)));
+                  }
+                  if (matched) {
+                    matchMap.set(fc.id, { inQuestion: inQ, inAnswer: inA, inMeta });
+                  }
+                  return matched;
+                })
+              : scopedByFilters;
 
             // Group filteredFlashcards by Subject -> Chapter (cards inside each chapter sorted highest stars first)
             const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
@@ -1578,96 +1644,213 @@ export const RevisionView: React.FC = () => {
                     );
                   })()}
 
-                  {/* Subject & Chapter Filter Bar + Quick Revision */}
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
-                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
-                      <select
-                        value={fcFilterSubjectId}
-                        onChange={(e) => {
-                          setFcFilterSubjectId(e.target.value);
-                          setFcFilterChapterId('');
-                          setFcFilterTopicId('');
-                        }}
-                        className="w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
-                      >
-                        <option value="">{isBn ? 'সব বিষয়' : 'All Subjects'}</option>
-                        {subjects.map((s) => (
-                          <option key={s.id} value={String(s.id)}>{s.name}</option>
-                        ))}
-                        {flashcards.some((f) => !f.subject_id) && (
-                          <option value="__unassigned__">{isBn ? 'সাধারণ / অনির্ধারিত' : 'General / Unassigned'}</option>
-                        )}
-                      </select>
-
-                      <select
-                        value={fcFilterChapterId}
-                        onChange={(e) => {
-                          setFcFilterChapterId(e.target.value);
-                          setFcFilterTopicId('');
-                        }}
-                        className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
-                      >
-                        <option value="">{isBn ? 'সব অধ্যায়' : 'All Chapters'}</option>
-                        {fcFilterChapters.map((c) => (
-                          <option key={c.id} value={String(c.id)}>
-                            {!fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
-                          </option>
-                        ))}
-                        {flashcards.some((f) => !f.chapter_id) && (
-                          <option value="__unassigned__">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
-                        )}
-                      </select>
-
-                      <select
-                        value={fcFilterTopicId}
-                        onChange={(e) => setFcFilterTopicId(e.target.value)}
-                        className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
-                      >
-                        <option value="">{isBn ? 'সব টপিক (ঐচ্ছিক)' : 'All Topics (Optional)'}</option>
-                        {fcFilterTopics.map((tp) => (
-                          <option key={tp.id} value={String(tp.id)}>
-                            {!fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name}
-                          </option>
-                        ))}
-                        {flashcards.some((f) => !f.topic_id) && (
-                          <option value="__unassigned__">{isBn ? 'অনির্ধারিত টপিক' : 'Unassigned Topic'}</option>
-                        )}
-                      </select>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                      {(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFcFilterSubjectId('');
+                  {/* Subject & Chapter Filter Bar + Quick Revision + Detailed Search */}
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3 min-w-0">
+                    <div className="space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0">
+                      <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+                        <select
+                          value={fcFilterSubjectId}
+                          onChange={(e) => {
+                            setFcFilterSubjectId(e.target.value);
                             setFcFilterChapterId('');
                             setFcFilterTopicId('');
                           }}
-                          className="text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1"
+                          className="w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
                         >
-                          {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
+                          <option value="">{isBn ? 'সব বিষয়' : 'All Subjects'}</option>
+                          {subjects.map((s) => (
+                            <option key={s.id} value={String(s.id)}>{s.name}</option>
+                          ))}
+                          {flashcards.some((f) => !f.subject_id) && (
+                            <option value="__unassigned__">{isBn ? 'সাধারণ / অনির্ধারিত' : 'General / Unassigned'}</option>
+                          )}
+                        </select>
+
+                        <select
+                          value={fcFilterChapterId}
+                          onChange={(e) => {
+                            setFcFilterChapterId(e.target.value);
+                            setFcFilterTopicId('');
+                          }}
+                          className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                        >
+                          <option value="">{isBn ? 'সব অধ্যায়' : 'All Chapters'}</option>
+                          {fcFilterChapters.map((c) => (
+                            <option key={c.id} value={String(c.id)}>
+                              {!fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name}
+                            </option>
+                          ))}
+                          {flashcards.some((f) => !f.chapter_id) && (
+                            <option value="__unassigned__">{isBn ? 'অনির্ধারিত অধ্যায়' : 'Unassigned Chapter'}</option>
+                          )}
+                        </select>
+
+                        <select
+                          value={fcFilterTopicId}
+                          onChange={(e) => setFcFilterTopicId(e.target.value)}
+                          className="w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate"
+                        >
+                          <option value="">{isBn ? 'সব টপিক (ঐচ্ছিক)' : 'All Topics (Optional)'}</option>
+                          {fcFilterTopics.map((tp) => (
+                            <option key={tp.id} value={String(tp.id)}>
+                              {!fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name}
+                            </option>
+                          ))}
+                          {flashcards.some((f) => !f.topic_id) && (
+                            <option value="__unassigned__">{isBn ? 'অনির্ধারিত টপিক' : 'Unassigned Topic'}</option>
+                          )}
+                        </select>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                        {(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFcFilterSubjectId('');
+                              setFcFilterChapterId('');
+                              setFcFilterTopicId('');
+                            }}
+                            className="text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1"
+                          >
+                            {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
+                          </button>
+                        )}
+                        <span className="text-xs font-mono tabular-nums text-slate-500">
+                          {normalizedQuery
+                            ? `${filteredFlashcards.length}/${scopedByFilters.length} ${isBn ? 'টি কার্ড' : 'cards'}`
+                            : `${filteredFlashcards.length} ${isBn ? 'টি কার্ড' : 'cards'}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFcShareFilteredSnapshot(filteredFlashcards);
+                            setFcShareOpen(true);
+                          }}
+                          className="min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Share2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                          <span>{isBn ? 'শেয়ার / ইমপোর্ট' : 'Share / Import'}</span>
                         </button>
+                        <button
+                          type="button"
+                          disabled={flashcards.length === 0}
+                          onClick={openQuickRevisionModal}
+                          className="min-h-[42px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          <Zap className="w-3.5 h-3.5" />
+                          <span>{isBn ? 'কুইক রিভিশন' : 'Quick Revision'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Detailed Flashcard Search Bar (searches strictly inside active filters above) */}
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+                        <div className="relative flex-1 min-w-0">
+                          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={fcSearchQuery}
+                            onChange={(e) => setFcSearchQuery(e.target.value)}
+                            placeholder={
+                              isBn
+                                ? 'প্রশ্ন বা উত্তরের যেকোনো অংশ দিয়ে ফ্ল্যাশকার্ড খুঁজুন...'
+                                : 'Search flashcards by any word in question or answer...'
+                            }
+                            aria-label={isBn ? 'ফ্ল্যাশকার্ড সার্চ' : 'Search flashcards'}
+                            className="w-full min-h-[42px] pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+                          />
+                          {fcSearchQuery && (
+                            <button
+                              type="button"
+                              onClick={() => setFcSearchQuery('')}
+                              aria-label={isBn ? 'সার্চ মুছুন' : 'Clear search'}
+                              className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0 overflow-x-auto">
+                          {(
+                            [
+                              ['all', isBn ? 'প্রশ্ন ও উত্তর' : 'Q & A'],
+                              ['question', isBn ? 'শুধু প্রশ্ন' : 'Question'],
+                              ['answer', isBn ? 'শুধু উত্তর' : 'Answer'],
+                            ] as const
+                          ).map(([scopeVal, label]) => (
+                            <button
+                              key={scopeVal}
+                              type="button"
+                              onClick={() => setFcSearchScope(scopeVal)}
+                              className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                                fcSearchScope === scopeVal
+                                  ? 'border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300'
+                                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {normalizedQuery && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                          <span>
+                            {isBn
+                              ? `${
+                                  fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId
+                                    ? 'নির্বাচিত ফিল্টারের মধ্যে '
+                                    : ''
+                                }${filteredFlashcards.length}টি ফ্ল্যাশকার্ডে "${fcSearchQuery.trim()}" পাওয়া গেছে`
+                              : `Found ${filteredFlashcards.length} card(s) matching "${fcSearchQuery.trim()}"${
+                                  fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId
+                                    ? ' inside active filters'
+                                    : ''
+                                }`}
+                          </span>
+                        </div>
                       )}
-                      <span className="text-xs font-mono tabular-nums text-slate-500">
-                        {filteredFlashcards.length} {isBn ? 'টি কার্ড' : 'cards'}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={flashcards.length === 0}
-                        onClick={openQuickRevisionModal}
-                        className="min-h-[42px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                      >
-                        <Zap className="w-3.5 h-3.5" />
-                        <span>{isBn ? 'কুইক রিভিশন' : 'Quick Revision'}</span>
-                      </button>
                     </div>
                   </div>
 
                   {/* Grouped by Subject -> Chapter (higher-starred cards always appear first) */}
                   {fcSubjectGroups.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500">
-                      {t('noData')}
+                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-2.5">
+                      <p className="text-sm text-slate-500">
+                        {normalizedQuery
+                          ? isBn
+                            ? `বর্তমান ফিল্টারের মধ্যে "${fcSearchQuery.trim()}" এর সাথে মিল পাওয়া কোনো ফ্ল্যাশকার্ড নেই।`
+                            : `No flashcards matched "${fcSearchQuery.trim()}" within the current filters.`
+                          : t('noData')}
+                      </p>
+                      {normalizedQuery && (
+                        <div className="flex flex-wrap justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setFcSearchQuery('')}
+                            className="min-h-[34px] px-3 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium cursor-pointer"
+                          >
+                            {isBn ? 'সার্চ মুছুন' : 'Clear Search'}
+                          </button>
+                          {(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFcFilterSubjectId('');
+                                setFcFilterChapterId('');
+                                setFcFilterTopicId('');
+                              }}
+                              className="min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer"
+                            >
+                              {isBn ? 'সব ফিল্টার সরিয়ে খুঁজুন' : 'Search Across All Filters'}
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-4 min-w-0">
@@ -1710,6 +1893,7 @@ export const RevisionView: React.FC = () => {
                                       {sortedItems.map((fc) => {
                                         const flipped = !!flippedCard[fc.id];
                                         const cardStars = Number(fc.stars ?? 0);
+                                        const matchInfo = matchMap.get(fc.id);
                                         return (
                                           <div
                                             key={fc.id}
@@ -1726,15 +1910,39 @@ export const RevisionView: React.FC = () => {
                                                   await apiFetch(`/api/flashcards/${fc.id}/review`, { method: 'PUT' });
                                                 }
                                               }}
-                                              className="cursor-pointer min-h-[78px] min-w-0"
+                                              className="cursor-pointer min-h-[78px] min-w-0 space-y-1.5"
                                             >
-                                              <span className="text-[11px] font-mono text-slate-400 block leading-snug break-words">
-                                                {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
-                                                {fc.topic_name && ` · ${fc.topic_name}`}
-                                              </span>
-                                              <p className="text-sm font-medium mt-1.5 leading-relaxed break-words">
-                                                <FormattedStudyText text={flipped ? fc.answer : fc.question} />
+                                              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                                <span className="text-[11px] font-mono text-slate-400 leading-snug break-words">
+                                                  {flipped ? (isBn ? 'উত্তর' : 'ANSWER') : (isBn ? 'প্রশ্ন (ট্যাপ করুন)' : 'QUESTION (TAP TO FLIP)')}
+                                                  {fc.topic_name && ` · ${fc.topic_name}`}
+                                                </span>
+                                                {matchInfo && (
+                                                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200">
+                                                    {matchInfo.inQuestion && matchInfo.inAnswer
+                                                      ? isBn ? 'প্রশ্ন + উত্তর' : 'Q + A'
+                                                      : matchInfo.inAnswer
+                                                      ? isBn ? 'উত্তরে মিল' : 'In Answer'
+                                                      : matchInfo.inQuestion
+                                                      ? isBn ? 'প্রশ্নে মিল' : 'In Question'
+                                                      : isBn ? 'টপিকে মিল' : 'In Topic'}
+                                                  </span>
+                                                )}
+                                              </div>
+                                              <p className="text-sm font-medium leading-relaxed break-words">
+                                                <FormattedStudyText
+                                                  text={flipped ? fc.answer : fc.question}
+                                                  highlightQuery={fcSearchQuery}
+                                                />
                                               </p>
+                                              {!flipped && matchInfo?.inAnswer && (
+                                                <div className="mt-1.5 pt-1.5 border-t border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words">
+                                                  <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-300 mr-1">
+                                                    {isBn ? 'উত্তর:' : 'Answer:'}
+                                                  </span>
+                                                  <FormattedStudyText text={fc.answer} highlightQuery={fcSearchQuery} />
+                                                </div>
+                                              )}
                                             </div>
                                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2">
                                               <div className="flex items-center gap-0.5">
@@ -2582,7 +2790,7 @@ export const RevisionView: React.FC = () => {
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0">
                   {(mFilterSubjectId || mFilterChapterId) && (
                     <button
                       type="button"
@@ -2595,9 +2803,18 @@ export const RevisionView: React.FC = () => {
                       {isBn ? 'ফিল্টার রিসেট' : 'Reset'}
                     </button>
                   )}
-                  <span className="text-xs font-mono tabular-nums text-slate-500 ml-auto">
+                  <span className="text-xs font-mono tabular-nums text-slate-500">
                     {filteredMistakes.length} {isBn ? 'টি ভুল' : 'records'}
                   </span>
+                  <button
+                    type="button"
+                    disabled={mistakes.length === 0}
+                    onClick={() => setMQuizOpen(true)}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>{isBn ? 'কুইজ মোড' : 'Quiz Mode'}</span>
+                  </button>
                 </div>
               </div>
 
@@ -3360,6 +3577,38 @@ export const RevisionView: React.FC = () => {
           </div>
         );
       })()}
+
+      <FlashcardShareModal
+        open={fcShareOpen}
+        onClose={() => setFcShareOpen(false)}
+        allCards={flashcards}
+        filteredCards={fcShareFilteredSnapshot}
+        hasActiveFilter={Boolean(
+          fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId || fcSearchQuery.trim()
+        )}
+        subjects={subjects}
+        chapters={allChapters}
+        topics={allTopics}
+        isBn={isBn}
+        onImported={bumpDataVersion}
+        showFeedback={showActionFeedback}
+      />
+
+      <MistakeQuizModal
+        open={mQuizOpen}
+        onClose={() => setMQuizOpen(false)}
+        mistakes={mistakes}
+        subjects={subjects}
+        chapters={allChapters}
+        initialSubjectId={mFilterSubjectId}
+        initialChapterId={mFilterChapterId}
+        isBn={isBn}
+        onOpenViewer={(title, attachments, index) =>
+          setViewerState({ open: true, title, attachments, index })
+        }
+        onRefresh={bumpDataVersion}
+        showFeedback={showActionFeedback}
+      />
 
       <MediaViewerModal
         open={viewerState.open}

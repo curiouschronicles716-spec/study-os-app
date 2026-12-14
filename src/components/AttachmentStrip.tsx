@@ -18,9 +18,11 @@ export const AttachmentStrip: React.FC<AttachmentStripProps> = ({
   onOpenViewer,
 }) => {
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
+  const [resolvedDone, setResolvedDone] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setResolvedDone(false);
     (async () => {
       const next: Record<string, string> = {};
       for (const att of attachments) {
@@ -29,7 +31,10 @@ export const AttachmentStrip: React.FC<AttachmentStripProps> = ({
           if (url) next[att.url] = url;
         }
       }
-      if (!cancelled) setResolvedMap(next);
+      if (!cancelled) {
+        setResolvedMap(next);
+        setResolvedDone(true);
+      }
     })();
     return () => {
       cancelled = true;
@@ -44,13 +49,20 @@ export const AttachmentStrip: React.FC<AttachmentStripProps> = ({
         {attachments.map((att, idx) => {
           if (att.kind === 'image') {
             const imgSrc = resolvedMap[att.url] || (att.url.startsWith('idb://') ? '' : att.url);
+            const isMissingLocal = resolvedDone && !imgSrc && att.url.startsWith('idb://');
             return (
               <button
                 key={att.id + idx}
                 type="button"
                 onClick={() => onOpenViewer(idx)}
                 className="group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 w-24 h-24 sm:w-28 sm:h-28 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500"
-                title={att.name}
+                title={
+                  isMissingLocal
+                    ? isBn
+                      ? `${att.name} (অন্য ডিভাইস/অ্যাপের লোকালে সংরক্ষিত)`
+                      : `${att.name} (Stored locally on another device/browser)`
+                    : att.name
+                }
               >
                 {imgSrc ? (
                   <img
@@ -59,9 +71,14 @@ export const AttachmentStrip: React.FC<AttachmentStripProps> = ({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
                   />
                 ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-[10px] text-slate-400 p-1">
-                    <ImageIcon className="w-5 h-5 mb-1 text-teal-600" />
+                  <div className="w-full h-full flex flex-col items-center justify-center text-[10px] text-slate-400 p-1.5 text-center gap-0.5">
+                    <ImageIcon className="w-5 h-5 text-teal-600 shrink-0" />
                     <span className="truncate max-w-full">{att.name}</span>
+                    {isMissingLocal && (
+                      <span className="text-[9px] leading-tight text-amber-600 dark:text-amber-400 font-medium">
+                        {isBn ? 'লোকাল ফাইল' : 'Local only'}
+                      </span>
+                    )}
                   </div>
                 )}
                 <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-medium inline-flex items-center gap-1">

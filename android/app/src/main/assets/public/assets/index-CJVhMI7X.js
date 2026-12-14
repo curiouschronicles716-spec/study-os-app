@@ -22403,6 +22403,28 @@ var CircleCheck = createLucideIcon("circle-check", [["circle", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var CircleQuestionMark = createLucideIcon("circle-question-mark", [
+	["circle", {
+		cx: "12",
+		cy: "12",
+		r: "10",
+		key: "1mglay"
+	}],
+	["path", {
+		d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3",
+		key: "1u773s"
+	}],
+	["path", {
+		d: "M12 17h.01",
+		key: "p32p05"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var CircleX = createLucideIcon("circle-x", [
 	["circle", {
 		cx: "12",
@@ -22470,6 +22492,24 @@ var Coffee = createLucideIcon("coffee", [
 		key: "colzsn"
 	}]
 ]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Copy = createLucideIcon("copy", [["rect", {
+	width: "14",
+	height: "14",
+	x: "8",
+	y: "8",
+	rx: "2",
+	ry: "2",
+	key: "17jyea"
+}], ["path", {
+	d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2",
+	key: "zix9uf"
+}]]);
 /**
 * @license lucide-react v0.546.0 - ISC
 *
@@ -22668,6 +22708,26 @@ var Flame = createLucideIcon("flame", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var FlaskConical = createLucideIcon("flask-conical", [
+	["path", {
+		d: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2",
+		key: "18mbvz"
+	}],
+	["path", {
+		d: "M6.453 15h11.094",
+		key: "3shlmq"
+	}],
+	["path", {
+		d: "M8.5 2h7",
+		key: "csnxdl"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var FlipHorizontal = createLucideIcon("flip-horizontal", [
 	["path", {
 		d: "M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3",
@@ -22753,6 +22813,39 @@ var GraduationCap = createLucideIcon("graduation-cap", [
 	["path", {
 		d: "M6 12.5V16a6 3 0 0 0 12 0v-3.5",
 		key: "1r8lef"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var HardDrive = createLucideIcon("hard-drive", [
+	["line", {
+		x1: "22",
+		x2: "2",
+		y1: "12",
+		y2: "12",
+		key: "1y58io"
+	}],
+	["path", {
+		d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+		key: "oot6mr"
+	}],
+	["line", {
+		x1: "6",
+		x2: "6.01",
+		y1: "16",
+		y2: "16",
+		key: "sgf278"
+	}],
+	["line", {
+		x1: "10",
+		x2: "10.01",
+		y1: "16",
+		y2: "16",
+		key: "1l4acy"
 	}]
 ]);
 /**
@@ -23320,6 +23413,46 @@ var Settings = createLucideIcon("settings", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Share2 = createLucideIcon("share-2", [
+	["circle", {
+		cx: "18",
+		cy: "5",
+		r: "3",
+		key: "gq8acd"
+	}],
+	["circle", {
+		cx: "6",
+		cy: "12",
+		r: "3",
+		key: "w7nqdw"
+	}],
+	["circle", {
+		cx: "18",
+		cy: "19",
+		r: "3",
+		key: "1xt0gg"
+	}],
+	["line", {
+		x1: "8.59",
+		x2: "15.42",
+		y1: "13.51",
+		y2: "17.49",
+		key: "47mynk"
+	}],
+	["line", {
+		x1: "15.41",
+		x2: "8.59",
+		y1: "6.51",
+		y2: "10.49",
+		key: "1n3mei"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var ShieldAlert = createLucideIcon("shield-alert", [
 	["path", {
 		d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z",
@@ -23356,6 +23489,19 @@ var ShieldCheck = createLucideIcon("shield-check", [["path", {
 var Sigma = createLucideIcon("sigma", [["path", {
 	d: "M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2",
 	key: "wuwx1p"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var SkipForward = createLucideIcon("skip-forward", [["path", {
+	d: "M21 4v16",
+	key: "7j8fe9"
+}], ["path", {
+	d: "M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z",
+	key: "zs4d6"
 }]]);
 /**
 * @license lucide-react v0.546.0 - ISC
@@ -23552,6 +23698,38 @@ var TriangleAlert = createLucideIcon("triangle-alert", [
 	["path", {
 		d: "M12 17h.01",
 		key: "p32p05"
+	}]
+]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
+var Trophy = createLucideIcon("trophy", [
+	["path", {
+		d: "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
+		key: "1n3hpd"
+	}],
+	["path", {
+		d: "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
+		key: "rfe1zi"
+	}],
+	["path", {
+		d: "M18 9h1.5a1 1 0 0 0 0-5H18",
+		key: "7xy6bh"
+	}],
+	["path", {
+		d: "M4 22h16",
+		key: "57wxv0"
+	}],
+	["path", {
+		d: "M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z",
+		key: "1mhfuq"
+	}],
+	["path", {
+		d: "M6 9H4.5a1 1 0 0 1 0-5H6",
+		key: "tex48p"
 	}]
 ]);
 /**
@@ -51693,6 +51871,32 @@ async function deleteMediaBlobsFromRaw(raw) {
 	const list = parseMediaAttachments(raw);
 	await Promise.all(list.map((item) => deleteLocalBlobByUri(item.url)));
 }
+async function getLocalBlobStats() {
+	try {
+		const db = await openMediaDb();
+		return await new Promise((resolve) => {
+			const req = db.transaction(STORE_NAME, "readonly").objectStore(STORE_NAME).getAll();
+			req.onsuccess = () => {
+				const list = req.result || [];
+				let totalBytes = 0;
+				for (const item of list) totalBytes += Number(item.size || item.blob?.size || 0);
+				resolve({
+					count: list.length,
+					totalBytes
+				});
+			};
+			req.onerror = () => resolve({
+				count: 0,
+				totalBytes: 0
+			});
+		});
+	} catch {
+		return {
+			count: 0,
+			totalBytes: 0
+		};
+	}
+}
 // src/services/firestoreStore.ts
 var ALLOWED_AI_MODELS = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
 var DEFAULT_NOTIF_PREFS = [
@@ -52818,6 +53022,105 @@ var FirestoreStore = class FirestoreStore {
 			}))
 		};
 	}
+	computeFocusGoalStats(referenceDate) {
+		const todayStr = (referenceDate || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10)).slice(0, 10);
+		const goalDoc = this.studyPlans.find((p) => p.planType === "weekly" && p.periodKey === "focus_goal_weekly");
+		const weeklyTargetHours = clamp$1(Number(goalDoc?.targetHours || 15), 1, 140);
+		let dailyTargetMinutes = 60;
+		if (goalDoc?.notes) try {
+			const parsed = JSON.parse(String(goalDoc.notes));
+			if (parsed && Number.isFinite(Number(parsed.dailyTargetMinutes))) dailyTargetMinutes = clamp$1(Number(parsed.dailyTargetMinutes), 10, 600);
+		} catch {
+			const n = Number(goalDoc.notes);
+			if (Number.isFinite(n) && n >= 10) dailyTargetMinutes = clamp$1(n, 10, 600);
+		}
+		const pomodoroUnitMins = Math.max(15, Number(this.settings.defaultFocusMins || 25));
+		const dayTotals = /* @__PURE__ */ new Map();
+		for (const fs of this.focusSessions) {
+			const dateKey = String(fs.startedAt || "").slice(0, 10);
+			if (!dateKey) continue;
+			const secs = Math.max(0, Number(fs.actualSeconds || 0));
+			if (secs < 60) continue;
+			const mins = Math.round(secs / 60);
+			const entry = dayTotals.get(dateKey) ?? {
+				focusMinutes: 0,
+				sessionsCount: 0,
+				pomodoros: 0
+			};
+			entry.focusMinutes += mins;
+			entry.sessionsCount += 1;
+			entry.pomodoros += Math.max(1, Math.round(mins / pomodoroUnitMins));
+			dayTotals.set(dateKey, entry);
+		}
+		const baseDate = /* @__PURE__ */ new Date(`${todayStr}T12:00:00Z`);
+		const dateKeyOffset = (offsetDays) => {
+			return (/* @__PURE__ */ new Date(baseDate.getTime() - offsetDays * 864e5)).toISOString().slice(0, 10);
+		};
+		let focusStreakDays = 0;
+		for (let i = 0; i < 180; i++) {
+			const key = dateKeyOffset(i);
+			const entry = dayTotals.get(key);
+			if (entry && entry.focusMinutes >= 5) focusStreakDays += 1;
+			else if (i === 0) continue;
+			else break;
+		}
+		const sortedActiveDates = Array.from(dayTotals.entries()).filter(([, v]) => v.focusMinutes >= 5).map(([k]) => k).sort();
+		let longestFocusStreak = 0;
+		let run = 0;
+		let prevTime = 0;
+		for (const dStr of sortedActiveDates) {
+			const t = (/* @__PURE__ */ new Date(`${dStr}T12:00:00Z`)).getTime();
+			if (prevTime && Math.round((t - prevTime) / 864e5) === 1) run += 1;
+			else run = 1;
+			if (run > longestFocusStreak) longestFocusStreak = run;
+			prevTime = t;
+		}
+		const weeklyDays = [];
+		let weeklyFocusMinutes = 0;
+		let weeklyPomodoros = 0;
+		let weeklySessionsCount = 0;
+		for (let i = 6; i >= 0; i--) {
+			const key = dateKeyOffset(i);
+			const entry = dayTotals.get(key) ?? {
+				focusMinutes: 0,
+				sessionsCount: 0,
+				pomodoros: 0
+			};
+			weeklyFocusMinutes += entry.focusMinutes;
+			weeklyPomodoros += entry.pomodoros;
+			weeklySessionsCount += entry.sessionsCount;
+			weeklyDays.push({
+				date: key,
+				focusMinutes: entry.focusMinutes,
+				sessionsCount: entry.sessionsCount,
+				pomodoros: entry.pomodoros,
+				metDailyGoal: entry.focusMinutes >= dailyTargetMinutes
+			});
+		}
+		const todayEntry = dayTotals.get(todayStr) ?? {
+			focusMinutes: 0,
+			sessionsCount: 0,
+			pomodoros: 0
+		};
+		const weeklyTargetMinutes = weeklyTargetHours * 60;
+		const weeklyProgressPercent = weeklyTargetMinutes > 0 ? Math.min(100, Math.round(weeklyFocusMinutes / weeklyTargetMinutes * 100)) : 0;
+		return {
+			focusStreakDays,
+			longestFocusStreak,
+			todayFocusMinutes: todayEntry.focusMinutes,
+			todayPomodoros: todayEntry.pomodoros,
+			todaySessionsCount: todayEntry.sessionsCount,
+			weeklyFocusMinutes,
+			weeklyPomodoros,
+			weeklySessionsCount,
+			weeklyTargetHours,
+			weeklyTargetMinutes,
+			dailyTargetMinutes,
+			weeklyProgressPercent,
+			pomodoroUnitMins,
+			weeklyDays
+		};
+	}
 	resolveHierarchy(rawSubjectId, rawChapterId, rawTopicId) {
 		let subjectId = rawSubjectId ? Number(rawSubjectId) : null;
 		let chapterId = rawChapterId ? Number(rawChapterId) : null;
@@ -53083,9 +53386,9 @@ var FirestoreStore = class FirestoreStore {
 		const mime = file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
 		const rawBudget = formData.get("maxInlineChars");
 		const maxInlineChars = rawBudget !== null && rawBudget !== "" && Number.isFinite(Number(rawBudget)) ? Math.max(0, Number(rawBudget)) : 2e5;
-		if (maxInlineChars >= 4e4 && mime.startsWith("image/") && file.size <= 358400) try {
-			const compressedDataUrl = await this.compressImageToDataUrl(file);
-			if (compressedDataUrl.length <= maxInlineChars) return {
+		if (maxInlineChars >= 25e3 && mime.startsWith("image/")) try {
+			const compressedDataUrl = await this.compressImageToDataUrl(file, maxInlineChars);
+			if (compressedDataUrl && compressedDataUrl.length <= maxInlineChars) return {
 				filename: file.name,
 				url: compressedDataUrl,
 				mimeType: "image/jpeg",
@@ -53100,39 +53403,67 @@ var FirestoreStore = class FirestoreStore {
 			size: file.size
 		};
 	}
-	async compressImageToDataUrl(file) {
-		try {
-			const bitmap = await createImageBitmap(file);
-			let maxDim = 1280;
-			let quality = .8;
-			for (let attempt = 0; attempt < 4; attempt++) {
-				const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-				const w = Math.max(1, Math.round(bitmap.width * scale));
-				const h = Math.max(1, Math.round(bitmap.height * scale));
+	async compressImageToDataUrl(file, targetMaxChars = 34e4) {
+		const budget = Math.max(2e4, Math.min(38e4, targetMaxChars));
+		const steps = [
+			[1400, .82],
+			[1150, .72],
+			[960, .64],
+			[800, .54],
+			[640, .45],
+			[520, .36],
+			[420, .28]
+		];
+		const encodeBitmap = (source, srcW, srcH) => {
+			for (const [maxDim, quality] of steps) {
+				const scale = Math.min(1, maxDim / Math.max(1, srcW, srcH));
+				const w = Math.max(1, Math.round(srcW * scale));
+				const h = Math.max(1, Math.round(srcH * scale));
 				const canvas = document.createElement("canvas");
 				canvas.width = w;
 				canvas.height = h;
 				const ctx = canvas.getContext("2d");
 				if (!ctx) break;
-				ctx.drawImage(bitmap, 0, 0, w, h);
+				ctx.drawImage(source, 0, 0, w, h);
 				const dataUrl = canvas.toDataURL("image/jpeg", quality);
-				if (dataUrl.length <= 38e4) {
-					bitmap.close();
-					return dataUrl;
-				}
-				maxDim = Math.round(maxDim * .72);
-				quality = Math.max(.45, quality - .12);
+				if (dataUrl.length <= budget) return dataUrl;
 			}
-			bitmap.close();
+			return "";
+		};
+		try {
+			const bitmap = await createImageBitmap(file);
+			try {
+				const out = encodeBitmap(bitmap, bitmap.width, bitmap.height);
+				if (out) return out;
+			} finally {
+				bitmap.close();
+			}
 		} catch {}
-		const raw = await new Promise((resolve, reject) => {
-			const reader = new FileReader();
-			reader.onload = () => resolve(String(reader.result || ""));
-			reader.onerror = () => reject(/* @__PURE__ */ new Error("Image compression failed"));
-			reader.readAsDataURL(file);
-		});
-		if (raw.length > 395e3) throw new Error(this.settings.language === "bn" ? "ছবিটি অনেক বড় — অনুগ্রহ করে ছোট ছবি বা স্ক্রিনশট নির্বাচন করুন।" : "Image is too large after compression — please pick a smaller image.");
-		return raw;
+		try {
+			const objUrl = URL.createObjectURL(file);
+			try {
+				const img = await new Promise((resolve, reject) => {
+					const el = new Image();
+					el.onload = () => resolve(el);
+					el.onerror = () => reject(/* @__PURE__ */ new Error("Image load failed"));
+					el.src = objUrl;
+				});
+				const out = encodeBitmap(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+				if (out) return out;
+			} finally {
+				URL.revokeObjectURL(objUrl);
+			}
+		} catch {}
+		if (file.size <= 256e3) {
+			const raw = await new Promise((resolve, reject) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(String(reader.result || ""));
+				reader.onerror = () => reject(/* @__PURE__ */ new Error("Image compression failed"));
+				reader.readAsDataURL(file);
+			});
+			if (raw.length <= budget) return raw;
+		}
+		return "";
 	}
 	dataUrlToBlob(dataUrl, fallbackMime = "image/jpeg") {
 		const commaIdx = dataUrl.indexOf(",");
@@ -53462,6 +53793,7 @@ var FirestoreStore = class FirestoreStore {
 				};
 			});
 			const latestReport = [...this.aiReports].sort((a, b) => Number(b.id) - Number(a.id))[0];
+			const unfinishedDebtCount = this.studyTasks.filter((t) => t.status === "unfinished" && t.isDebt || (t.status === "pending" || t.status === "in_progress") && String(t.taskDate) < today).length;
 			return {
 				status: 200,
 				body: {
@@ -53471,7 +53803,8 @@ var FirestoreStore = class FirestoreStore {
 					revisionsDue,
 					upcomingExams,
 					motivation,
-					unfinishedDebtCount: this.studyTasks.filter((t) => t.status === "unfinished" && t.isDebt || (t.status === "pending" || t.status === "in_progress") && String(t.taskDate) < today).length,
+					focusGoal: this.computeFocusGoalStats(today),
+					unfinishedDebtCount,
 					latestReport: latestReport ? {
 						id: Number(latestReport.id),
 						reportType: latestReport.reportType,
@@ -54930,6 +55263,55 @@ var FirestoreStore = class FirestoreStore {
 				})) }
 			};
 		}
+		if (pathname === "/focus/weekly-goal" && method === "POST") {
+			const b = parseBody();
+			const targetHours = clamp$1(Number(b.target_hours ?? 15), 1, 140);
+			const dailyTargetMinutes = clamp$1(Number(b.daily_target_minutes ?? 60), 10, 600);
+			const existing = this.studyPlans.find((p) => p.planType === "weekly" && p.periodKey === "focus_goal_weekly");
+			const notesPayload = JSON.stringify({ dailyTargetMinutes });
+			const snapshotEntry = {
+				versionNumber: existing ? Number(existing.currentVersion) + 1 : 1,
+				changeReason: "Updated weekly focus goal",
+				createdAt: (/* @__PURE__ */ new Date()).toISOString()
+			};
+			if (existing) {
+				const nextVersions = [...Array.isArray(existing.versions) ? existing.versions : [], snapshotEntry].slice(-25);
+				const patch = {
+					title: "Weekly Focus Goal",
+					goals: [`daily:${dailyTargetMinutes}m`, `weekly:${targetHours}h`],
+					targetHours,
+					notes: notesPayload,
+					isConfirmed: false,
+					currentVersion: snapshotEntry.versionNumber,
+					versions: nextVersions
+				};
+				Object.assign(existing, patch);
+				await this.patchDoc("studyPlans", Number(existing.id), patch);
+			} else {
+				const planId = this.genId();
+				const docData = {
+					id: planId,
+					planType: "weekly",
+					periodKey: "focus_goal_weekly",
+					title: "Weekly Focus Goal",
+					goals: [`daily:${dailyTargetMinutes}m`, `weekly:${targetHours}h`],
+					targetHours,
+					notes: notesPayload,
+					isConfirmed: false,
+					currentVersion: 1,
+					versions: [snapshotEntry]
+				};
+				this.studyPlans.push(docData);
+				await this.putDoc("studyPlans", planId, docData);
+			}
+			return {
+				status: 200,
+				body: {
+					ok: true,
+					focusGoal: this.computeFocusGoalStats()
+				}
+			};
+		}
 		if (pathname === "/usage" && method === "GET") {
 			const days = Math.max(1, Number(u.searchParams.get("days") || 14));
 			const sinceDt = /* @__PURE__ */ new Date();
@@ -55280,31 +55662,49 @@ var FirestoreStore = class FirestoreStore {
 		}
 		if (pathname === "/flashcards/batch" && method === "POST") {
 			const b = parseBody();
-			const cards = Array.isArray(b.cards) ? b.cards : [];
+			const cards = Array.isArray(b.cards) ? b.cards.slice(0, 200) : [];
+			const validSubjIds = new Set(this.subjects.map((s) => Number(s.id)));
+			const validChapIds = new Set(this.chapters.map((c) => Number(c.id)));
+			const validTopicIds = new Set(this.topics.map((t) => Number(t.id)));
+			let importedCount = 0;
+			let skippedCount = 0;
 			for (const c of cards) {
-				if (!c.question || !c.answer) continue;
-				const h = this.resolveHierarchy(c.subject_id, c.chapter_id, c.topic_id);
+				const q = String(c?.question || "").trim();
+				const a = String(c?.answer || "").trim();
+				if (!q || !a) {
+					skippedCount += 1;
+					continue;
+				}
+				const safeSubj = c.subject_id && validSubjIds.has(Number(c.subject_id)) ? Number(c.subject_id) : null;
+				const safeChap = c.chapter_id && validChapIds.has(Number(c.chapter_id)) ? Number(c.chapter_id) : null;
+				const safeTopic = c.topic_id && validTopicIds.has(Number(c.topic_id)) ? Number(c.topic_id) : null;
+				const h = this.resolveHierarchy(safeSubj, safeChap, safeTopic);
 				const id = this.genId();
 				const docData = {
 					id,
 					subjectId: h.subjectId,
 					chapterId: h.chapterId,
 					topicId: h.topicId,
-					question: String(c.question).slice(0, 4e3),
-					answer: String(c.answer).slice(0, 4e3),
+					question: q.slice(0, 4e3),
+					answer: a.slice(0, 4e3),
 					difficulty: String(c.difficulty || "medium").slice(0, 24),
-					notes: "",
-					source: "ai_approved",
+					notes: String(c.notes || "").slice(0, 4e3),
+					source: String(c.source || "ai_approved").slice(0, 40),
 					stars: clamp$1(Number(c.stars ?? 0), 0, 5),
 					reviewCount: 0,
 					lastReviewedAt: null
 				};
 				this.flashcards.unshift(docData);
 				await this.putDoc("flashcards", id, docData);
+				importedCount += 1;
 			}
 			return {
 				status: 200,
-				body: { ok: true }
+				body: {
+					ok: true,
+					importedCount,
+					skippedCount
+				}
 			};
 		}
 		const fcRevMatch = pathname.match(/^\/flashcards\/(\d+)\/review$/);
@@ -55632,6 +56032,39 @@ var FirestoreStore = class FirestoreStore {
 			};
 		}
 		const resMatch = pathname.match(/^\/resources\/(\d+)$/);
+		if (resMatch && method === "PUT") {
+			const id = Number(resMatch[1]);
+			const target = this.resources.find((r) => Number(r.id) === id);
+			if (!target) return {
+				status: 404,
+				body: { error: "Resource not found" }
+			};
+			const b = parseBody();
+			const patch = {};
+			if (b.title !== void 0 && String(b.title).trim()) patch.title = String(b.title).trim().slice(0, 240);
+			if (b.content_text !== void 0) patch.contentText = String(b.content_text).slice(0, 12e3);
+			if (b.url_or_path !== void 0) {
+				let nextUrl = String(b.url_or_path || "");
+				if (nextUrl.length > 36e4) nextUrl = await this.ensureMediaFitsFirestore(nextUrl);
+				if (nextUrl.length > 4e5) return {
+					status: 400,
+					body: { error: "Resource attachment metadata exceeded Firestore field limit." }
+				};
+				patch.urlOrPath = nextUrl;
+			}
+			if (b.subject_id !== void 0 || b.chapter_id !== void 0 || b.topic_id !== void 0) {
+				const h = this.resolveHierarchy(b.subject_id !== void 0 ? b.subject_id : target.subjectId, b.chapter_id !== void 0 ? b.chapter_id : target.chapterId, b.topic_id !== void 0 ? b.topic_id : target.topicId);
+				patch.subjectId = h.subjectId;
+				patch.chapterId = h.chapterId;
+				patch.topicId = h.topicId;
+			}
+			Object.assign(target, patch);
+			await this.patchDoc("resources", id, patch);
+			return {
+				status: 200,
+				body: { ok: true }
+			};
+		}
 		if (resMatch && method === "DELETE") {
 			const id = Number(resMatch[1]);
 			const target = this.resources.find((r) => Number(r.id) === id);
@@ -55664,6 +56097,7 @@ var FirestoreStore = class FirestoreStore {
 			const rangeMetrics = this.computeRangeMetrics(start, today);
 			const syllabus = this.computeSyllabusOverview();
 			const motivation = this.computeMotivationStats();
+			const focusGoal = this.computeFocusGoalStats(today);
 			const dailySeries = [];
 			for (let i = days - 1; i >= 0; i--) {
 				const d = (/* @__PURE__ */ new Date(Date.now() - i * 864e5)).toISOString().slice(0, 10);
@@ -55680,6 +56114,7 @@ var FirestoreStore = class FirestoreStore {
 					rangeMetrics,
 					syllabus,
 					motivation,
+					focusGoal,
 					dailySeries,
 					reports: [...this.aiReports].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 12).map((r) => ({
 						id: Number(r.id),
@@ -56072,6 +56507,101 @@ var FirestoreStore = class FirestoreStore {
 			return {
 				status: 200,
 				body: { ok: true }
+			};
+		}
+		if (pathname === "/storage/stats" && method === "GET") {
+			const encoder = new TextEncoder();
+			const measure = (docs) => {
+				let bytes = 0;
+				for (const d of docs) bytes += encoder.encode(JSON.stringify(d)).length + 96;
+				return {
+					bytes,
+					docs: docs.length
+				};
+			};
+			const resourcesStat = measure(this.resources);
+			const mistakesStat = measure(this.mistakeRecords);
+			const flashcardsStat = measure([
+				...this.flashcards,
+				...this.recallSessions,
+				...this.revisionItems
+			]);
+			const syllabusStat = measure([
+				...this.subjects,
+				...this.chapters,
+				...this.topics,
+				...this.subtopics,
+				...this.journeys,
+				...this.phases,
+				...this.examinations,
+				...this.examSyllabusItems,
+				...this.studyPlans,
+				...this.studyTasks,
+				...this.customTargetPlans
+			]);
+			const trashStat = measure(this.trashItems);
+			const otherStat = measure([
+				this.settings,
+				...this.notificationPrefs,
+				...this.notifications,
+				...this.focusSessions,
+				...this.appUsageRecords,
+				...this.aiConversations,
+				...this.aiMessages,
+				...this.aiReports,
+				...this.motivationEvents
+			]);
+			const breakdown = [
+				{
+					key: "resources",
+					labelBn: "রিসোর্স ভল্ট ও ফাইল",
+					labelEn: "Resource Vault & Files",
+					...resourcesStat
+				},
+				{
+					key: "mistakes",
+					labelBn: "ভুলের খাতা ও ছবি",
+					labelEn: "Mistake Notebook & Photos",
+					...mistakesStat
+				},
+				{
+					key: "flashcards",
+					labelBn: "ফ্ল্যাশকার্ড ও রিভিশন",
+					labelEn: "Flashcards & Revisions",
+					...flashcardsStat
+				},
+				{
+					key: "syllabus",
+					labelBn: "সিলেবাস, পরীক্ষা ও প্ল্যান",
+					labelEn: "Syllabus, Exams & Plans",
+					...syllabusStat
+				},
+				{
+					key: "trash",
+					labelBn: "রিসাইকেল বিন (২৪ ঘণ্টা)",
+					labelEn: "Recycle Bin (24h)",
+					...trashStat
+				},
+				{
+					key: "other",
+					labelBn: "ফোকাস, AI ও সেটিংস",
+					labelEn: "Focus, AI & Settings",
+					...otherStat
+				}
+			];
+			const totalBytes = breakdown.reduce((sum, b) => sum + b.bytes, 0);
+			const totalDocs = breakdown.reduce((sum, b) => sum + b.docs, 0);
+			const quotaBytes = 0x40000000;
+			return {
+				status: 200,
+				body: {
+					totalBytes,
+					quotaBytes,
+					remainingBytes: Math.max(0, quotaBytes - totalBytes),
+					usedPercent: Number((totalBytes / quotaBytes * 100).toFixed(4)),
+					totalDocs,
+					breakdown
+				}
 			};
 		}
 		return {
@@ -82301,30 +82831,67 @@ function useApp() {
 	return ctx;
 }
 // src/components/FormattedStudyText.tsx
-var ARROW_TOKEN_RE = /((?:⇌|→)\[[^\]]*\])/g;
-var ARROW_PARSE_RE = /^([⇌→])\[([^\]]*)\]$/;
-var FormattedStudyText = ({ text, className = "" }) => {
+var ARROW_TOKEN_RE$1 = /((?:⇌|→)\[[^\]]*\])/g;
+var ARROW_PARSE_RE$1 = /^([⇌→])\[([^\]]*)\]$/;
+function escapeRegExp(str) {
+	return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function renderHighlightedSegment(segment, query, keyPrefix) {
+	const trimmed = query.trim();
+	if (!trimmed || !segment) return segment;
+	const lowerSeg = segment.toLowerCase();
+	const lowerQ = trimmed.toLowerCase();
+	let patternStr = "";
+	if (lowerSeg.includes(lowerQ)) patternStr = escapeRegExp(trimmed);
+	else {
+		const terms = Array.from(new Set(trimmed.split(/\s+/).map((t) => t.trim()).filter((t) => t.length >= 1)));
+		if (terms.length === 0) return segment;
+		patternStr = terms.map(escapeRegExp).join("|");
+	}
+	try {
+		const re = new RegExp(`(${patternStr})`, "gi");
+		const pieces = segment.split(re);
+		if (pieces.length <= 1) return segment;
+		return pieces.map((piece, i) => {
+			if (!piece) return null;
+			if (i % 2 === 1) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("mark", {
+				className: "bg-amber-200/85 dark:bg-amber-500/35 text-inherit rounded px-0.5",
+				children: piece
+			}, `${keyPrefix}-m-${i}`);
+			return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: piece }, `${keyPrefix}-t-${i}`);
+		});
+	} catch {
+		return segment;
+	}
+}
+function normalizeSearchableStudyText(raw) {
+	return String(raw ?? "").replace(/([⇌→])\[([^\]]*)\]/g, (_full, arrow, inner) => {
+		const cleaned = inner.replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+		return cleaned ? `${arrow} ${cleaned}` : arrow;
+	}).replace(/\s+/g, " ").trim().toLowerCase();
+}
+var FormattedStudyText = ({ text, className = "", highlightQuery = "" }) => {
 	const safeText = String(text ?? "");
 	if (!safeText) return null;
-	const parts = safeText.split(ARROW_TOKEN_RE);
+	const parts = safeText.split(ARROW_TOKEN_RE$1);
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 		className: `whitespace-pre-wrap break-words ${className}`,
 		children: parts.map((part, idx) => {
 			if (!part) return null;
-			const match = part.match(ARROW_PARSE_RE);
-			if (!match) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: part }, idx);
+			const match = part.match(ARROW_PARSE_RE$1);
+			if (!match) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: renderHighlightedSegment(part, highlightQuery, `seg-${idx}`) }, idx);
 			const arrow = match[1];
 			const inner = match[2];
 			const pipeIdx = inner.indexOf("|");
 			const above = (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).trim();
 			const below = (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : "").trim();
-			if (!above && !below) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: arrow }, idx);
+			if (!above && !below) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(import_react.Fragment, { children: renderHighlightedSegment(arrow, highlightQuery, `arr-${idx}`) }, idx);
 			return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 				className: "inline-flex flex-col items-center justify-center align-middle mx-1 px-0.5 leading-none",
 				children: [
 					above ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-[0.72em] font-medium leading-[1.1] whitespace-nowrap",
-						children: above
+						children: renderHighlightedSegment(above, highlightQuery, `ab-${idx}`)
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-[0.55em] leading-[0.8] opacity-0 select-none",
 						"aria-hidden": "true",
@@ -82336,7 +82903,7 @@ var FormattedStudyText = ({ text, className = "" }) => {
 					}),
 					below ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-[0.72em] font-medium leading-[1.1] whitespace-nowrap",
-						children: below
+						children: renderHighlightedSegment(below, highlightQuery, `bl-${idx}`)
 					}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 						className: "text-[0.55em] leading-[0.8] opacity-0 select-none",
 						"aria-hidden": "true",
@@ -82778,8 +83345,13 @@ var InputAssistProvider = ({ children }) => {
 	const handleInsertToken = (0, import_react.useCallback)((token) => {
 		const field = activeFieldRef.current;
 		if (!field) return;
+		if (field.insertToken) {
+			field.insertToken(token);
+			return;
+		}
 		const currentVal = field.getValue() || "";
-		const el = field.getElement();
+		const rawEl = field.getElement();
+		const el = rawEl && "selectionStart" in rawEl ? rawEl : null;
 		const selStart = el && typeof el.selectionStart === "number" && document.activeElement === el ? el.selectionStart : field.selectionRef.current.start ?? currentVal.length;
 		const selEnd = el && typeof el.selectionEnd === "number" && document.activeElement === el ? el.selectionEnd : field.selectionRef.current.end ?? selStart;
 		const safeStart = Math.max(0, Math.min(currentVal.length, selStart));
@@ -82795,7 +83367,7 @@ var InputAssistProvider = ({ children }) => {
 			const targetEl = field.getElement();
 			if (targetEl) {
 				targetEl.focus({ preventScroll: true });
-				try {
+				if ("setSelectionRange" in targetEl) try {
 					targetEl.setSelectionRange(nextCaret, nextCaret);
 				} catch {}
 			}
@@ -82804,8 +83376,13 @@ var InputAssistProvider = ({ children }) => {
 	const handleBackspace = (0, import_react.useCallback)(() => {
 		const field = activeFieldRef.current;
 		if (!field) return;
+		if (field.backspace) {
+			field.backspace();
+			return;
+		}
 		const currentVal = field.getValue() || "";
-		const el = field.getElement();
+		const rawEl = field.getElement();
+		const el = rawEl && "selectionStart" in rawEl ? rawEl : null;
 		const selStart = el && typeof el.selectionStart === "number" && document.activeElement === el ? el.selectionStart : field.selectionRef.current.start ?? currentVal.length;
 		const selEnd = el && typeof el.selectionEnd === "number" && document.activeElement === el ? el.selectionEnd : field.selectionRef.current.end ?? selStart;
 		const safeStart = Math.max(0, Math.min(currentVal.length, selStart));
@@ -82832,7 +83409,7 @@ var InputAssistProvider = ({ children }) => {
 			const targetEl = field.getElement();
 			if (targetEl) {
 				targetEl.focus({ preventScroll: true });
-				try {
+				if ("setSelectionRange" in targetEl) try {
 					targetEl.setSelectionRange(nextCaret, nextCaret);
 				} catch {}
 			}
@@ -84698,6 +85275,272 @@ var FocusOverlay = () => {
 		]
 	});
 };
+// src/components/FocusStreakGoalCard.tsx
+function formatDuration(mins, isBn) {
+	const safe = Math.max(0, Math.round(mins));
+	const h = Math.floor(safe / 60);
+	const m = safe % 60;
+	if (h === 0) return isBn ? `${m} মি.` : `${m}m`;
+	if (m === 0) return isBn ? `${h} ঘ.` : `${h}h`;
+	return isBn ? `${h} ঘ. ${m} মি.` : `${h}h ${m}m`;
+}
+function formatShortDay(isoDate, isBn) {
+	try {
+		return (/* @__PURE__ */ new Date(`${isoDate}T12:00:00Z`)).toLocaleDateString(isBn ? "bn-BD" : "en-US", { weekday: "short" });
+	} catch {
+		return isoDate.slice(5);
+	}
+}
+var FocusStreakGoalCard = ({ stats, isBn, onGoalUpdated, showFeedback, onStartPomodoro }) => {
+	const [editing, setEditing] = (0, import_react.useState)(false);
+	const [weeklyHoursInput, setWeeklyHoursInput] = (0, import_react.useState)(stats?.weeklyTargetHours ?? 15);
+	const [dailyMinsInput, setDailyMinsInput] = (0, import_react.useState)(stats?.dailyTargetMinutes ?? 60);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!stats || editing) return;
+		setWeeklyHoursInput(stats.weeklyTargetHours);
+		setDailyMinsInput(stats.dailyTargetMinutes);
+	}, [stats, editing]);
+	if (!stats) return null;
+	const todayPercent = stats.dailyTargetMinutes > 0 ? Math.min(100, Math.round(stats.todayFocusMinutes / stats.dailyTargetMinutes * 100)) : 0;
+	const handleSaveGoal = async (e) => {
+		e.preventDefault();
+		if (saving) return;
+		setSaving(true);
+		try {
+			const res = await apiFetch("/api/focus/weekly-goal", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					target_hours: weeklyHoursInput,
+					daily_target_minutes: dailyMinsInput
+				})
+			});
+			const out = await safeReadJson(res);
+			if (!res.ok) throw new Error(out.error || "Failed to update goal");
+			setEditing(false);
+			onGoalUpdated();
+			showFeedback(isBn ? "সাপ্তাহিক পড়াশোনার গোল ও দৈনিক টার্গেট আপডেট হয়েছে।" : "Weekly and daily study goals updated.");
+		} catch (err) {
+			showFeedback(err.message || (isBn ? "গোল সংরক্ষণ করা যায়নি।" : "Could not save study goal."), "error");
+		} finally {
+			setSaving(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4",
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-start sm:items-center gap-2.5 min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { className: "w-5 h-5" })
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-base font-semibold text-slate-900 dark:text-slate-100 leading-snug",
+							children: isBn ? "পমোডোরো ফোকাস স্ট্রিক ও সাপ্তাহিক গোল" : "Pomodoro Focus Streak & Weekly Goal"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-slate-500 dark:text-slate-400",
+							children: isBn ? `১ পমোডোরো = ~${stats.pomodoroUnitMins} মিনিট · দৈনিক লক্ষ্য ${stats.dailyTargetMinutes} মিনিট` : `1 Pomodoro = ~${stats.pomodoroUnitMins}m · Daily target ${stats.dailyTargetMinutes}m`
+						})]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center gap-2 shrink-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: () => setEditing((v) => !v),
+						className: "min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer",
+						children: [editing ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: editing ? isBn ? "বাতিল" : "Cancel" : isBn ? "গোল সেট করুন" : "Edit Goal" })]
+					}), onStartPomodoro && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						onClick: onStartPomodoro,
+						className: "min-h-[38px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "পমোডোরো শুরু" : "Start Pomodoro" })]
+					})]
+				})]
+			}),
+			editing && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+				onSubmit: handleSaveGoal,
+				className: "rounded-xl border border-teal-200 dark:border-teal-900/70 bg-teal-50/50 dark:bg-teal-950/30 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							className: "text-xs font-medium text-slate-700 dark:text-slate-200 block",
+							children: isBn ? "সাপ্তাহিক লক্ষ্য (ঘণ্টা)" : "Weekly Target (Hours)"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "number",
+							min: 1,
+							max: 140,
+							value: weeklyHoursInput,
+							onChange: (e) => setWeeklyHoursInput(Number(e.target.value)),
+							className: "w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+							className: "text-xs font-medium text-slate-700 dark:text-slate-200 block",
+							children: isBn ? "দৈনিক লক্ষ্য (মিনিট)" : "Daily Target (Minutes)"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "number",
+							min: 10,
+							max: 600,
+							step: 5,
+							value: dailyMinsInput,
+							onChange: (e) => setDailyMinsInput(Number(e.target.value)),
+							className: "w-full min-h-[40px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "submit",
+						disabled: saving,
+						className: "min-h-[40px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50",
+						children: saving ? isBn ? "সংরক্ষণ হচ্ছে..." : "Saving..." : isBn ? "গোল সংরক্ষণ করুন" : "Save Goal"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "grid grid-cols-1 sm:grid-cols-3 gap-3.5",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-1",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between text-xs text-slate-500 dark:text-slate-400",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "ফোকাস স্ট্রিক" : "Focus Streak" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Flame, { className: "w-4 h-4 text-amber-500" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+								className: "text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100",
+								children: [
+									stats.focusStreakDays,
+									" ",
+									isBn ? "দিন" : "days"
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] font-mono tabular-nums text-slate-500",
+								children: isBn ? `সর্বোচ্চ স্ট্রিক: ${stats.longestFocusStreak} দিন` : `Best streak: ${stats.longestFocusStreak}d`
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-1.5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between text-xs text-slate-500 dark:text-slate-400",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "আজকের পমোডোরো" : "Today's Pomodoros" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Timer, { className: "w-4 h-4 text-teal-600 dark:text-teal-400" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-baseline justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-2xl font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100",
+									children: stats.todayPomodoros
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-mono tabular-nums text-slate-500",
+									children: [
+										stats.todayFocusMinutes,
+										"/",
+										stats.dailyTargetMinutes,
+										" ",
+										isBn ? "মি." : "m",
+										" (",
+										todayPercent,
+										"%)"
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("progress", {
+								value: todayPercent,
+								max: 100,
+								className: "w-full h-1.5 rounded-full overflow-hidden block accent-teal-600"
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-1.5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between text-xs text-slate-500 dark:text-slate-400",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সাপ্তাহিক পড়াশোনার গোল" : "Weekly Study Goal" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Target, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-baseline justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-lg sm:text-xl font-bold font-mono tabular-nums text-teal-600 dark:text-teal-400",
+									children: formatDuration(stats.weeklyFocusMinutes, isBn)
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+									className: "text-xs font-mono tabular-nums text-slate-500",
+									children: [
+										"/ ",
+										stats.weeklyTargetHours,
+										" ",
+										isBn ? "ঘ." : "h",
+										" (",
+										stats.weeklyProgressPercent,
+										"%)"
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("progress", {
+								value: stats.weeklyProgressPercent,
+								max: 100,
+								className: "w-full h-1.5 rounded-full overflow-hidden block accent-emerald-600"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] font-mono tabular-nums text-slate-500",
+								children: isBn ? `গত ৭ দিনে ${stats.weeklyPomodoros} পমোডোরো · ${stats.weeklySessionsCount} সেশন` : `${stats.weeklyPomodoros} pomodoros · ${stats.weeklySessionsCount} sessions (7d)`
+							})
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "space-y-2 pt-1",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center justify-between text-xs text-slate-500 dark:text-slate-400",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "গত ৭ দিনের ফোকাস ধারাবাহিকতা" : "Last 7 Days Focus Consistency" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: "font-mono tabular-nums",
+						children: [
+							stats.weeklyDays.filter((d) => d.metDailyGoal).length,
+							"/7 ",
+							isBn ? "দিন লক্ষ্য পূরণ" : "goals met"
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "grid grid-cols-7 gap-1.5 sm:gap-2",
+					children: stats.weeklyDays.map((day) => {
+						const hasAny = day.focusMinutes > 0;
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							title: `${day.date}: ${day.focusMinutes}m (${day.pomodoros} pomodoros)`,
+							className: `rounded-xl border p-2 text-center space-y-1 transition-colors ${day.metDailyGoal ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200" : hasAny ? "border-teal-200 dark:border-teal-900 bg-teal-50/50 dark:bg-teal-950/20 text-teal-800 dark:text-teal-200" : "border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 text-slate-400"}`,
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[10px] font-medium truncate",
+									children: formatShortDay(day.date, isBn)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "flex items-center justify-center min-h-[20px]",
+									children: day.metDailyGoal ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 text-emerald-600 dark:text-emerald-400" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-xs font-mono tabular-nums font-bold",
+										children: hasAny ? `${day.pomodoros}🍅` : "—"
+									})
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[10px] font-mono tabular-nums",
+									children: day.focusMinutes > 0 ? `${day.focusMinutes}m` : "0m"
+								})
+							]
+						}, day.date);
+					})
+				})]
+			})
+		]
+	});
+};
 // src/views/HomeView.tsx
 var HomeView = () => {
 	const { language, t, setActiveTab, startFocusSession, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
@@ -84942,6 +85785,21 @@ var HomeView = () => {
 					})]
 				})]
 			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FocusStreakGoalCard, {
+				stats: data?.focusGoal,
+				isBn,
+				onGoalUpdated: bumpDataVersion,
+				showFeedback: showActionFeedback,
+				onStartPomodoro: () => startFocusSession({
+					taskId: nextTask?.id ?? null,
+					subjectId: nextTask?.subject_id ?? null,
+					topicId: nextTask?.topic_id ?? null,
+					taskTitle: nextTask?.title ?? (isBn ? "পমোডোরো ফোকাস সেশন" : "Pomodoro Focus Session"),
+					subjectName: nextTask?.subject_name ?? "",
+					topicName: nextTask?.topic_name ?? "",
+					plannedMinutes: nextTask?.estimated_minutes ?? void 0
+				})
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "grid grid-cols-1 lg:grid-cols-2 gap-5",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -85164,118 +86022,642 @@ var HomeView = () => {
 	});
 };
 // src/components/AssistiveInput.tsx
-var AssistiveInput = ({ value, onChange, onValueChange, disableMath = false, assistLabel, wrapperClassName = "", className = "", onSelect, onKeyUp, onClick, ...rest }) => {
+var ARROW_TOKEN_RE = /((?:⇌|→)\[[^\]]*\])/g;
+var ARROW_PARSE_RE = /^([⇌→])\[([^\]]*)\]$/;
+function parseArrowToken(token) {
+	const m = token.match(ARROW_PARSE_RE);
+	if (!m) return null;
+	const arrow = m[1] === "→" ? "→" : "⇌";
+	const inner = m[2];
+	const pipeIdx = inner.indexOf("|");
+	return {
+		arrow,
+		above: (pipeIdx >= 0 ? inner.slice(0, pipeIdx) : inner).trim(),
+		below: (pipeIdx >= 0 ? inner.slice(pipeIdx + 1) : "").trim()
+	};
+}
+function buildArrowTokenStr(arrow, aboveRaw, belowRaw) {
+	const above = aboveRaw.trim().replace(/[\[\]|]/g, "");
+	const below = belowRaw.trim().replace(/[\[\]|]/g, "");
+	if (!above && !below) return arrow;
+	if (above && !below) return `${arrow}[${above}]`;
+	return `${arrow}[${above}|${below}]`;
+}
+function populateArrowWidget(el, token, isBn) {
+	const parsed = parseArrowToken(token);
+	if (!parsed || !parsed.above && !parsed.below) return false;
+	el.setAttribute("contenteditable", "false");
+	el.dataset.arrowToken = buildArrowTokenStr(parsed.arrow, parsed.above, parsed.below);
+	el.className = "inline-flex flex-col items-center justify-center align-middle mx-1 px-1.5 py-0.5 rounded-md bg-teal-50/90 dark:bg-teal-950/60 border border-teal-300/80 dark:border-teal-700/80 text-teal-950 dark:text-teal-100 leading-none select-none cursor-pointer hover:border-teal-500 transition-colors";
+	el.title = isBn ? "ট্যাপ করে উপরে/নিচে এডিট করুন" : "Tap to edit above/below text";
+	el.innerHTML = "";
+	const topSpan = document.createElement("span");
+	if (parsed.above) {
+		topSpan.className = "text-[0.68em] font-medium leading-[1.1] whitespace-nowrap";
+		topSpan.textContent = parsed.above;
+	} else {
+		topSpan.className = "text-[0.52em] leading-[0.75] opacity-0 select-none";
+		topSpan.setAttribute("aria-hidden", "true");
+		topSpan.textContent = "·";
+	}
+	const arrowSpan = document.createElement("span");
+	arrowSpan.className = "text-[1.06em] leading-[0.85] font-normal";
+	arrowSpan.textContent = parsed.arrow;
+	const bottomSpan = document.createElement("span");
+	if (parsed.below) {
+		bottomSpan.className = "text-[0.68em] font-medium leading-[1.1] whitespace-nowrap";
+		bottomSpan.textContent = parsed.below;
+	} else {
+		bottomSpan.className = "text-[0.52em] leading-[0.75] opacity-0 select-none";
+		bottomSpan.setAttribute("aria-hidden", "true");
+		bottomSpan.textContent = "·";
+	}
+	el.appendChild(topSpan);
+	el.appendChild(arrowSpan);
+	el.appendChild(bottomSpan);
+	return true;
+}
+function createArrowWidget(token, isBn) {
+	const el = document.createElement("span");
+	if (!populateArrowWidget(el, token, isBn)) return null;
+	return el;
+}
+function appendLineSegments(container, text, isBn) {
+	const parts = text.split(ARROW_TOKEN_RE);
+	for (const part of parts) {
+		if (!part) continue;
+		if (ARROW_PARSE_RE.test(part)) {
+			const widget = createArrowWidget(part, isBn);
+			if (widget) {
+				container.appendChild(widget);
+				continue;
+			}
+		}
+		container.appendChild(document.createTextNode(part));
+	}
+}
+function renderValueToEditor(root, value, multiline, isBn) {
+	root.innerHTML = "";
+	if (!value) return;
+	if (!multiline) {
+		const cleanSingle = value.replace(/\r?\n/g, " ");
+		if (cleanSingle) appendLineSegments(root, cleanSingle, isBn);
+		return;
+	}
+	const lines = value.replace(/\r\n/g, "\n").split("\n");
+	for (const line of lines) {
+		const lineDiv = document.createElement("div");
+		if (!line) lineDiv.appendChild(document.createElement("br"));
+		else appendLineSegments(lineDiv, line, isBn);
+		root.appendChild(lineDiv);
+	}
+}
+function serializeInlineNode(node) {
+	if (node.nodeType === Node.TEXT_NODE) return (node.textContent || "").replace(/\u200B/g, "");
+	if (node.nodeType !== Node.ELEMENT_NODE) return "";
+	const el = node;
+	if (el.dataset.arrowToken) return el.dataset.arrowToken;
+	if (el.tagName === "BR") return "\n";
+	let out = "";
+	for (const child of Array.from(el.childNodes)) out += serializeInlineNode(child);
+	return out;
+}
+function serializeEditorToString(root, multiline) {
+	if (!multiline) return serializeInlineNode(root).replace(/\r?\n/g, " ");
+	const lines = [];
+	let currentLine = "";
+	let hasCurrent = false;
+	for (const child of Array.from(root.childNodes)) if (child.nodeType === Node.ELEMENT_NODE && [
+		"DIV",
+		"P",
+		"LI"
+	].includes(child.tagName)) {
+		if (hasCurrent || currentLine.length > 0) {
+			lines.push(currentLine);
+			currentLine = "";
+			hasCurrent = false;
+		}
+		let blockStr = "";
+		for (const grand of Array.from(child.childNodes)) blockStr += serializeInlineNode(grand);
+		if (blockStr.endsWith("\n")) blockStr = blockStr.slice(0, -1);
+		lines.push(blockStr);
+	} else if (child.nodeType === Node.ELEMENT_NODE && child.tagName === "BR") {
+		if (lines.length === 0 && !hasCurrent && child === root.lastChild) continue;
+		lines.push(currentLine);
+		currentLine = "";
+		hasCurrent = false;
+	} else {
+		currentLine += serializeInlineNode(child);
+		hasCurrent = true;
+	}
+	if (hasCurrent || currentLine.length > 0) lines.push(currentLine);
+	return lines.join("\n");
+}
+function findAdjacentArrowWidget(range, direction) {
+	if (!range.collapsed) return null;
+	const container = range.startContainer;
+	const offset = range.startOffset;
+	const getArrowSpan = (node) => {
+		if (!node || node.nodeType !== Node.ELEMENT_NODE) return null;
+		const el = node;
+		return el.dataset.arrowToken ? el : null;
+	};
+	if (container.nodeType === Node.TEXT_NODE) {
+		const len = container.textContent?.length ?? 0;
+		if (direction === "backward" && offset === 0) return getArrowSpan(container.previousSibling);
+		if (direction === "forward" && offset === len) return getArrowSpan(container.nextSibling);
+		return null;
+	}
+	if (container.nodeType === Node.ELEMENT_NODE) {
+		const el = container;
+		if (direction === "backward" && offset > 0) return getArrowSpan(el.childNodes[offset - 1] || null);
+		if (direction === "forward" && offset < el.childNodes.length) return getArrowSpan(el.childNodes[offset] || null);
+	}
+	return null;
+}
+function createEndOfEditorRange(root) {
+	const range = document.createRange();
+	const last = root.lastChild;
+	if (last && last.nodeType === Node.ELEMENT_NODE && ["DIV", "P"].includes(last.tagName)) {
+		const lastBlock = last;
+		if (lastBlock.childNodes.length === 1 && lastBlock.firstChild?.nodeType === Node.ELEMENT_NODE && lastBlock.firstChild.tagName === "BR") range.setStartBefore(lastBlock.firstChild);
+		else {
+			range.selectNodeContents(lastBlock);
+			range.collapse(false);
+		}
+	} else {
+		range.selectNodeContents(root);
+		range.collapse(false);
+	}
+	return range;
+}
+function getRowsMinHeightClass(rows) {
+	if (!rows) return "min-h-[92px]";
+	if (rows <= 1) return "min-h-[42px]";
+	if (rows === 2) return "min-h-[68px]";
+	if (rows === 3) return "min-h-[92px]";
+	if (rows === 4) return "min-h-[116px]";
+	return "min-h-[140px]";
+}
+var RichChemEditable = ({ value, onEmitValue, multiline, rows, placeholder = "", disabled = false, readOnly = false, required = false, autoFocus = false, id, ariaLabel, assistLabel, className = "", wrapperClassName = "", onFocus, onBlur, onKeyDown, onKeyUp, onClick }) => {
 	const { language } = useApp();
 	const isBn = language === "bn";
 	const assist = useInputAssist();
 	const fieldId = (0, import_react.useId)();
-	const inputRef = (0, import_react.useRef)(null);
-	const valStr = value !== void 0 && value !== null ? String(value) : "";
-	const valueRef = (0, import_react.useRef)(valStr);
-	valueRef.current = valStr;
+	const editorRef = (0, import_react.useRef)(null);
+	const valueRef = (0, import_react.useRef)(value);
+	valueRef.current = value;
+	const lastEmittedRef = (0, import_react.useRef)(null);
+	const isComposingRef = (0, import_react.useRef)(false);
+	const savedRangeRef = (0, import_react.useRef)(null);
 	const selectionRef = (0, import_react.useRef)({
-		start: valStr.length,
-		end: valStr.length
+		start: value.length,
+		end: value.length
 	});
-	const emitValue = (0, import_react.useCallback)((next) => {
-		if (onValueChange) {
-			onValueChange(next);
+	const [editingArrow, setEditingArrow] = (0, import_react.useState)(null);
+	const saveCurrentRange = (0, import_react.useCallback)(() => {
+		const root = editorRef.current;
+		if (!root) return;
+		const sel = window.getSelection();
+		if (!sel || sel.rangeCount === 0) return;
+		const r = sel.getRangeAt(0);
+		if (root.contains(r.commonAncestorContainer)) savedRangeRef.current = r.cloneRange();
+	}, []);
+	const restoreOrEndRange = (0, import_react.useCallback)(() => {
+		const root = editorRef.current;
+		if (!root) return null;
+		const sel = window.getSelection();
+		if (sel && sel.rangeCount > 0) {
+			const current = sel.getRangeAt(0);
+			if (root.contains(current.commonAncestorContainer)) return current;
+		}
+		const saved = savedRangeRef.current;
+		if (saved && root.contains(saved.commonAncestorContainer)) return saved.cloneRange();
+		return createEndOfEditorRange(root);
+	}, []);
+	const syncDomValue = (0, import_react.useCallback)((normalizeEmptyDom = false) => {
+		const root = editorRef.current;
+		if (!root) return;
+		const next = serializeEditorToString(root, multiline);
+		if (normalizeEmptyDom && next === "" && root.innerHTML !== "" && !isComposingRef.current) root.innerHTML = "";
+		lastEmittedRef.current = next;
+		valueRef.current = next;
+		selectionRef.current = {
+			start: next.length,
+			end: next.length
+		};
+		onEmitValue(next);
+	}, [multiline, onEmitValue]);
+	(0, import_react.useEffect)(() => {
+		const root = editorRef.current;
+		if (!root) return;
+		if (isComposingRef.current) return;
+		if (lastEmittedRef.current === value) {
+			if (serializeEditorToString(root, multiline) === value) {
+				if (value === "" && root.innerHTML !== "") root.innerHTML = "";
+				return;
+			}
+		}
+		renderValueToEditor(root, value, multiline, isBn);
+		lastEmittedRef.current = value;
+		savedRangeRef.current = null;
+	}, [
+		value,
+		multiline,
+		isBn
+	]);
+	(0, import_react.useEffect)(() => {
+		if (autoFocus && editorRef.current) editorRef.current.focus();
+	}, [autoFocus]);
+	(0, import_react.useEffect)(() => {
+		const handleSelectionChange = () => {
+			saveCurrentRange();
+		};
+		document.addEventListener("selectionchange", handleSelectionChange);
+		return () => document.removeEventListener("selectionchange", handleSelectionChange);
+	}, [saveCurrentRange]);
+	const insertTokenIntoEditor = (0, import_react.useCallback)((token) => {
+		const root = editorRef.current;
+		if (!root || disabled || readOnly) return;
+		root.focus({ preventScroll: true });
+		const range = restoreOrEndRange();
+		if (!range) return;
+		if (!range.collapsed) range.deleteContents();
+		const parts = (multiline ? token.replace(/\r\n/g, "\n") : token.replace(/\r?\n/g, " ")).split(ARROW_TOKEN_RE);
+		let lastInserted = null;
+		for (const part of parts) {
+			if (!part) continue;
+			if (ARROW_PARSE_RE.test(part)) {
+				const widget = createArrowWidget(part, isBn);
+				if (widget) {
+					range.insertNode(widget);
+					range.setStartAfter(widget);
+					range.collapse(true);
+					lastInserted = widget;
+					continue;
+				}
+			}
+			if (multiline && part.includes("\n")) {
+				const lines = part.split("\n");
+				for (let i = 0; i < lines.length; i++) {
+					if (i > 0) {
+						const br = document.createElement("br");
+						range.insertNode(br);
+						range.setStartAfter(br);
+						range.collapse(true);
+						lastInserted = br;
+					}
+					if (lines[i]) {
+						const tn = document.createTextNode(lines[i]);
+						range.insertNode(tn);
+						range.setStartAfter(tn);
+						range.collapse(true);
+						lastInserted = tn;
+					}
+				}
+			} else {
+				const tn = document.createTextNode(part);
+				range.insertNode(tn);
+				range.setStartAfter(tn);
+				range.collapse(true);
+				lastInserted = tn;
+			}
+		}
+		if (lastInserted) {
+			const sel = window.getSelection();
+			if (sel) {
+				sel.removeAllRanges();
+				sel.addRange(range);
+			}
+			savedRangeRef.current = range.cloneRange();
+		}
+		syncDomValue(true);
+	}, [
+		disabled,
+		isBn,
+		multiline,
+		readOnly,
+		restoreOrEndRange,
+		syncDomValue
+	]);
+	const backspaceInEditor = (0, import_react.useCallback)(() => {
+		const root = editorRef.current;
+		if (!root || disabled || readOnly) return;
+		root.focus({ preventScroll: true });
+		const range = restoreOrEndRange();
+		if (!range) return;
+		const sel = window.getSelection();
+		if (sel) {
+			sel.removeAllRanges();
+			sel.addRange(range);
+		}
+		if (!range.collapsed) {
+			range.deleteContents();
+			savedRangeRef.current = range.cloneRange();
+			syncDomValue(true);
 			return;
 		}
-		if (onChange) onChange({
-			target: {
-				value: next,
-				name: rest.name || ""
-			},
-			currentTarget: {
-				value: next,
-				name: rest.name || ""
+		const adjWidget = findAdjacentArrowWidget(range, "backward");
+		if (adjWidget) {
+			const parent = adjWidget.parentNode;
+			if (parent) {
+				const idx = Array.from(parent.childNodes).indexOf(adjWidget);
+				adjWidget.remove();
+				const nextRange = document.createRange();
+				nextRange.setStart(parent, Math.max(0, idx));
+				nextRange.collapse(true);
+				if (sel) {
+					sel.removeAllRanges();
+					sel.addRange(nextRange);
+				}
+				savedRangeRef.current = nextRange.cloneRange();
+				syncDomValue(true);
+				return;
 			}
-		});
+		}
+		try {
+			document.execCommand("delete");
+		} catch {
+			const cur = valueRef.current;
+			if (cur.length > 0) {
+				const chars = Array.from(cur);
+				chars.pop();
+				renderValueToEditor(root, chars.join(""), multiline, isBn);
+				const endR = createEndOfEditorRange(root);
+				if (sel) {
+					sel.removeAllRanges();
+					sel.addRange(endR);
+				}
+				savedRangeRef.current = endR.cloneRange();
+				syncDomValue(true);
+				return;
+			}
+		}
+		saveCurrentRange();
+		syncDomValue(true);
 	}, [
-		onChange,
-		onValueChange,
-		rest.name
+		disabled,
+		isBn,
+		multiline,
+		readOnly,
+		restoreOrEndRange,
+		saveCurrentRange,
+		syncDomValue
 	]);
 	const fieldDescriptor = {
 		fieldId,
-		label: assistLabel || rest.placeholder || "",
+		label: assistLabel || placeholder || "",
 		getValue: () => valueRef.current,
-		setValue: emitValue,
-		getElement: () => inputRef.current,
-		selectionRef
+		setValue: onEmitValue,
+		getElement: () => editorRef.current,
+		selectionRef,
+		insertToken: insertTokenIntoEditor,
+		backspace: backspaceInEditor
 	};
 	(0, import_react.useEffect)(() => {
 		assist?.updateActiveField(fieldDescriptor);
 	});
-	const syncSelection = () => {
-		const el = inputRef.current;
-		if (el && typeof el.selectionStart === "number") selectionRef.current = {
-			start: el.selectionStart ?? valueRef.current.length,
-			end: el.selectionEnd ?? valueRef.current.length
-		};
-	};
-	const paddingRightClass = !disableMath ? "pr-10" : "";
 	const isKeyboardTarget = assist?.activeFieldId === fieldId;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-		className: `w-full min-w-0 ${wrapperClassName}`,
-		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-			className: "relative w-full min-w-0 flex items-center",
-			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-				ref: inputRef,
-				...value !== void 0 ? { value } : {},
-				onChange: (e) => {
-					syncSelection();
-					onChange?.(e);
-					onValueChange?.(e.target.value);
-				},
-				onSelect: (e) => {
-					syncSelection();
-					onSelect?.(e);
-				},
-				onKeyUp: (e) => {
-					syncSelection();
-					onKeyUp?.(e);
-				},
-				onClick: (e) => {
-					syncSelection();
-					onClick?.(e);
-				},
-				className: `${className} ${paddingRightClass}`,
-				...rest
-			}), !disableMath && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center shrink-0",
-				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+	const handleEditorKeyDown = (e) => {
+		onKeyDown?.(e);
+		if (e.defaultPrevented) return;
+		if (!multiline && e.key === "Enter") {
+			e.preventDefault();
+			editorRef.current?.closest("form")?.requestSubmit();
+			return;
+		}
+		if ((e.key === "Backspace" || e.key === "Delete") && !isComposingRef.current) {
+			const sel = window.getSelection();
+			if (sel && sel.rangeCount > 0) {
+				const range = sel.getRangeAt(0);
+				const root = editorRef.current;
+				if (root && root.contains(range.commonAncestorContainer) && range.collapsed) {
+					const widget = findAdjacentArrowWidget(range, e.key === "Backspace" ? "backward" : "forward");
+					if (widget && widget.parentNode) {
+						e.preventDefault();
+						const parent = widget.parentNode;
+						const idx = Array.from(parent.childNodes).indexOf(widget);
+						widget.remove();
+						const nextRange = document.createRange();
+						nextRange.setStart(parent, Math.max(0, idx));
+						nextRange.collapse(true);
+						sel.removeAllRanges();
+						sel.addRange(nextRange);
+						savedRangeRef.current = nextRange.cloneRange();
+						syncDomValue(true);
+					}
+				}
+			}
+		}
+	};
+	const handleEditorClick = (e) => {
+		saveCurrentRange();
+		onClick?.(e);
+		const arrowEl = e.target?.closest("[data-arrow-token]");
+		if (arrowEl && editorRef.current?.contains(arrowEl) && !disabled && !readOnly) {
+			const parsed = parseArrowToken(arrowEl.dataset.arrowToken || "");
+			if (parsed) setEditingArrow({
+				element: arrowEl,
+				arrow: parsed.arrow,
+				above: parsed.above,
+				below: parsed.below
+			});
+		}
+	};
+	const handleApplyArrowEdit = () => {
+		if (!editingArrow) return;
+		const root = editorRef.current;
+		const { element, arrow, above, below } = editingArrow;
+		if (root && root.contains(element)) {
+			const nextToken = buildArrowTokenStr(arrow, above, below);
+			if (nextToken === "⇌" || nextToken === "→") {
+				const tn = document.createTextNode(nextToken);
+				element.replaceWith(tn);
+			} else populateArrowWidget(element, nextToken, isBn);
+			syncDomValue(true);
+		}
+		setEditingArrow(null);
+		root?.focus({ preventScroll: true });
+	};
+	const handleDeleteArrowWidget = () => {
+		if (!editingArrow) return;
+		const root = editorRef.current;
+		const { element } = editingArrow;
+		if (root && root.contains(element)) {
+			element.remove();
+			syncDomValue(true);
+		}
+		setEditingArrow(null);
+		root?.focus({ preventScroll: true });
+	};
+	const sizeClass = multiline ? `${getRowsMinHeightClass(rows)} py-2.5 leading-relaxed whitespace-pre-wrap break-words` : "py-2 pr-10 leading-normal whitespace-nowrap overflow-x-auto";
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: `w-full min-w-0 ${multiline ? "space-y-1.5" : ""} ${wrapperClassName}`,
+		children: [
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: `relative w-full min-w-0 ${multiline ? "" : "flex items-center"}`,
+				children: [
+					required && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+						type: "text",
+						tabIndex: -1,
+						"aria-hidden": "true",
+						required: true,
+						value,
+						onChange: () => {},
+						className: "sr-only pointer-events-none"
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						ref: editorRef,
+						id,
+						role: "textbox",
+						"aria-multiline": multiline,
+						"aria-label": ariaLabel || placeholder || assistLabel,
+						contentEditable: !disabled && !readOnly,
+						suppressContentEditableWarning: true,
+						"data-placeholder": placeholder,
+						onInput: () => {
+							if (isComposingRef.current) return;
+							saveCurrentRange();
+							syncDomValue(true);
+						},
+						onCompositionStart: () => {
+							isComposingRef.current = true;
+						},
+						onCompositionEnd: () => {
+							isComposingRef.current = false;
+							saveCurrentRange();
+							syncDomValue(true);
+						},
+						onPaste: (e) => {
+							e.preventDefault();
+							const text = e.clipboardData?.getData("text/plain") || "";
+							if (text) insertTokenIntoEditor(text);
+						},
+						onKeyDown: handleEditorKeyDown,
+						onKeyUp: (e) => {
+							saveCurrentRange();
+							onKeyUp?.(e);
+						},
+						onMouseUp: () => saveCurrentRange(),
+						onTouchEnd: () => saveCurrentRange(),
+						onClick: handleEditorClick,
+						onFocus: (e) => {
+							saveCurrentRange();
+							onFocus?.(e);
+						},
+						onBlur: (e) => {
+							saveCurrentRange();
+							syncDomValue(true);
+							onBlur?.(e);
+						},
+						className: `${className} ${sizeClass} empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 dark:empty:before:text-slate-500 empty:before:pointer-events-none empty:before:select-none focus:outline-none focus:ring-2 focus:ring-teal-500/30`
+					}),
+					!multiline && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center shrink-0",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							tabIndex: -1,
+							onMouseDown: (e) => e.preventDefault(),
+							onClick: () => {
+								saveCurrentRange();
+								assist?.toggleKeyboardFor(fieldDescriptor);
+								editorRef.current?.focus({ preventScroll: true });
+							},
+							title: isBn ? "গণিত ও রসায়ন কীবোর্ড" : "Math & Chemistry Keyboard",
+							"aria-label": isBn ? "গণিত ও রসায়ন কীবোর্ড" : "Math & Chemistry Keyboard",
+							className: `w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${isKeyboardTarget ? "bg-teal-600 text-white" : "text-slate-400 hover:text-teal-600 hover:bg-slate-200/70 dark:hover:bg-slate-800"}`,
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sigma, { className: "w-3.5 h-3.5" })
+						})
+					})
+				]
+			}),
+			editingArrow && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				onMouseDown: (e) => e.stopPropagation(),
+				className: "mt-1.5 rounded-xl border border-teal-300 dark:border-teal-800 bg-teal-50/90 dark:bg-teal-950/60 p-2.5 space-y-2 text-xs shadow-sm",
+				children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+							className: "font-semibold text-teal-800 dark:text-teal-200",
+							children: isBn ? "বিক্রিয়া তীর সম্পাদনা" : "Edit Reaction Arrow"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center gap-1",
+							children: [["⇌", "→"].map((sym) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setEditingArrow((prev) => prev ? {
+									...prev,
+									arrow: sym
+								} : prev),
+								className: `min-h-[26px] px-2 rounded-md border font-mono font-bold cursor-pointer ${editingArrow.arrow === sym ? "bg-teal-600 border-teal-600 text-white" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"}`,
+								children: sym
+							}, sym)), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => setEditingArrow(null),
+								"aria-label": isBn ? "বন্ধ করুন" : "Close",
+								className: "p-1 rounded-md text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
+							})]
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-1 sm:grid-cols-2 gap-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							value: editingArrow.above,
+							onChange: (e) => setEditingArrow((prev) => prev ? {
+								...prev,
+								above: e.target.value
+							} : prev),
+							placeholder: isBn ? "উপরে (যেমন: 450°C, Δ)" : "Above (e.g. 450°C, Δ)",
+							className: "w-full min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							value: editingArrow.below,
+							onChange: (e) => setEditingArrow((prev) => prev ? {
+								...prev,
+								below: e.target.value
+							} : prev),
+							placeholder: isBn ? "নিচে (যেমন: Fe, 200 atm)" : "Below (e.g. Fe, 200 atm)",
+							className: "w-full min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center justify-end gap-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: handleDeleteArrowWidget,
+							className: "min-h-[30px] px-2.5 rounded-lg border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-400 inline-flex items-center gap-1 cursor-pointer",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "মুছুন" : "Remove" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							type: "button",
+							onClick: handleApplyArrowEdit,
+							className: "min-h-[30px] px-3 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold inline-flex items-center gap-1 cursor-pointer",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3 h-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "আপডেট" : "Update" })]
+						})]
+					})
+				]
+			}),
+			multiline && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "flex items-center justify-end gap-1.5",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 					type: "button",
 					tabIndex: -1,
 					onMouseDown: (e) => e.preventDefault(),
 					onClick: () => {
-						syncSelection();
+						saveCurrentRange();
 						assist?.toggleKeyboardFor(fieldDescriptor);
-						inputRef.current?.focus();
+						editorRef.current?.focus({ preventScroll: true });
 					},
-					title: isBn ? "গণিত ও রসায়ন কীবোর্ড" : "Math & Chemistry Keyboard",
-					"aria-label": isBn ? "গণিত ও রসায়ন কীবোর্ড" : "Math & Chemistry Keyboard",
-					className: `w-8 h-8 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${isKeyboardTarget ? "bg-teal-600 text-white" : "text-slate-400 hover:text-teal-600 hover:bg-slate-200/70 dark:hover:bg-slate-800"}`,
-					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sigma, { className: "w-3.5 h-3.5" })
+					className: `min-h-[34px] px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${isKeyboardTarget ? "border-teal-600 bg-teal-600 text-white" : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600"}`,
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sigma, { className: "w-3.5 h-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "গণিত / রসায়ন" : "Math / Chem" })]
 				})
-			})]
-		})
+			})
+		]
 	});
 };
-var AssistiveTextarea = ({ value, onChange, onValueChange, disableMath = false, assistLabel, wrapperClassName = "", className = "", onSelect, onKeyUp, onClick, ...rest }) => {
-	const { language } = useApp();
-	const isBn = language === "bn";
-	const assist = useInputAssist();
-	const fieldId = (0, import_react.useId)();
-	const textareaRef = (0, import_react.useRef)(null);
+var AssistiveInput = ({ value, onChange, onValueChange, disableMath = false, assistLabel, wrapperClassName = "", className = "", onSelect, onKeyUp, onClick, onFocus, onBlur, onKeyDown, ...rest }) => {
 	const valStr = value !== void 0 && value !== null ? String(value) : "";
-	const valueRef = (0, import_react.useRef)(valStr);
-	valueRef.current = valStr;
-	const selectionRef = (0, import_react.useRef)({
-		start: valStr.length,
-		end: valStr.length
-	});
+	const isTextLike = !rest.type || rest.type === "text" || rest.type === "search";
 	const emitValue = (0, import_react.useCallback)((next) => {
 		if (onValueChange) {
 			onValueChange(next);
@@ -85296,67 +86678,113 @@ var AssistiveTextarea = ({ value, onChange, onValueChange, disableMath = false, 
 		onValueChange,
 		rest.name
 	]);
-	const fieldDescriptor = {
-		fieldId,
-		label: assistLabel || rest.placeholder || "",
-		getValue: () => valueRef.current,
-		setValue: emitValue,
-		getElement: () => textareaRef.current,
-		selectionRef
-	};
-	(0, import_react.useEffect)(() => {
-		assist?.updateActiveField(fieldDescriptor);
+	if (!disableMath && isTextLike) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RichChemEditable, {
+		value: valStr,
+		onEmitValue: emitValue,
+		multiline: false,
+		placeholder: rest.placeholder,
+		disabled: rest.disabled,
+		readOnly: rest.readOnly,
+		required: rest.required,
+		autoFocus: rest.autoFocus,
+		name: rest.name,
+		id: rest.id,
+		ariaLabel: rest["aria-label"],
+		assistLabel,
+		className,
+		wrapperClassName,
+		onFocus,
+		onBlur,
+		onKeyDown,
+		onKeyUp,
+		onClick
 	});
-	const syncSelection = () => {
-		const el = textareaRef.current;
-		if (el && typeof el.selectionStart === "number") selectionRef.current = {
-			start: el.selectionStart ?? valueRef.current.length,
-			end: el.selectionEnd ?? valueRef.current.length
-		};
-	};
-	const isKeyboardTarget = assist?.activeFieldId === fieldId;
-	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-		className: `w-full min-w-0 space-y-1.5 ${wrapperClassName}`,
-		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "relative w-full min-w-0",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
-				ref: textareaRef,
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: `w-full min-w-0 ${wrapperClassName}`,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "relative w-full min-w-0 flex items-center",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 				...value !== void 0 ? { value } : {},
 				onChange: (e) => {
-					syncSelection();
 					onChange?.(e);
 					onValueChange?.(e.target.value);
 				},
-				onSelect: (e) => {
-					syncSelection();
-					onSelect?.(e);
-				},
-				onKeyUp: (e) => {
-					syncSelection();
-					onKeyUp?.(e);
-				},
-				onClick: (e) => {
-					syncSelection();
-					onClick?.(e);
-				},
+				onSelect,
+				onKeyUp,
+				onClick,
+				onFocus,
+				onBlur,
+				onKeyDown,
 				className,
 				...rest
 			})
-		}), !disableMath && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-			className: "flex items-center justify-end gap-1.5",
-			children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-				type: "button",
-				tabIndex: -1,
-				onMouseDown: (e) => e.preventDefault(),
-				onClick: () => {
-					syncSelection();
-					assist?.toggleKeyboardFor(fieldDescriptor);
-					textareaRef.current?.focus();
+		})
+	});
+};
+var AssistiveTextarea = ({ value, onChange, onValueChange, disableMath = false, assistLabel, wrapperClassName = "", className = "", onSelect, onKeyUp, onClick, onFocus, onBlur, onKeyDown, ...rest }) => {
+	const valStr = value !== void 0 && value !== null ? String(value) : "";
+	const emitValue = (0, import_react.useCallback)((next) => {
+		if (onValueChange) {
+			onValueChange(next);
+			return;
+		}
+		if (onChange) onChange({
+			target: {
+				value: next,
+				name: rest.name || ""
+			},
+			currentTarget: {
+				value: next,
+				name: rest.name || ""
+			}
+		});
+	}, [
+		onChange,
+		onValueChange,
+		rest.name
+	]);
+	if (!disableMath) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RichChemEditable, {
+		value: valStr,
+		onEmitValue: emitValue,
+		multiline: true,
+		rows: rest.rows,
+		placeholder: rest.placeholder,
+		disabled: rest.disabled,
+		readOnly: rest.readOnly,
+		required: rest.required,
+		autoFocus: rest.autoFocus,
+		name: rest.name,
+		id: rest.id,
+		ariaLabel: rest["aria-label"],
+		assistLabel,
+		className,
+		wrapperClassName,
+		onFocus,
+		onBlur,
+		onKeyDown,
+		onKeyUp,
+		onClick
+	});
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: `w-full min-w-0 space-y-1.5 ${wrapperClassName}`,
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+			className: "relative w-full min-w-0",
+			children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+				...value !== void 0 ? { value } : {},
+				onChange: (e) => {
+					onChange?.(e);
+					onValueChange?.(e.target.value);
 				},
-				className: `min-h-[34px] px-2.5 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${isKeyboardTarget ? "border-teal-600 bg-teal-600 text-white" : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-teal-500 hover:text-teal-600"}`,
-				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sigma, { className: "w-3.5 h-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "গণিত / রসায়ন" : "Math / Chem" })]
+				onSelect,
+				onKeyUp,
+				onClick,
+				onFocus,
+				onBlur,
+				onKeyDown,
+				className,
+				...rest
 			})
-		})]
+		})
 	});
 };
 // src/views/PlannerView.tsx
@@ -88149,15 +89577,20 @@ var HSC_SYLLABUS_PRESET = [
 // src/components/AttachmentStrip.tsx
 var AttachmentStrip = ({ attachments, isBn, onOpenViewer }) => {
 	const [resolvedMap, setResolvedMap] = (0, import_react.useState)({});
+	const [resolvedDone, setResolvedDone] = (0, import_react.useState)(false);
 	(0, import_react.useEffect)(() => {
 		let cancelled = false;
+		setResolvedDone(false);
 		(async () => {
 			const next = {};
 			for (const att of attachments) if (att.kind === "image") {
 				const url = await resolveMediaUrl(att.url);
 				if (url) next[att.url] = url;
 			}
-			if (!cancelled) setResolvedMap(next);
+			if (!cancelled) {
+				setResolvedMap(next);
+				setResolvedDone(true);
+			}
 		})();
 		return () => {
 			cancelled = true;
@@ -88171,21 +89604,29 @@ var AttachmentStrip = ({ attachments, isBn, onOpenViewer }) => {
 			children: attachments.map((att, idx) => {
 				if (att.kind === "image") {
 					const imgSrc = resolvedMap[att.url] || (att.url.startsWith("idb://") ? "" : att.url);
+					const isMissingLocal = resolvedDone && !imgSrc && att.url.startsWith("idb://");
 					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 						type: "button",
 						onClick: () => onOpenViewer(idx),
 						className: "group relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 w-24 h-24 sm:w-28 sm:h-28 shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-teal-500",
-						title: att.name,
+						title: isMissingLocal ? isBn ? `${att.name} (অন্য ডিভাইস/অ্যাপের লোকালে সংরক্ষিত)` : `${att.name} (Stored locally on another device/browser)` : att.name,
 						children: [imgSrc ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 							src: imgSrc,
 							alt: att.name,
 							className: "w-full h-full object-cover group-hover:scale-105 transition-transform duration-150"
 						}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "w-full h-full flex flex-col items-center justify-center text-[10px] text-slate-400 p-1",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Image$1, { className: "w-5 h-5 mb-1 text-teal-600" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-								className: "truncate max-w-full",
-								children: att.name
-							})]
+							className: "w-full h-full flex flex-col items-center justify-center text-[10px] text-slate-400 p-1.5 text-center gap-0.5",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Image$1, { className: "w-5 h-5 text-teal-600 shrink-0" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "truncate max-w-full",
+									children: att.name
+								}),
+								isMissingLocal && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[9px] leading-tight text-amber-600 dark:text-amber-400 font-medium",
+									children: isBn ? "লোকাল ফাইল" : "Local only"
+								})
+							]
 						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 							className: "absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-medium inline-flex items-center gap-1",
 							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { className: "w-3 h-3" })
@@ -116740,7 +118181,7 @@ async function ensureFakeWorkerReady() {
 		fakeWorkerLoaded = true;
 		return;
 	}
-	const workerMod = await __vitePreload(() => import("./pdf.worker.min-DF2d1PPr.js"), []);
+	const workerMod = await __vitePreload(() => import("./pdf.worker.min-CESM4lbx.js"), []);
 	if (!g.pdfjsWorker && workerMod?.WorkerMessageHandler) g.pdfjsWorker = workerMod;
 	fakeWorkerLoaded = true;
 }
@@ -117203,9 +118644,15 @@ var MediaViewerModal = ({ open, onClose, title, attachments, initialIndex = 0, i
 						openingNative,
 						onOpenNative: () => void handleDownloadOrOpen(true),
 						onDownload: () => void handleDownloadOrOpen(false)
-					}) : !src ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "text-slate-300 text-sm text-center p-6",
-						children: isBn ? "ফাইল লোড হচ্ছে অথবা এই ডিভাইসে সংরক্ষিত নেই।" : "Loading attachment or unavailable on this device."
+					}) : !src ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-2xl border border-slate-800 bg-slate-900 p-6 text-slate-300 text-sm text-center max-w-sm space-y-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "font-semibold text-white",
+							children: current.name
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs leading-relaxed text-slate-300",
+							children: current.url.startsWith("idb://") ? isBn ? "এই ফাইলটি আগে অন্য ব্রাউজার বা অ্যাপের লোকাল স্টোরেজে সেভ হয়েছিল (ফায়ারবেসে সিঙ্ক হয়নি)। যে ডিভাইস/অ্যাপ থেকে এটি সেভ করেছিলেন সেখান থেকে খুলতে পারবেন; নতুন ছবি আপলোড করলে তা সরাসরি ফায়ারবেসে সংরক্ষিত হবে।" : "This file was saved in local IndexedDB storage on another browser or device. Open it on that original device, or re-upload the image so it syncs via Firebase." : isBn ? "ফাইল লোড হচ্ছে অথবা এই ডিভাইসে সংরক্ষিত নেই।" : "Loading attachment or unavailable on this device."
+						})]
 					}) : current.kind === "image" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 						className: "max-w-full max-h-full overflow-auto flex items-center justify-center",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
@@ -117344,6 +118791,688 @@ var LinkActionButton = ({ url, isBn, customLabel }) => {
 		]
 	});
 };
+// src/components/academics/FormulaSheetsPanel.tsx
+var FormulaSheetsPanel = ({ tree, resources, allTopicsFlat, initialSubjectId = "", initialChapterId = "", isBn, bumpDataVersion, showActionFeedback, onOpenViewer }) => {
+	const [title, setTitle] = (0, import_react.useState)("");
+	const [contentText, setContentText] = (0, import_react.useState)("");
+	const [subjectId, setSubjectId] = (0, import_react.useState)(initialSubjectId);
+	const [chapterId, setChapterId] = (0, import_react.useState)(initialChapterId);
+	const [topicId, setTopicId] = (0, import_react.useState)("");
+	const [files, setFiles] = (0, import_react.useState)([]);
+	const [saving, setSaving] = (0, import_react.useState)(false);
+	const [formError, setFormError] = (0, import_react.useState)("");
+	const [filterSubjectId, setFilterSubjectId] = (0, import_react.useState)(initialSubjectId);
+	const [filterChapterId, setFilterChapterId] = (0, import_react.useState)(initialChapterId);
+	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
+	const [editingSheet, setEditingSheet] = (0, import_react.useState)(null);
+	const [savingEdit, setSavingEdit] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (initialSubjectId || initialChapterId) {
+			setSubjectId(initialSubjectId);
+			setChapterId(initialChapterId);
+			setTopicId("");
+			setFilterSubjectId(initialSubjectId);
+			setFilterChapterId(initialChapterId);
+		}
+	}, [initialSubjectId, initialChapterId]);
+	const allChaptersFlat = (0, import_react.useMemo)(() => tree.flatMap((s) => s.chapters.map((c) => ({
+		id: c.id,
+		name: c.name,
+		subjectId: s.id,
+		subjectName: s.name
+	}))), [tree]);
+	const formChapters = (0, import_react.useMemo)(() => allChaptersFlat.filter((c) => !subjectId || c.subjectId === Number(subjectId)), [allChaptersFlat, subjectId]);
+	const formTopics = (0, import_react.useMemo)(() => allTopicsFlat.filter((tp) => (!subjectId || tp.subjectId === Number(subjectId)) && (!chapterId || tp.chapterId === Number(chapterId))), [
+		allTopicsFlat,
+		subjectId,
+		chapterId
+	]);
+	const filterChapters = (0, import_react.useMemo)(() => allChaptersFlat.filter((c) => !filterSubjectId || filterSubjectId === "__unassigned__" || c.subjectId === Number(filterSubjectId)), [allChaptersFlat, filterSubjectId]);
+	const formulaSheets = (0, import_react.useMemo)(() => resources.filter((r) => r.resource_type === "formula_sheet" || r.resource_type === "formula"), [resources]);
+	const normalizedQuery = normalizeSearchableStudyText(searchQuery);
+	const filteredSheets = (0, import_react.useMemo)(() => {
+		const terms = normalizedQuery ? normalizedQuery.split(" ").filter(Boolean) : [];
+		return formulaSheets.filter((item) => {
+			if (filterSubjectId === "__unassigned__") {
+				if (item.subject_id) return false;
+			} else if (filterSubjectId && String(item.subject_id || "") !== filterSubjectId) return false;
+			if (filterChapterId === "__unassigned__") {
+				if (item.chapter_id) return false;
+			} else if (filterChapterId && String(item.chapter_id || "") !== filterChapterId) return false;
+			if (!normalizedQuery) return true;
+			const haystack = normalizeSearchableStudyText([
+				item.title,
+				item.content_text,
+				item.subject_name || "",
+				item.chapter_name || "",
+				item.topic_name || ""
+			].join(" "));
+			if (haystack.includes(normalizedQuery)) return true;
+			return terms.length > 1 && terms.every((t) => haystack.includes(t));
+		});
+	}, [
+		formulaSheets,
+		filterSubjectId,
+		filterChapterId,
+		normalizedQuery
+	]);
+	const groupedSheets = (0, import_react.useMemo)(() => {
+		const subjectMap = /* @__PURE__ */ new Map();
+		for (const sheet of filteredSheets) {
+			const sKey = sheet.subject_id ? String(sheet.subject_id) : "__none__";
+			const sName = sheet.subject_name || (isBn ? "সাধারণ / অনির্ধারিত বিষয়" : "General / Unassigned Subject");
+			if (!subjectMap.has(sKey)) subjectMap.set(sKey, {
+				key: sKey,
+				subjectName: sName,
+				chapters: /* @__PURE__ */ new Map()
+			});
+			const sGroup = subjectMap.get(sKey);
+			const cKey = sheet.chapter_id ? String(sheet.chapter_id) : "__none__";
+			const cName = sheet.chapter_name || (isBn ? "অনির্ধারিত অধ্যায়" : "General / Unassigned Chapter");
+			if (!sGroup.chapters.has(cKey)) sGroup.chapters.set(cKey, {
+				key: cKey,
+				chapterName: cName,
+				items: []
+			});
+			sGroup.chapters.get(cKey).items.push(sheet);
+		}
+		return Array.from(subjectMap.values());
+	}, [filteredSheets, isBn]);
+	const handleSelectFiles = (fileList) => {
+		if (!fileList || fileList.length === 0) return;
+		setFormError("");
+		const nextItems = [];
+		const oversized = [];
+		for (const file of Array.from(fileList)) {
+			if (file.size > 524288e3) {
+				oversized.push(`${file.name} (${formatFileSize(file.size)})`);
+				continue;
+			}
+			const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+			const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+			if (!isPdf && !isImg) continue;
+			nextItems.push({
+				id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+				file,
+				previewUrl: isImg ? URL.createObjectURL(file) : "",
+				kind: isPdf ? "pdf" : "image"
+			});
+		}
+		if (oversized.length > 0) {
+			const msg = isBn ? `সর্বোচ্চ ৫০০ MB পর্যন্ত ফাইল আপলোড করা যাবে (${oversized[0]})।` : `Max file size is 500 MB (${oversized[0]}).`;
+			setFormError(msg);
+			showActionFeedback(msg, "error");
+		}
+		if (nextItems.length > 0) setFiles((prev) => [...prev, ...nextItems]);
+	};
+	const removeFile = (id) => {
+		setFiles((prev) => {
+			const target = prev.find((p) => p.id === id);
+			if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+			return prev.filter((p) => p.id !== id);
+		});
+	};
+	const handleUploadSubmit = async (e) => {
+		e.preventDefault();
+		setFormError("");
+		const finalTitle = title.trim() || (files.length > 0 ? files[0].file.name.replace(/\.[^/.]+$/, "") : "");
+		if (!finalTitle) {
+			const msg = isBn ? "অনুগ্রহ করে শিটের শিরোনাম লিখুন বা অন্তত একটি ছবি/PDF নির্বাচন করুন।" : "Please enter a sheet title or attach an image/PDF.";
+			setFormError(msg);
+			showActionFeedback(msg, "error");
+			return;
+		}
+		setSaving(true);
+		try {
+			let urlOrPath = "";
+			if (files.length > 0) {
+				const imageCount = files.filter((f) => f.kind === "image").length;
+				const metadataOverhead = files.length * 220 + 250;
+				const perImageBudget = imageCount > 0 ? Math.floor(Math.max(0, 355e3 - metadataOverhead) / imageCount) : 0;
+				const uploaded = [];
+				for (let i = 0; i < files.length; i++) {
+					const item = files[i];
+					const fd = new FormData();
+					fd.append("file", item.file);
+					fd.append("maxInlineChars", String(item.kind === "image" ? perImageBudget : 0));
+					const up = await apiFetch("/api/upload", {
+						method: "POST",
+						body: fd
+					});
+					const uData = await safeReadJson(up);
+					if (!up.ok) throw new Error(uData.error || (isBn ? "ফাইল আপলোড ব্যর্থ হয়েছে।" : "File upload failed."));
+					uploaded.push({
+						id: `${Date.now()}_${i}`,
+						kind: item.kind,
+						name: item.file.name,
+						mimeType: item.file.type || (item.kind === "pdf" ? "application/pdf" : "image/jpeg"),
+						size: item.file.size,
+						url: uData.url
+					});
+				}
+				urlOrPath = serializeMediaAttachments(uploaded);
+			}
+			const res = await apiFetch("/api/resources", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					title: finalTitle,
+					resource_type: "formula_sheet",
+					url_or_path: urlOrPath,
+					content_text: contentText,
+					subject_id: subjectId ? Number(subjectId) : null,
+					chapter_id: chapterId ? Number(chapterId) : null,
+					topic_id: topicId ? Number(topicId) : null
+				})
+			});
+			if (!res.ok) {
+				const errData = await safeReadJson(res, {});
+				throw new Error(errData.error || (isBn ? "শিট সংরক্ষণ করা যায়নি।" : "Could not save sheet."));
+			}
+			files.forEach((f) => {
+				if (f.previewUrl) URL.revokeObjectURL(f.previewUrl);
+			});
+			setTitle("");
+			setContentText("");
+			setFiles([]);
+			bumpDataVersion();
+			showActionFeedback(isBn ? `ফর্মুলা শিট সংরক্ষিত হয়েছে: ${finalTitle}` : `Saved formula sheet: ${finalTitle}`);
+		} catch (err) {
+			const msg = err.message;
+			setFormError(msg);
+			showActionFeedback(msg, "error");
+		} finally {
+			setSaving(false);
+		}
+	};
+	const handleSaveEdit = async (e) => {
+		e.preventDefault();
+		if (!editingSheet || !editingSheet.title.trim() || savingEdit) return;
+		setSavingEdit(true);
+		try {
+			if (!(await apiFetch(`/api/resources/${editingSheet.id}`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					title: editingSheet.title.trim(),
+					content_text: editingSheet.content_text,
+					subject_id: editingSheet.subject_id ? Number(editingSheet.subject_id) : null,
+					chapter_id: editingSheet.chapter_id ? Number(editingSheet.chapter_id) : null,
+					topic_id: editingSheet.topic_id ? Number(editingSheet.topic_id) : null
+				})
+			})).ok) throw new Error("Update failed");
+			setEditingSheet(null);
+			bumpDataVersion();
+			showActionFeedback(isBn ? "ফর্মুলা শিট আপডেট হয়েছে।" : "Formula sheet updated.");
+		} catch {
+			showActionFeedback(isBn ? "আপডেট করা যায়নি।" : "Could not update sheet.", "error");
+		} finally {
+			setSavingEdit(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			onSubmit: handleUploadSubmit,
+			className: "min-w-0 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 h-fit",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaskConical, { className: "w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+						className: "text-base font-semibold",
+						children: isBn ? "সূত্র ও বিক্রিয়া ফর্মুলা শিট আপলোড" : "Upload Formula & Reaction Sheet"
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs text-slate-500 dark:text-slate-400",
+					children: isBn ? "আপনার হাতে লেখা সূত্রের ছবি, PDF শিট বা বিক্রিয়া নোট আপলোড করে অধ্যায়ভিত্তিক সাজিয়ে রাখুন।" : "Upload handwritten formula photos, PDF sheets, or typed reactions organized by chapter."
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
+					value: title,
+					onValueChange: setTitle,
+					placeholder: isBn ? "শিটের নাম (যেমন: জৈব রসায়ন বিক্রিয়া শিট)" : "Sheet title (e.g. Organic Reactions Sheet)",
+					className: "w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: subjectId,
+					onChange: (e) => {
+						setSubjectId(e.target.value);
+						setChapterId("");
+						setTopicId("");
+					},
+					className: "w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "",
+						children: isBn ? "বিষয় নির্বাচন (ঐচ্ছিক)" : "Select Subject (Optional)"
+					}), tree.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: String(s.id),
+						children: s.name
+					}, s.id))]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: chapterId,
+					onChange: (e) => {
+						const cid = e.target.value;
+						setChapterId(cid);
+						setTopicId("");
+						if (cid && !subjectId) {
+							const found = allChaptersFlat.find((c) => c.id === Number(cid));
+							if (found) setSubjectId(String(found.subjectId));
+						}
+					},
+					className: "w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "",
+						children: isBn ? "অধ্যায় নির্বাচন (ঐচ্ছিক)" : "Select Chapter (Optional)"
+					}), formChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: String(c.id),
+						children: !subjectId ? `${c.subjectName} — ${c.name}` : c.name
+					}, c.id))]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+					value: topicId,
+					onChange: (e) => {
+						const tid = e.target.value;
+						setTopicId(tid);
+						if (tid) {
+							const found = allTopicsFlat.find((tp) => tp.id === Number(tid));
+							if (found) {
+								setSubjectId(String(found.subjectId));
+								setChapterId(String(found.chapterId));
+							}
+						}
+					},
+					className: "w-full min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: "",
+						children: isBn ? "টপিক নির্বাচন (ঐচ্ছিক)" : "Select Topic (Optional)"
+					}), formTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+						value: String(tp.id),
+						children: !chapterId ? `${tp.chapterName} — ${tp.name}` : tp.name
+					}, tp.id))]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "space-y-2.5",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+						className: "w-full min-h-[48px] px-3 py-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 flex items-center justify-between gap-2 text-xs cursor-pointer",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "flex items-center gap-2 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Image$1, { className: "w-4 h-4 text-teal-600 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "truncate",
+									children: files.length > 0 ? isBn ? `${files.length}টি ফাইল নির্বাচিত — আরও যোগ করুন` : `${files.length} file(s) selected — add more` : isBn ? "ফর্মুলা / বিক্রিয়া শিটের ছবি বা PDF দিন" : "Upload Sheet Images or PDF (up to 500 MB)"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-[10px] font-mono text-slate-400 shrink-0",
+								children: "≤500MB"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+								type: "file",
+								multiple: true,
+								accept: "image/*,application/pdf,.pdf",
+								className: "hidden",
+								onChange: (e) => {
+									handleSelectFiles(e.target.files);
+									e.target.value = "";
+								}
+							})
+						]
+					}), files.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "flex flex-wrap gap-2",
+						children: files.map((item) => item.kind === "image" && item.previewUrl ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "relative w-20 h-20 rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
+								src: item.previewUrl,
+								alt: item.file.name,
+								className: "w-full h-full object-cover"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => removeFile(item.id),
+								"aria-label": "Remove file",
+								className: "absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-950/80 text-white flex items-center justify-center cursor-pointer",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3 h-3" })
+							})]
+						}, item.id) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "inline-flex items-center gap-2 min-h-[36px] px-2.5 py-1 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/70 dark:bg-teal-950/40 text-xs max-w-full",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileText, { className: "w-3.5 h-3.5 text-teal-600 shrink-0" }),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "truncate max-w-[140px]",
+									children: item.file.name
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[10px] font-mono opacity-75 shrink-0",
+									children: formatFileSize(item.file.size)
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => removeFile(item.id),
+									className: "text-slate-500 hover:text-rose-600 cursor-pointer shrink-0",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
+								})
+							]
+						}, item.id))
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveTextarea, {
+					rows: 3,
+					value: contentText,
+					onValueChange: setContentText,
+					placeholder: isBn ? "ঐচ্ছিক: গুরুত্বপূর্ণ সূত্র বা বিক্রিয়া লিখে রাখুন (গণিত/রসায়ন কীবোর্ড সহ)..." : "Optional: key formulas or reactions (supports Math/Chem symbols)...",
+					className: "w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
+				}),
+				formError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs text-rose-600 dark:text-rose-400",
+					children: formError
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "submit",
+					disabled: saving,
+					className: "w-full min-h-[44px] rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Plus, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: saving ? isBn ? "আপলোড হচ্ছে..." : "Uploading..." : isBn ? "ফর্মুলা শিট আপলোড করুন" : "Upload Formula Sheet" })]
+				})
+			]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "lg:col-span-2 min-w-0 space-y-4",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3 min-w-0",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2 min-w-0",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaskConical, { className: "w-4 h-4 text-teal-600 shrink-0" }),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+								className: "text-base font-semibold truncate",
+								children: isBn ? "সূত্র ও বিক্রিয়া ফর্মুলা শিট" : "Formula & Reaction Sheets"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-xs font-mono tabular-nums text-slate-400 shrink-0",
+								children: [
+									"(",
+									filteredSheets.length,
+									")"
+								]
+							})
+						]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex flex-wrap items-center gap-2 min-w-0",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								value: filterSubjectId,
+								onChange: (e) => {
+									setFilterSubjectId(e.target.value);
+									setFilterChapterId("");
+								},
+								className: "min-h-[38px] max-w-[180px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: isBn ? "সব বিষয়" : "All Subjects"
+									}),
+									tree.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: String(s.id),
+										children: s.name
+									}, s.id)),
+									formulaSheets.some((r) => !r.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "__unassigned__",
+										children: isBn ? "অনির্ধারিত" : "Unassigned"
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+								value: filterChapterId,
+								onChange: (e) => setFilterChapterId(e.target.value),
+								className: "min-h-[38px] max-w-[190px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "",
+										children: isBn ? "সব অধ্যায়" : "All Chapters"
+									}),
+									filterChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: String(c.id),
+										children: !filterSubjectId ? `${c.subjectName} — ${c.name}` : c.name
+									}, c.id)),
+									formulaSheets.some((r) => !r.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "__unassigned__",
+										children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
+									})
+								]
+							}),
+							(filterSubjectId || filterChapterId || searchQuery) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+								type: "button",
+								onClick: () => {
+									setFilterSubjectId("");
+									setFilterChapterId("");
+									setSearchQuery("");
+								},
+								className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer",
+								children: isBn ? "রিসেট" : "Reset"
+							})
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "relative",
+					children: [
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" }),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "text",
+							value: searchQuery,
+							onChange: (e) => setSearchQuery(e.target.value),
+							placeholder: isBn ? "শিটের নাম, সূত্র বা বিক্রিয়া দিয়ে খুঁজুন..." : "Search formula sheets by title, formula, or reaction...",
+							className: "w-full min-h-[40px] pl-9 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm"
+						}),
+						searchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setSearchQuery(""),
+							"aria-label": isBn ? "সার্চ মুছুন" : "Clear search",
+							className: "absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer",
+							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
+						})
+					]
+				})]
+			}), groupedSheets.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500",
+				children: isBn ? "এখনো কোনো সূত্র বা বিক্রিয়া ফর্মুলা শিট আপলোড করা হয়নি।" : "No formula or reaction sheets uploaded yet."
+			}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "space-y-4",
+				children: groupedSheets.map((sGroup) => {
+					const chapterGroups = Array.from(sGroup.chapters.values());
+					const totalCount = chapterGroups.reduce((acc, ch) => acc + ch.items.length, 0);
+					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800 pb-2.5",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center gap-2 min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { className: "w-2.5 h-2.5 rounded-full bg-teal-600 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+									className: "text-sm font-bold text-slate-900 dark:text-slate-100 truncate",
+									children: sGroup.subjectName
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "text-xs font-mono tabular-nums text-slate-500 shrink-0",
+								children: [
+									totalCount,
+									" ",
+									isBn ? "টি শিট" : "sheets"
+								]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+							className: "space-y-4",
+							children: chapterGroups.map((cGroup) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-2.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between text-xs text-slate-600 dark:text-slate-300",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-semibold",
+										children: cGroup.chapterName
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "font-mono tabular-nums text-slate-400",
+										children: [
+											cGroup.items.length,
+											" ",
+											isBn ? "টি" : "items"
+										]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "space-y-2.5",
+									children: cGroup.items.map((r) => {
+										const attachments = parseMediaAttachments(r.url_or_path, r.title);
+										const links = extractHttpUrlsFromText(r.content_text || "");
+										const isEditing = editingSheet?.id === r.id;
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5 min-w-0",
+											children: isEditing && editingSheet ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+												onSubmit: handleSaveEdit,
+												className: "space-y-2.5",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveInput, {
+														value: editingSheet.title,
+														onValueChange: (val) => setEditingSheet((p) => p ? {
+															...p,
+															title: val
+														} : p),
+														className: "w-full min-h-[38px] px-3 rounded-lg border border-teal-400 bg-white dark:bg-slate-900 text-sm"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveTextarea, {
+														rows: 3,
+														value: editingSheet.content_text,
+														onValueChange: (val) => setEditingSheet((p) => p ? {
+															...p,
+															content_text: val
+														} : p),
+														className: "w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "grid grid-cols-1 sm:grid-cols-2 gap-2",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+															value: editingSheet.subject_id,
+															onChange: (e) => setEditingSheet((p) => p ? {
+																...p,
+																subject_id: e.target.value,
+																chapter_id: "",
+																topic_id: ""
+															} : p),
+															className: "min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: isBn ? "বিষয়" : "Subject"
+															}), tree.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: String(s.id),
+																children: s.name
+															}, s.id))]
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+															value: editingSheet.chapter_id,
+															onChange: (e) => {
+																const cid = e.target.value;
+																const found = cid ? allChaptersFlat.find((c) => c.id === Number(cid)) : void 0;
+																setEditingSheet((p) => p ? {
+																	...p,
+																	chapter_id: cid,
+																	subject_id: found ? String(found.subjectId) : p.subject_id,
+																	topic_id: ""
+																} : p);
+															},
+															className: "min-h-[36px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: isBn ? "অধ্যায়" : "Chapter"
+															}), allChaptersFlat.filter((c) => !editingSheet.subject_id || c.subjectId === Number(editingSheet.subject_id)).map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: String(c.id),
+																children: c.name
+															}, c.id))]
+														})]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex justify-end gap-2",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: () => setEditingSheet(null),
+															className: "min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer",
+															children: isBn ? "বাতিল" : "Cancel"
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+															type: "submit",
+															disabled: savingEdit,
+															className: "min-h-[34px] px-3 rounded-lg bg-teal-600 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer disabled:opacity-50",
+															children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সংরক্ষণ" : "Save" })]
+														})]
+													})
+												]
+											}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "flex items-start justify-between gap-2.5",
+													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "min-w-0 flex-1 space-y-0.5",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h4", {
+															className: "text-sm font-semibold text-slate-900 dark:text-slate-100 break-words",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, {
+																text: r.title,
+																highlightQuery: searchQuery
+															})
+														}), r.topic_name && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+															className: "text-[11px] text-slate-500",
+															children: r.topic_name
+														})]
+													}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+														className: "flex items-center gap-1 shrink-0",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: () => setEditingSheet({
+																id: r.id,
+																title: r.title,
+																content_text: r.content_text || "",
+																subject_id: r.subject_id ? String(r.subject_id) : "",
+																chapter_id: r.chapter_id ? String(r.chapter_id) : "",
+																topic_id: r.topic_id ? String(r.topic_id) : ""
+															}),
+															"aria-label": isBn ? "শিট এডিট করুন" : "Edit sheet",
+															className: "min-h-[32px] min-w-[32px] rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-center cursor-pointer",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "w-3.5 h-3.5" })
+														}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: async () => {
+																await apiFetch(`/api/resources/${r.id}`, { method: "DELETE" });
+																bumpDataVersion();
+																showActionFeedback(isBn ? "ফর্মুলা শিট রিসাইকেল বিনে পাঠানো হয়েছে।" : "Formula sheet moved to Recycle Bin.", "info");
+															},
+															"aria-label": isBn ? "শিট মুছুন" : "Delete sheet",
+															className: "min-h-[32px] min-w-[32px] rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center justify-center cursor-pointer",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "w-3.5 h-3.5" })
+														})]
+													})]
+												}),
+												r.content_text && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+													className: "text-xs text-slate-700 dark:text-slate-300 leading-relaxed break-words",
+													children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, {
+														text: r.content_text,
+														highlightQuery: searchQuery
+													})
+												}),
+												attachments.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AttachmentStrip, {
+													attachments,
+													isBn,
+													onOpenViewer: (idx) => onOpenViewer(r.title, attachments, idx)
+												}),
+												links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+													className: "flex flex-wrap gap-2 pt-0.5",
+													children: links.map((lnk) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LinkActionButton, {
+														url: lnk,
+														isBn
+													}, lnk))
+												})
+											] })
+										}, r.id);
+									})
+								})]
+							}, cGroup.key))
+						})]
+					}, sGroup.key);
+				})
+			})]
+		})]
+	});
+};
 // src/views/AcademicsView.tsx
 var AcademicsView = () => {
 	const { language, t, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
@@ -117420,8 +119549,13 @@ var AcademicsView = () => {
 	const [resUrl, setResUrl] = (0, import_react.useState)("");
 	const [resText, setResText] = (0, import_react.useState)("");
 	const [resSubjectId, setResSubjectId] = (0, import_react.useState)("");
+	const [resChapterId, setResChapterId] = (0, import_react.useState)("");
 	const [resTopicId, setResTopicId] = (0, import_react.useState)("");
 	const [resFilterSubjectId, setResFilterSubjectId] = (0, import_react.useState)("");
+	const [formulaTarget, setFormulaTarget] = (0, import_react.useState)({
+		subjectId: "",
+		chapterId: ""
+	});
 	const [resFiles, setResFiles] = (0, import_react.useState)([]);
 	const [viewerState, setViewerState] = (0, import_react.useState)({
 		open: false,
@@ -118126,13 +120260,15 @@ var AcademicsView = () => {
 		try {
 			let urlOrPath = resUrl.trim();
 			if (resFiles.length > 0) {
-				const perFileBudget = resFiles.length === 1 ? 2e5 : resFiles.length <= 3 ? Math.floor(28e4 / resFiles.length) : 0;
+				const imageCount = resFiles.filter((f) => f.kind === "image").length;
+				const metadataOverhead = resFiles.length * 220 + 250;
+				const perImageBudget = imageCount > 0 ? Math.floor(Math.max(0, 355e3 - metadataOverhead) / imageCount) : 0;
 				const uploadedAttachments = [];
 				for (let i = 0; i < resFiles.length; i++) {
 					const item = resFiles[i];
 					const fd = new FormData();
 					fd.append("file", item.file);
-					fd.append("maxInlineChars", String(perFileBudget));
+					fd.append("maxInlineChars", String(item.kind === "image" ? perImageBudget : 0));
 					const up = await apiFetch("/api/upload", {
 						method: "POST",
 						body: fd
@@ -118159,6 +120295,7 @@ var AcademicsView = () => {
 					url_or_path: urlOrPath,
 					content_text: resText,
 					subject_id: resSubjectId ? Number(resSubjectId) : null,
+					chapter_id: resChapterId ? Number(resChapterId) : null,
 					topic_id: resTopicId ? Number(resTopicId) : null
 				})
 			});
@@ -118186,6 +120323,7 @@ var AcademicsView = () => {
 	const allTopicsFlat = tree.flatMap((s) => s.chapters.flatMap((c) => c.topics.map((tp) => ({
 		...tp,
 		subjectId: s.id,
+		chapterId: c.id,
 		subjectName: s.name,
 		chapterName: c.name
 	}))));
@@ -118224,12 +120362,13 @@ var AcademicsView = () => {
 						"progression",
 						"exam_plans",
 						"exams",
+						"formula_sheets",
 						"resources"
 					].map((tab) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 						type: "button",
 						onClick: () => setSubTab(tab),
 						className: `min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${subTab === tab ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-sm" : "text-slate-600 dark:text-slate-300"}`,
-						children: tab === "syllabus" ? t("tabSyllabus") : tab === "progression" ? t("tabProgression") : tab === "exam_plans" ? t("tabExamPlans") : tab === "exams" ? t("tabExamMapping") : t("tabResources")
+						children: tab === "syllabus" ? t("tabSyllabus") : tab === "progression" ? t("tabProgression") : tab === "exam_plans" ? t("tabExamPlans") : tab === "exams" ? t("tabExamMapping") : tab === "formula_sheets" ? isBn ? "সূত্র ও বিক্রিয়া শিট" : "Formula Sheets" : t("tabResources")
 					}, tab))
 				})]
 			}),
@@ -118856,6 +120995,19 @@ var AcademicsView = () => {
 																	},
 																	className: "min-h-[34px] px-2.5 rounded-lg border border-teal-200 dark:border-teal-800/80 bg-teal-50/50 dark:bg-teal-950/30 text-xs text-teal-700 dark:text-teal-300 font-medium cursor-pointer",
 																	children: ["+ ", isBn ? "টপিক (ঐচ্ছিক)" : "Topic (Opt.)"]
+																}),
+																/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+																	type: "button",
+																	onClick: () => {
+																		setFormulaTarget({
+																			subjectId: String(subj.id),
+																			chapterId: String(chap.id)
+																		});
+																		setSubTab("formula_sheets");
+																	},
+																	title: isBn ? "এই অধ্যায়ের সূত্র ও বিক্রিয়া শিট" : "Formula & reaction sheets for this chapter",
+																	className: "min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-teal-500 text-xs text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer",
+																	children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlaskConical, { className: "w-3.5 h-3.5 text-teal-600 dark:text-teal-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সূত্র শিট" : "Formulas" })]
 																}),
 																/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 																	type: "button",
@@ -120009,6 +122161,22 @@ var AcademicsView = () => {
 					})
 				});
 			})(),
+			subTab === "formula_sheets" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormulaSheetsPanel, {
+				tree,
+				resources,
+				allTopicsFlat,
+				initialSubjectId: formulaTarget.subjectId,
+				initialChapterId: formulaTarget.chapterId,
+				isBn,
+				bumpDataVersion,
+				showActionFeedback,
+				onOpenViewer: (title, attachments, index) => setViewerState({
+					open: true,
+					title,
+					attachments,
+					index
+				})
+			}),
 			subTab === "resources" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "grid grid-cols-1 lg:grid-cols-3 gap-5 min-w-0",
 				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
@@ -120144,6 +122312,7 @@ var AcademicsView = () => {
 							value: resSubjectId,
 							onChange: (e) => {
 								setResSubjectId(e.target.value);
+								setResChapterId("");
 								setResTopicId("");
 							},
 							className: "w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
@@ -120156,20 +122325,43 @@ var AcademicsView = () => {
 							}, s.id))]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+							value: resChapterId,
+							onChange: (e) => {
+								const cid = e.target.value;
+								setResChapterId(cid);
+								setResTopicId("");
+								if (cid && !resSubjectId) {
+									const foundSubj = tree.find((s) => s.chapters.some((c) => c.id === Number(cid)));
+									if (foundSubj) setResSubjectId(String(foundSubj.id));
+								}
+							},
+							className: "w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "",
+								children: isBn ? "অধ্যায় নির্বাচন (ঐচ্ছিক)" : "Link Chapter (Optional)"
+							}), tree.filter((s) => !resSubjectId || s.id === Number(resSubjectId)).flatMap((s) => s.chapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: c.id,
+								children: !resSubjectId ? `${s.name} — ${c.name}` : c.name
+							}, c.id)))]
+						}),
+						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
 							value: resTopicId,
 							onChange: (e) => {
 								const tid = e.target.value;
 								setResTopicId(tid);
-								if (tid && !resSubjectId) {
+								if (tid) {
 									const found = allTopicsFlat.find((tp) => tp.id === Number(tid));
-									if (found) setResSubjectId(String(found.subjectId));
+									if (found) {
+										setResSubjectId(String(found.subjectId));
+										setResChapterId(String(found.chapterId));
+									}
 								}
 							},
 							className: "w-full min-w-0 max-w-full min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
 							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
 								value: "",
 								children: isBn ? "টপিক নির্বাচন (ঐচ্ছিক)" : "Link Topic (Optional)"
-							}), allTopicsFlat.filter((tp) => !resSubjectId || tp.subjectId === Number(resSubjectId)).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
+							}), allTopicsFlat.filter((tp) => (!resSubjectId || tp.subjectId === Number(resSubjectId)) && (!resChapterId || tp.chapterId === Number(resChapterId))).map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
 								value: tp.id,
 								children: [
 									tp.subjectName,
@@ -120193,7 +122385,7 @@ var AcademicsView = () => {
 					className: "lg:col-span-2 min-w-0 space-y-4",
 					children: (() => {
 						const subjectColorLookup = new Map(tree.map((s) => [s.id, s.color]));
-						const filteredResources = resources.filter((r) => {
+						const filteredResources = resources.filter((r) => r.resource_type !== "formula_sheet").filter((r) => {
 							if (resFilterSubjectId === "__unassigned__") return !r.subject_id;
 							if (resFilterSubjectId && String(r.subject_id || "") !== resFilterSubjectId) return false;
 							return true;
@@ -120312,8 +122504,8 @@ var AcademicsView = () => {
 														].filter(Boolean).join(" · ")
 													}),
 													r.content_text && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-														className: "text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words",
-														children: r.content_text
+														className: "text-xs text-slate-600 dark:text-slate-300 break-words",
+														children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: r.content_text })
 													}),
 													attachments.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AttachmentStrip, {
 														attachments,
@@ -129779,6 +131971,1192 @@ var motion = /* @__PURE__ */ createMotionProxy({
 	...drag,
 	...layout
 }, createDomVisualElement);
+// src/components/revision/MistakeQuizModal.tsx
+function shuffleItems(list) {
+	const arr = [...list];
+	for (let i = arr.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[arr[i], arr[j]] = [arr[j], arr[i]];
+	}
+	return arr;
+}
+function formatClock(seconds) {
+	const s = Math.max(0, Math.floor(seconds));
+	const m = Math.floor(s / 60);
+	const rem = s % 60;
+	return `${String(m).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+}
+var MistakeQuizModal = ({ open, onClose, mistakes, subjects, chapters, initialSubjectId = "", initialChapterId = "", isBn, onOpenViewer, onRefresh, showFeedback }) => {
+	const [stage, setStage] = (0, import_react.useState)("setup");
+	const [subjectId, setSubjectId] = (0, import_react.useState)("");
+	const [chapterId, setChapterId] = (0, import_react.useState)("");
+	const [category, setCategory] = (0, import_react.useState)("all");
+	const [statusScope, setStatusScope] = (0, import_react.useState)("uncorrected");
+	const [countLimit, setCountLimit] = (0, import_react.useState)("all");
+	const [shuffleOn, setShuffleOn] = (0, import_react.useState)(true);
+	const [timerPerQ, setTimerPerQ] = (0, import_react.useState)(0);
+	const [deck, setDeck] = (0, import_react.useState)([]);
+	const [index, setIndex] = (0, import_react.useState)(0);
+	const [revealed, setRevealed] = (0, import_react.useState)(false);
+	const [scratchpad, setScratchpad] = (0, import_react.useState)("");
+	const [secondsLeft, setSecondsLeft] = (0, import_react.useState)(0);
+	const [quizStartedAt, setQuizStartedAt] = (0, import_react.useState)(0);
+	const [quizElapsedSec, setQuizElapsedSec] = (0, import_react.useState)(0);
+	const [logs, setLogs] = (0, import_react.useState)([]);
+	const [newlyCorrected, setNewlyCorrected] = (0, import_react.useState)(0);
+	const [submitting, setSubmitting] = (0, import_react.useState)(false);
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		setStage("setup");
+		setSubjectId(initialSubjectId || "");
+		setChapterId(initialChapterId || "");
+		setCategory("all");
+		const hasUncorrected = mistakes.some((m) => !m.is_corrected);
+		setStatusScope(hasUncorrected ? "uncorrected" : "all");
+		setDeck([]);
+		setIndex(0);
+		setRevealed(false);
+		setScratchpad("");
+		setLogs([]);
+		setNewlyCorrected(0);
+	}, [
+		open,
+		initialSubjectId,
+		initialChapterId,
+		mistakes
+	]);
+	const availableCategories = (0, import_react.useMemo)(() => {
+		const set = /* @__PURE__ */ new Set();
+		for (const m of mistakes) if (m.category) set.add(m.category);
+		return Array.from(set);
+	}, [mistakes]);
+	const filteredChapters = (0, import_react.useMemo)(() => {
+		if (!subjectId || subjectId === "__unassigned__") return chapters;
+		return chapters.filter((c) => c.subjectId === Number(subjectId));
+	}, [chapters, subjectId]);
+	const matchingPool = (0, import_react.useMemo)(() => {
+		return mistakes.filter((m) => {
+			if (statusScope === "uncorrected" && m.is_corrected) return false;
+			if (subjectId === "__unassigned__") {
+				if (m.subject_id) return false;
+			} else if (subjectId && String(m.subject_id || "") !== subjectId) return false;
+			if (chapterId === "__unassigned__") {
+				if (m.chapter_id) return false;
+			} else if (chapterId && String(m.chapter_id || "") !== chapterId) return false;
+			if (category !== "all" && m.category !== category) return false;
+			return true;
+		});
+	}, [
+		mistakes,
+		statusScope,
+		subjectId,
+		chapterId,
+		category
+	]);
+	(0, import_react.useEffect)(() => {
+		if (!open || stage !== "active" || timerPerQ <= 0 || revealed) return;
+		const id = window.setInterval(() => {
+			setSecondsLeft((prev) => prev <= 1 ? 0 : prev - 1);
+		}, 1e3);
+		return () => window.clearInterval(id);
+	}, [
+		open,
+		stage,
+		timerPerQ,
+		revealed,
+		index
+	]);
+	if (!open) return null;
+	const startQuiz = (customPool) => {
+		const basePool = customPool ?? matchingPool;
+		if (basePool.length === 0) return;
+		const ordered = shuffleOn ? shuffleItems(basePool) : [...basePool];
+		const limit = customPool ? ordered.length : countLimit === "all" ? ordered.length : Number(countLimit);
+		const chosen = ordered.slice(0, limit);
+		setDeck(chosen);
+		setIndex(0);
+		setRevealed(false);
+		setScratchpad("");
+		setSecondsLeft(timerPerQ);
+		setQuizStartedAt(Date.now());
+		setQuizElapsedSec(0);
+		setLogs([]);
+		setNewlyCorrected(0);
+		setStage("active");
+	};
+	const currentItem = deck[index];
+	const advanceNext = (nextLogs) => {
+		if (index + 1 >= deck.length) {
+			setQuizElapsedSec(Math.max(1, Math.round((Date.now() - quizStartedAt) / 1e3)));
+			setStage("summary");
+			onRefresh();
+		} else {
+			setIndex((i) => i + 1);
+			setRevealed(false);
+			setScratchpad("");
+			setSecondsLeft(timerPerQ);
+			setLogs(nextLogs);
+		}
+	};
+	const handleGrade = async (outcome) => {
+		if (!currentItem || submitting) return;
+		setSubmitting(true);
+		try {
+			if (outcome === "correct") {
+				await apiFetch(`/api/mistakes/${currentItem.id}`, {
+					method: "PUT",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ is_corrected: true })
+				});
+				if (!currentItem.is_corrected) setNewlyCorrected((c) => c + 1);
+			} else if (outcome === "needs_practice") await apiFetch(`/api/mistakes/${currentItem.id}`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					is_corrected: false,
+					scheduleRevision: Boolean(currentItem.topic_id)
+				})
+			});
+			const nextLogs = [...logs, {
+				mistake: currentItem,
+				outcome
+			}];
+			setLogs(nextLogs);
+			advanceNext(nextLogs);
+		} catch {
+			showFeedback(isBn ? "কুইজ ফলাফল সংরক্ষণ করা যায়নি।" : "Could not save quiz progress.", "error");
+		} finally {
+			setSubmitting(false);
+		}
+	};
+	const correctCount = logs.filter((l) => l.outcome === "correct").length;
+	const needsPracticeItems = logs.filter((l) => l.outcome === "needs_practice" || l.outcome === "skipped").map((l) => l.mistake);
+	const accuracy = logs.length > 0 ? Math.round(correctCount / logs.length * 100) : 0;
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": isBn ? "ভুলের খাতা কুইজ মোড" : "Mistake Notebook Quiz Mode",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "w-full max-w-2xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2 min-w-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleQuestionMark, { className: "w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate",
+							children: isBn ? "ভুলের খাতা কুইজ মোড" : "Mistake Notebook Quiz Mode"
+						}), stage === "active" && deck.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+							className: "text-[11px] font-mono tabular-nums text-slate-500",
+							children: [
+								isBn ? `প্রশ্ন ${index + 1} / ${deck.length}` : `Question ${index + 1} of ${deck.length}`,
+								" ·",
+								" ",
+								isBn ? `সঠিক: ${correctCount}` : `Correct: ${correctCount}`
+							]
+						})]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex items-center gap-2 shrink-0",
+					children: [stage === "active" && timerPerQ > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+						className: `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-mono tabular-nums font-semibold ${secondsLeft === 0 ? "bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300" : secondsLeft <= 15 ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300" : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"}`,
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: secondsLeft === 0 ? isBn ? "সময় শেষ" : "Time's up" : formatClock(secondsLeft) })]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: () => {
+							if (stage === "active" && logs.length > 0) onRefresh();
+							onClose();
+						},
+						"aria-label": isBn ? "বন্ধ করুন" : "Close",
+						className: "min-h-[36px] min-w-[36px] rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-4 h-4" })
+					})]
+				})]
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+				className: "flex-1 overflow-y-auto p-4 sm:p-5 space-y-4",
+				children: [
+					stage === "setup" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed",
+								children: isBn ? "আগে করা ভুল প্রশ্নগুলো থেকে সরাসরি কুইজ দিন। নিজে সমাধান চেষ্টা করে উত্তর মিলিয়ে \"সঠিক হয়েছে\" বা \"আবার অনুশীলন প্রয়োজন\" হিসেবে চিহ্নিত করুন।" : "Test yourself directly on recorded mistakes. Attempt the solution, reveal the answer, and mark corrected or schedule re-practice."
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 sm:grid-cols-2 gap-3",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+											children: isBn ? "বিষয়" : "Subject"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: subjectId,
+											onChange: (e) => {
+												setSubjectId(e.target.value);
+												setChapterId("");
+											},
+											className: "w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "",
+													children: isBn ? "সব বিষয়" : "All Subjects"
+												}),
+												subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: String(s.id),
+													children: s.name
+												}, s.id)),
+												mistakes.some((m) => !m.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "__unassigned__",
+													children: isBn ? "সাধারণ / অনির্ধারিত" : "Unassigned"
+												})
+											]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+											children: isBn ? "অধ্যায়" : "Chapter"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: chapterId,
+											onChange: (e) => setChapterId(e.target.value),
+											className: "w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "",
+													children: isBn ? "সব অধ্যায়" : "All Chapters"
+												}),
+												filteredChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: String(c.id),
+													children: !subjectId ? `${c.subjectName} — ${c.name}` : c.name
+												}, c.id)),
+												mistakes.some((m) => !m.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "__unassigned__",
+													children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
+												})
+											]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+											children: isBn ? "ভুলের ধরন" : "Mistake Category"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: category,
+											onChange: (e) => setCategory(e.target.value),
+											className: "w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "all",
+												children: isBn ? "সব ধরন" : "All Categories"
+											}), availableCategories.map((cat) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: cat,
+												children: cat
+											}, cat))]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "space-y-1",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+											className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+											children: isBn ? "কুইজের প্রশ্ন সংখ্যা" : "Question Count"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: countLimit,
+											onChange: (e) => setCountLimit(e.target.value),
+											className: "w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "all",
+													children: isBn ? "সবগুলো" : "All Matching"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "5",
+													children: "5"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "10",
+													children: "10"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "15",
+													children: "15"
+												})
+											]
+										})]
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 sm:grid-cols-2 gap-3",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+										children: isBn ? "ভুলের অবস্থা" : "Mistake Status"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => setStatusScope("uncorrected"),
+											className: `min-h-[36px] rounded-lg text-xs font-medium cursor-pointer ${statusScope === "uncorrected" ? "bg-white dark:bg-slate-900 shadow-sm text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300"}`,
+											children: isBn ? "শুধু অসংশোধিত" : "Uncorrected"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => setStatusScope("all"),
+											className: `min-h-[36px] rounded-lg text-xs font-medium cursor-pointer ${statusScope === "all" ? "bg-white dark:bg-slate-900 shadow-sm text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300"}`,
+											children: isBn ? "সব ভুল" : "All Mistakes"
+										})]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "space-y-1",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+										className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+										children: isBn ? "প্রতি প্রশ্নে টাইমার (ঐচ্ছিক)" : "Per-Question Timer (Optional)"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+										value: String(timerPerQ),
+										onChange: (e) => setTimerPerQ(Number(e.target.value)),
+										className: "w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+										children: [
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "0",
+												children: isBn ? "টাইমার বন্ধ" : "No Timer"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "60",
+												children: isBn ? "১ মিনিট (৬০ সে.)" : "1 min (60s)"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "120",
+												children: isBn ? "২ মিনিট (১২০ সে.)" : "2 min (120s)"
+											}),
+											/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "180",
+												children: isBn ? "৩ মিনিট (১৮০ সে.)" : "3 min (180s)"
+											})
+										]
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "checkbox",
+									checked: shuffleOn,
+									onChange: (e) => setShuffleOn(e.target.checked),
+									className: "w-4 h-4 accent-teal-600"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "প্রশ্নগুলো এলোমেলো (Shuffle) ক্রমে দিন" : "Shuffle question order" })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-xl border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/30 p-3.5 flex items-center justify-between gap-3",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-xs font-medium text-teal-800 dark:text-teal-200",
+									children: isBn ? `নির্বাচিত ফিল্টারে ${matchingPool.length}টি প্রশ্ন পাওয়া গেছে` : `${matchingPool.length} matching question(s) ready`
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									disabled: matchingPool.length === 0,
+									onClick: () => startQuiz(),
+									className: "min-h-[42px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Play, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "কুইজ শুরু করুন" : "Start Quiz" })]
+								})]
+							})
+						]
+					}),
+					stage === "active" && currentItem && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "w-full h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("progress", {
+									value: index + 1,
+									max: Math.max(1, deck.length),
+									className: "w-full h-1.5 block accent-teal-600"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4 space-y-3",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "font-mono tabular-nums break-words",
+											children: [
+												currentItem.subject_name,
+												currentItem.chapter_name,
+												currentItem.topic_name,
+												currentItem.category,
+												currentItem.mistake_date
+											].filter(Boolean).join(" · ")
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: `font-semibold ${currentItem.is_corrected ? "text-emerald-600" : "text-amber-600"}`,
+											children: currentItem.is_corrected ? isBn ? "পূর্বে সংশোধিত" : "Previously Corrected" : isBn ? "অনুশীলন প্রয়োজন" : "Needs Practice"
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 leading-relaxed",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentItem.question_text })
+									}),
+									(() => {
+										const files = parseMediaAttachments(currentItem.image_path, currentItem.question_text);
+										const links = extractHttpUrlsFromText(currentItem.question_text);
+										return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [files.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AttachmentStrip, {
+											attachments: files,
+											isBn,
+											onOpenViewer: (attIdx) => onOpenViewer(currentItem.question_text.slice(0, 60) || (isBn ? "প্রশ্নের ছবি" : "Question Attachment"), files, attIdx)
+										}), links.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: "flex flex-wrap gap-2",
+											children: links.map((lnk) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LinkActionButton, {
+												url: lnk,
+												isBn
+											}, lnk))
+										})] });
+									})()
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-1.5",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+									className: "text-xs font-medium text-slate-600 dark:text-slate-300 block",
+									children: isBn ? "আপনার রাফ সমাধান / উত্তর লিখে চেষ্টা করুন (ঐচ্ছিক)" : "Your Practice Attempt / Scratchpad (Optional)"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AssistiveTextarea, {
+									rows: 3,
+									value: scratchpad,
+									onValueChange: setScratchpad,
+									placeholder: isBn ? "এখানে নিজের উত্তর লিখে যাচাই করুন..." : "Write your attempt before revealing the answer...",
+									className: "w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+								})]
+							}),
+							!revealed ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-between gap-2.5 pt-1",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									disabled: submitting,
+									onClick: () => handleGrade("skipped"),
+									className: "min-h-[42px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 cursor-pointer",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkipForward, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "স্কিপ / পরবর্তী" : "Skip / Next" })]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => setRevealed(true),
+									className: "min-h-[44px] px-5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Eye, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সঠিক সমাধান দেখুন" : "Reveal Answer" })]
+								})]
+							}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-3",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-4 space-y-2.5",
+									children: [
+										currentItem.correct_solution ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-xs sm:text-sm text-emerald-900 dark:text-emerald-200",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", {
+												className: "block text-xs text-emerald-700 dark:text-emerald-300 mb-0.5",
+												children: isBn ? "সঠিক সমাধান:" : "Correct Solution:"
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentItem.correct_solution })]
+										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xs text-slate-500",
+											children: isBn ? "এই ভুলের জন্য আলাদা সঠিক সমাধান টেক্সট সংরক্ষিত নেই।" : "No written correct solution saved for this item."
+										}),
+										currentItem.attempted_solution && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-xs text-rose-700 dark:text-rose-300 pt-1 border-t border-emerald-200/70 dark:border-emerald-900/50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: isBn ? "পূর্বের ভুল সমাধান: " : "Previous Attempt: " }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentItem.attempted_solution })]
+										}),
+										currentItem.personal_explanation && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "text-xs text-slate-700 dark:text-slate-300 pt-1 border-t border-emerald-200/70 dark:border-emerald-900/50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("strong", { children: isBn ? "ব্যাখ্যা: " : "Explanation: " }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: currentItem.personal_explanation })]
+										})
+									]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "grid grid-cols-1 sm:grid-cols-3 gap-2",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											disabled: submitting,
+											onClick: () => handleGrade("correct"),
+											className: "min-h-[44px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সঠিক হয়েছে (সংশোধিত)" : "Got It (Corrected)" })]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											disabled: submitting,
+											onClick: () => handleGrade("needs_practice"),
+											className: "min-h-[44px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "আবার অনুশীলন প্রয়োজন" : "Needs Re-Practice" })]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											disabled: submitting,
+											onClick: () => handleGrade("skipped"),
+											className: "min-h-[44px] px-3 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(SkipForward, { className: "w-3.5 h-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "স্কিপ / পরবর্তী" : "Skip / Next" })]
+										})
+									]
+								})]
+							})
+						]
+					}),
+					stage === "summary" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4 py-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "text-center space-y-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+										className: "w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center mx-auto",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trophy, { className: "w-6 h-6" })
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h3", {
+										className: "text-lg font-bold text-slate-900 dark:text-slate-100",
+										children: isBn ? "কুইজ সম্পন্ন হয়েছে!" : "Quiz Complete!"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "text-xs text-slate-500",
+										children: isBn ? `মোট ${logs.length}টি প্রশ্ন অনুশীলন করা হয়েছে · সময়: ${formatClock(quizElapsedSec)}` : `Practiced ${logs.length} question(s) · Time: ${formatClock(quizElapsedSec)}`
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-3 gap-3",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-center",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-[11px] text-slate-500",
+											children: isBn ? "সঠিকতা" : "Accuracy"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-xl font-bold font-mono tabular-nums text-teal-600 dark:text-teal-400 mt-0.5",
+											children: [accuracy, "%"]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-center",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-[11px] text-slate-500",
+											children: isBn ? "সঠিক উত্তর" : "Correct"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-xl font-bold font-mono tabular-nums text-emerald-600 mt-0.5",
+											children: [
+												correctCount,
+												"/",
+												logs.length
+											]
+										})]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-center",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "text-[11px] text-slate-500",
+											children: isBn ? "আবার চর্চা" : "Retry"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-xl font-bold font-mono tabular-nums text-amber-600 mt-0.5",
+											children: needsPracticeItems.length
+										})]
+									})
+								]
+							}),
+							newlyCorrected > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 p-3 flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-200",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Sparkles, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? `দারুণ! ${newlyCorrected}টি ভুল সংশোধিত হয়েছে (+${newlyCorrected * 20} XP অর্জিত)।` : `Nice work! Marked ${newlyCorrected} mistake(s) as corrected (+${newlyCorrected * 20} XP).` })]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800",
+								children: [
+									needsPracticeItems.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => startQuiz(needsPracticeItems),
+										className: "min-h-[40px] px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "ভুলগুলো আবার কুইজ দিন" : "Retry Missed" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => setStage("setup"),
+										className: "min-h-[40px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer",
+										children: isBn ? "নতুন কুইজ সেটআপ" : "New Setup"
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: onClose,
+										className: "min-h-[40px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer",
+										children: isBn ? "সম্পন্ন" : "Done"
+									})
+								]
+							})
+						]
+					})
+				]
+			})]
+		})
+	});
+};
+// src/components/revision/FlashcardShareModal.tsx
+function splitCsvRow(line) {
+	const cols = [];
+	let cur = "";
+	let inQuotes = false;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (ch === "\"") {
+			if (inQuotes && line[i + 1] === "\"") {
+				cur += "\"";
+				i++;
+			} else inQuotes = !inQuotes;
+		} else if (ch === "," && !inQuotes) {
+			cols.push(cur.trim());
+			cur = "";
+		} else cur += ch;
+	}
+	cols.push(cur.trim());
+	return cols;
+}
+function parseFlashcardImportText(raw) {
+	const trimmed = raw.trim();
+	if (!trimmed) return [];
+	if (trimmed.startsWith("{") || trimmed.startsWith("[")) try {
+		const parsed = JSON.parse(trimmed);
+		const mapped = (Array.isArray(parsed) ? parsed : Array.isArray(parsed?.cards) ? parsed.cards : []).map((c) => ({
+			question: String(c?.question ?? c?.q ?? c?.front ?? "").trim(),
+			answer: String(c?.answer ?? c?.a ?? c?.back ?? "").trim(),
+			difficulty: String(c?.difficulty || "medium"),
+			stars: Number(c?.stars ?? 0),
+			subject_id: c?.subject_id ? Number(c.subject_id) : null,
+			chapter_id: c?.chapter_id ? Number(c.chapter_id) : null,
+			topic_id: c?.topic_id ? Number(c.topic_id) : null,
+			subject_name: c?.subject_name ? String(c.subject_name) : void 0,
+			chapter_name: c?.chapter_name ? String(c.chapter_name) : void 0,
+			topic_name: c?.topic_name ? String(c.topic_name) : void 0
+		})).filter((c) => c.question && c.answer);
+		if (mapped.length > 0) return mapped;
+	} catch {}
+	if (/(?:^|\n)\s*(?:Q|প্রশ্ন)\s*[:ঃ\-]\s*/i.test(trimmed)) {
+		const blocks = trimmed.split(/\n(?=\s*(?:Q|প্রশ্ন)\s*[:ঃ\-])/i).map((b) => b.trim()).filter(Boolean);
+		const out = [];
+		for (const block of blocks) {
+			const ansMatch = block.match(/\n\s*(?:A|উত্তর)\s*[:ঃ\-]\s*([\s\S]*)$/i);
+			if (!ansMatch) continue;
+			const qPart = block.slice(0, ansMatch.index).replace(/^\s*(?:Q|প্রশ্ন)\s*[:ঃ\-]\s*/i, "").trim();
+			const aPart = ansMatch[1].trim();
+			if (qPart && aPart) out.push({
+				question: qPart,
+				answer: aPart
+			});
+		}
+		if (out.length > 0) return out;
+	}
+	const lines = trimmed.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+	const csvOut = [];
+	lines.forEach((line, idx) => {
+		const cols = line.includes("	") ? line.split("	").map((c) => c.trim()) : splitCsvRow(line);
+		if (cols.length < 2) return;
+		if (idx === 0 && /^(question|প্রশ্ন|front)$/i.test(cols[0]) && /^(answer|উত্তর|back)$/i.test(cols[1])) return;
+		const q = cols[0].trim();
+		const a = cols[1].trim();
+		if (q && a) csvOut.push({
+			question: q,
+			answer: a,
+			difficulty: cols[2] || "medium"
+		});
+	});
+	return csvOut;
+}
+var FlashcardShareModal = ({ open, onClose, allCards, filteredCards, hasActiveFilter, subjects, chapters, topics, isBn, onImported, showFeedback }) => {
+	const [tab, setTab] = (0, import_react.useState)("export");
+	const [exportScope, setExportScope] = (0, import_react.useState)("filtered");
+	const [copiedMode, setCopiedMode] = (0, import_react.useState)("");
+	const [importText, setImportText] = (0, import_react.useState)("");
+	const [skipDuplicates, setSkipDuplicates] = (0, import_react.useState)(true);
+	const [fallbackSubjectId, setFallbackSubjectId] = (0, import_react.useState)("");
+	const [fallbackChapterId, setFallbackChapterId] = (0, import_react.useState)("");
+	const [fallbackTopicId, setFallbackTopicId] = (0, import_react.useState)("");
+	const [importing, setImporting] = (0, import_react.useState)(false);
+	const [importError, setImportError] = (0, import_react.useState)("");
+	(0, import_react.useEffect)(() => {
+		if (!open) return;
+		setExportScope(hasActiveFilter ? "filtered" : "all");
+		setCopiedMode("");
+		setImportError("");
+	}, [open, hasActiveFilter]);
+	const exportList = (0, import_react.useMemo)(() => {
+		if (exportScope === "filtered" && hasActiveFilter) return filteredCards;
+		return allCards;
+	}, [
+		exportScope,
+		hasActiveFilter,
+		filteredCards,
+		allCards
+	]);
+	const exportJsonString = (0, import_react.useMemo)(() => {
+		const payload = {
+			format: "study-os-flashcards-v1",
+			exportedAt: (/* @__PURE__ */ new Date()).toISOString(),
+			count: exportList.length,
+			cards: exportList.map((c) => ({
+				question: c.question,
+				answer: c.answer,
+				difficulty: c.difficulty || "medium",
+				stars: c.stars ?? 0,
+				subject_name: c.subject_name || "",
+				chapter_name: c.chapter_name || "",
+				topic_name: c.topic_name || ""
+			}))
+		};
+		return JSON.stringify(payload, null, 2);
+	}, [exportList]);
+	const exportReadableText = (0, import_react.useMemo)(() => {
+		return exportList.map((c, idx) => {
+			const meta = [
+				c.subject_name,
+				c.chapter_name,
+				c.topic_name
+			].filter(Boolean).join(" · ");
+			return `${idx + 1}. ${meta ? `[${meta}]\n` : ""}Q: ${c.question}\nA: ${c.answer}`;
+		}).join("\n\n");
+	}, [exportList]);
+	const fallbackChapters = (0, import_react.useMemo)(() => {
+		if (!fallbackSubjectId) return chapters;
+		return chapters.filter((c) => c.subjectId === Number(fallbackSubjectId));
+	}, [chapters, fallbackSubjectId]);
+	const fallbackTopics = (0, import_react.useMemo)(() => {
+		return topics.filter((tp) => {
+			if (fallbackChapterId) return tp.chapterId === Number(fallbackChapterId);
+			if (fallbackSubjectId) return tp.subjectId === Number(fallbackSubjectId);
+			return true;
+		});
+	}, [
+		topics,
+		fallbackSubjectId,
+		fallbackChapterId
+	]);
+	const existingKeys = (0, import_react.useMemo)(() => {
+		const set = /* @__PURE__ */ new Set();
+		for (const c of allCards) set.add(`${normalizeSearchableStudyText(c.question)}:::${normalizeSearchableStudyText(c.answer)}`);
+		return set;
+	}, [allCards]);
+	const parsedPreview = (0, import_react.useMemo)(() => {
+		const rawItems = parseFlashcardImportText(importText);
+		const seenBatch = /* @__PURE__ */ new Set();
+		let duplicateCount = 0;
+		const readyCards = [];
+		for (const item of rawItems) {
+			const key = `${normalizeSearchableStudyText(item.question)}:::${normalizeSearchableStudyText(item.answer)}`;
+			const isDup = existingKeys.has(key) || seenBatch.has(key);
+			if (skipDuplicates && isDup) {
+				duplicateCount += 1;
+				continue;
+			}
+			seenBatch.add(key);
+			const matchedSubj = (item.subject_id ? subjects.find((s) => s.id === item.subject_id) : void 0) || (item.subject_name ? subjects.find((s) => s.name.trim().toLowerCase() === item.subject_name.trim().toLowerCase()) : void 0);
+			const matchedChap = (item.chapter_id ? chapters.find((c) => c.id === item.chapter_id) : void 0) || (item.chapter_name ? chapters.find((c) => c.name.trim().toLowerCase() === item.chapter_name.trim().toLowerCase() && (!matchedSubj || c.subjectId === matchedSubj.id)) : void 0);
+			const matchedTopic = (item.topic_id ? topics.find((t) => t.id === item.topic_id) : void 0) || (item.topic_name ? topics.find((t) => t.name.trim().toLowerCase() === item.topic_name.trim().toLowerCase() && (!matchedChap || t.chapterId === matchedChap.id)) : void 0);
+			const resolvedTopicId = matchedTopic?.id ?? (fallbackTopicId ? Number(fallbackTopicId) : null);
+			const resolvedChapterId = matchedTopic?.chapterId ?? matchedChap?.id ?? (fallbackChapterId ? Number(fallbackChapterId) : null);
+			const resolvedSubjectId = matchedTopic?.subjectId ?? matchedChap?.subjectId ?? matchedSubj?.id ?? (fallbackSubjectId ? Number(fallbackSubjectId) : null);
+			readyCards.push({
+				question: item.question,
+				answer: item.answer,
+				difficulty: item.difficulty || "medium",
+				stars: Math.max(0, Math.min(5, Number(item.stars ?? 0))),
+				subject_id: resolvedSubjectId,
+				chapter_id: resolvedChapterId,
+				topic_id: resolvedTopicId,
+				subject_name: item.subject_name,
+				chapter_name: item.chapter_name,
+				topic_name: item.topic_name
+			});
+		}
+		return {
+			totalParsed: rawItems.length,
+			duplicateCount,
+			readyCards
+		};
+	}, [
+		importText,
+		skipDuplicates,
+		existingKeys,
+		subjects,
+		chapters,
+		topics,
+		fallbackSubjectId,
+		fallbackChapterId,
+		fallbackTopicId
+	]);
+	if (!open) return null;
+	const handleDownloadJson = () => {
+		const blob = new Blob([exportJsonString], { type: "application/json;charset=utf-8" });
+		const url = URL.createObjectURL(blob);
+		const a = document.createElement("a");
+		a.href = url;
+		a.download = `study-os-flashcards-${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json`;
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		URL.revokeObjectURL(url);
+		showFeedback(isBn ? `${exportList.length}টি ফ্ল্যাশকার্ড JSON ফাইল ডাউনলোড হয়েছে।` : `Downloaded ${exportList.length} flashcard(s).`);
+	};
+	const handleCopy = async (mode) => {
+		const content = mode === "json" ? exportJsonString : exportReadableText;
+		try {
+			await navigator.clipboard.writeText(content);
+			setCopiedMode(mode);
+			window.setTimeout(() => setCopiedMode(""), 2e3);
+			showFeedback(mode === "json" ? isBn ? "JSON কপি হয়েছে — অন্য অ্যাকাউন্ট বা ইমপোর্ট ট্যাবে পেস্ট করতে পারবেন।" : "JSON copied to clipboard." : isBn ? "ফ্ল্যাশকার্ড টেক্সট কপি হয়েছে!" : "Flashcard text copied!");
+		} catch {
+			showFeedback(isBn ? "ক্লিপবোর্ডে কপি করা যায়নি।" : "Clipboard copy failed.", "error");
+		}
+	};
+	const handleNativeShare = async () => {
+		if (typeof navigator !== "undefined" && typeof navigator.share === "function") try {
+			await navigator.share({
+				title: isBn ? "Study OS ফ্ল্যাশকার্ড" : "Study OS Flashcards",
+				text: exportReadableText
+			});
+			return;
+		} catch (err) {
+			if (err?.name === "AbortError") return;
+		}
+		await handleCopy("text");
+	};
+	const handleFileUpload = async (e) => {
+		const file = e.target.files?.[0];
+		if (!file) return;
+		setImportError("");
+		try {
+			const content = await file.text();
+			setImportText(content);
+		} catch {
+			setImportError(isBn ? "ফাইল পড়া যায়নি।" : "Could not read selected file.");
+		} finally {
+			e.target.value = "";
+		}
+	};
+	const handleImportSubmit = async () => {
+		if (parsedPreview.readyCards.length === 0 || importing) return;
+		setImporting(true);
+		setImportError("");
+		try {
+			let totalImported = 0;
+			const chunkSize = 150;
+			for (let i = 0; i < parsedPreview.readyCards.length; i += chunkSize) {
+				const slice = parsedPreview.readyCards.slice(i, i + chunkSize).map((c) => ({
+					subject_id: c.subject_id,
+					chapter_id: c.chapter_id,
+					topic_id: c.topic_id,
+					question: c.question,
+					answer: c.answer,
+					difficulty: c.difficulty,
+					stars: c.stars,
+					source: "imported"
+				}));
+				const res = await apiFetch("/api/flashcards/batch", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ cards: slice })
+				});
+				const out = await safeReadJson(res);
+				if (!res.ok) throw new Error(out.error || "Import failed");
+				totalImported += Number(out.importedCount ?? slice.length);
+			}
+			setImportText("");
+			onImported();
+			showFeedback(isBn ? `${totalImported}টি ফ্ল্যাশকার্ড সফলভাবে ইমপোর্ট হয়েছে!` : `Successfully imported ${totalImported} flashcard(s)!`);
+			onClose();
+		} catch (err) {
+			const msg = err.message || (isBn ? "ইমপোর্ট ব্যর্থ হয়েছে।" : "Import failed.");
+			setImportError(msg);
+			showFeedback(msg, "error");
+		} finally {
+			setImporting(false);
+		}
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+		className: "fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4",
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": isBn ? "ফ্ল্যাশকার্ড শেয়ার ও ইমপোর্ট/এক্সপোর্ট" : "Flashcard Share & Import/Export",
+		children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "w-full max-w-2xl max-h-[92vh] rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl flex flex-col overflow-hidden",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex items-center gap-2 min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+							className: "text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 truncate",
+							children: isBn ? "ফ্ল্যাশকার্ড শেয়ার ও ইমপোর্ট/এক্সপোর্ট" : "Flashcard Share & Import/Export"
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						type: "button",
+						onClick: onClose,
+						"aria-label": isBn ? "বন্ধ করুন" : "Close",
+						className: "min-h-[36px] min-w-[36px] rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer",
+						children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-4 h-4" })
+					})]
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "px-4 sm:px-5 pt-3 shrink-0",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setTab("export"),
+							className: `min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${tab === "export" ? "bg-white dark:bg-slate-900 shadow-sm text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300"}`,
+							children: isBn ? "এক্সপোর্ট ও শেয়ার" : "Export & Share"
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => setTab("import"),
+							className: `min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer ${tab === "import" ? "bg-white dark:bg-slate-900 shadow-sm text-teal-700 dark:text-teal-300" : "text-slate-600 dark:text-slate-300"}`,
+							children: isBn ? "ইমপোর্ট (JSON / টেক্সট / CSV)" : "Import (JSON / Text / CSV)"
+						})]
+					})
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex-1 overflow-y-auto p-4 sm:p-5 space-y-4",
+					children: [tab === "export" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4",
+						children: [
+							hasActiveFilter && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 sm:grid-cols-2 gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => setExportScope("filtered"),
+									className: `p-3 rounded-xl border text-left text-xs cursor-pointer ${exportScope === "filtered" ? "border-teal-500 bg-teal-50/60 dark:bg-teal-950/30 text-teal-900 dark:text-teal-100" : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}`,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "font-semibold",
+										children: isBn ? "বর্তমান ফিল্টারকৃত কার্ড" : "Filtered Cards Only"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "font-mono tabular-nums text-[11px] opacity-80 mt-0.5",
+										children: [
+											filteredCards.length,
+											" ",
+											isBn ? "টি কার্ড" : "cards"
+										]
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									type: "button",
+									onClick: () => setExportScope("all"),
+									className: `p-3 rounded-xl border text-left text-xs cursor-pointer ${exportScope === "all" ? "border-teal-500 bg-teal-50/60 dark:bg-teal-950/30 text-teal-900 dark:text-teal-100" : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"}`,
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+										className: "font-semibold",
+										children: isBn ? "সব ফ্ল্যাশকার্ড" : "All Flashcards"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+										className: "font-mono tabular-nums text-[11px] opacity-80 mt-0.5",
+										children: [
+											allCards.length,
+											" ",
+											isBn ? "টি কার্ড" : "cards"
+										]
+									})]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-center justify-between text-xs",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-semibold text-slate-700 dark:text-slate-200",
+										children: isBn ? "এক্সপোর্ট প্রিভিউ" : "Export Summary"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "font-mono tabular-nums text-teal-600 dark:text-teal-400 font-semibold",
+										children: [
+											exportList.length,
+											" ",
+											isBn ? "টি ফ্ল্যাশকার্ড" : "cards"
+										]
+									})]
+								}), exportList.length > 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("pre", {
+									className: "text-[11px] font-mono text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words max-h-44 overflow-y-auto bg-white dark:bg-slate-900 rounded-lg p-2.5 border border-slate-200 dark:border-slate-800",
+									children: [exportReadableText.slice(0, 900), exportReadableText.length > 900 ? "\n..." : ""]
+								}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-xs text-slate-500 py-3 text-center",
+									children: isBn ? "এক্সপোর্ট করার মতো কোনো ফ্ল্যাশকার্ড নেই।" : "No flashcards available to export."
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										disabled: exportList.length === 0,
+										onClick: handleDownloadJson,
+										className: "min-h-[44px] px-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Download, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "JSON ডাউনলোড" : "Download JSON" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										disabled: exportList.length === 0,
+										onClick: () => handleCopy("json"),
+										className: "min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+										children: [copiedMode === "json" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "w-4 h-4 text-emerald-600" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { className: "w-4 h-4" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "JSON কপি" : "Copy JSON" })]
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										disabled: exportList.length === 0,
+										onClick: handleNativeShare,
+										className: "min-h-[44px] px-3 rounded-xl border border-teal-600 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-4 h-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "টেক্সট শেয়ার / কপি" : "Share / Copy Text" })]
+									})
+								]
+							})
+						]
+					}), tab === "import" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-4",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex flex-wrap items-center justify-between gap-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+									className: "min-h-[42px] px-3.5 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-teal-500 text-xs font-medium inline-flex items-center gap-2 cursor-pointer",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "w-4 h-4 text-teal-600" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "JSON / TXT / CSV ফাইল আপলোড করুন" : "Upload JSON / TXT / CSV File" }),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "file",
+											accept: ".json,.txt,.csv,application/json,text/plain,text/csv",
+											className: "hidden",
+											onChange: handleFileUpload
+										})
+									]
+								}), importText && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: () => setImportText(""),
+									className: "text-xs text-slate-500 hover:text-rose-600 cursor-pointer",
+									children: isBn ? "টেক্সট মুছুন" : "Clear"
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+								rows: 5,
+								value: importText,
+								onChange: (e) => setImportText(e.target.value),
+								placeholder: isBn ? "Study OS JSON পেস্ট করুন অথবা এভাবে লিখুন:\nQ: ভেক্টর রাশি কাকে বলে?\nA: যে রাশির মান ও দিক উভয়ই আছে।" : "Paste Study OS JSON, CSV (question,answer), or Q:/A: blocks:\nQ: What is Avogadro constant?\nA: 6.022 x 10^23 mol^-1",
+								className: "w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs font-mono"
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "space-y-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-xs font-medium text-slate-600 dark:text-slate-300",
+									children: isBn ? "সিলেবাস না থাকলে নিচের বিষয়/অধ্যায়ে যুক্ত হবে (ঐচ্ছিক):" : "Default Subject/Chapter for cards without syllabus tags (Optional):"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "grid grid-cols-1 sm:grid-cols-3 gap-2",
+									children: [
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: fallbackSubjectId,
+											onChange: (e) => {
+												setFallbackSubjectId(e.target.value);
+												setFallbackChapterId("");
+												setFallbackTopicId("");
+											},
+											className: "min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "",
+												children: isBn ? "বিষয় (ঐচ্ছিক)" : "Subject (Opt.)"
+											}), subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: String(s.id),
+												children: s.name
+											}, s.id))]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: fallbackChapterId,
+											onChange: (e) => {
+												const cid = e.target.value;
+												setFallbackChapterId(cid);
+												setFallbackTopicId("");
+												if (cid && !fallbackSubjectId) {
+													const found = chapters.find((c) => c.id === Number(cid));
+													if (found) setFallbackSubjectId(String(found.subjectId));
+												}
+											},
+											className: "min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "",
+												children: isBn ? "অধ্যায় (ঐচ্ছিক)" : "Chapter (Opt.)"
+											}), fallbackChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: String(c.id),
+												children: !fallbackSubjectId ? `${c.subjectName} — ${c.name}` : c.name
+											}, c.id))]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: fallbackTopicId,
+											onChange: (e) => {
+												const tid = e.target.value;
+												setFallbackTopicId(tid);
+												if (tid) {
+													const found = topics.find((tp) => tp.id === Number(tid));
+													if (found) {
+														setFallbackSubjectId(String(found.subjectId));
+														setFallbackChapterId(String(found.chapterId));
+													}
+												}
+											},
+											className: "min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: "",
+												children: isBn ? "টপিক (ঐচ্ছিক)" : "Topic (Opt.)"
+											}), fallbackTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+												value: String(tp.id),
+												children: !fallbackChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name
+											}, tp.id))]
+										})
+									]
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+								className: "flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "checkbox",
+									checked: skipDuplicates,
+									onChange: (e) => setSkipDuplicates(e.target.checked),
+									className: "w-4 h-4 accent-teal-600"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "আগে থেকে থাকা ডুপ্লিকেট ফ্ল্যাশকার্ড বাদ দিন" : "Skip duplicate flashcards already in your deck" })]
+							}),
+							parsedPreview.totalParsed > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex flex-wrap items-center justify-between gap-2 text-xs",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "font-semibold text-teal-700 dark:text-teal-300",
+										children: isBn ? `মোট ${parsedPreview.totalParsed}টি শনাক্ত · নতুন ইমপোর্ট হবে: ${parsedPreview.readyCards.length}টি` : `Detected ${parsedPreview.totalParsed} · Ready to import: ${parsedPreview.readyCards.length}`
+									}), parsedPreview.duplicateCount > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "text-[11px] text-amber-600 font-mono",
+										children: isBn ? `ডুপ্লিকেট বাদ: ${parsedPreview.duplicateCount}` : `Skipped duplicates: ${parsedPreview.duplicateCount}`
+									})]
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+									className: "space-y-1.5",
+									children: parsedPreview.readyCards.slice(0, 3).map((c, idx) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs space-y-0.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "font-semibold",
+											children: ["Q: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: c.question })]
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+											className: "text-slate-600 dark:text-slate-300",
+											children: ["A: ", /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: c.answer })]
+										})]
+									}, idx))
+								})]
+							}),
+							importError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-xs text-rose-600 dark:text-rose-400",
+								children: importError
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: onClose,
+									className: "min-h-[42px] px-4 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer",
+									children: isBn ? "বাতিল" : "Cancel"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									disabled: parsedPreview.readyCards.length === 0 || importing,
+									onClick: handleImportSubmit,
+									className: "min-h-[42px] px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50",
+									children: importing ? isBn ? "ইমপোর্ট হচ্ছে..." : "Importing..." : isBn ? `${parsedPreview.readyCards.length}টি কার্ড ইমপোর্ট করুন` : `Import ${parsedPreview.readyCards.length} Card(s)`
+								})]
+							})
+						]
+					})]
+				})
+			]
+		})
+	});
+};
 // src/views/RevisionView.tsx
 var RevisionView = () => {
 	const { language, t, dataVersion, bumpDataVersion, showActionFeedback } = useApp();
@@ -129807,6 +133185,8 @@ var RevisionView = () => {
 	const [fcFilterSubjectId, setFcFilterSubjectId] = (0, import_react.useState)("");
 	const [fcFilterChapterId, setFcFilterChapterId] = (0, import_react.useState)("");
 	const [fcFilterTopicId, setFcFilterTopicId] = (0, import_react.useState)("");
+	const [fcSearchQuery, setFcSearchQuery] = (0, import_react.useState)("");
+	const [fcSearchScope, setFcSearchScope] = (0, import_react.useState)("all");
 	const [fcSourceMaterial, setFcSourceMaterial] = (0, import_react.useState)("");
 	const [fcNoteImages, setFcNoteImages] = (0, import_react.useState)([]);
 	const [fcSuggestCount, setFcSuggestCount] = (0, import_react.useState)("");
@@ -129863,6 +133243,9 @@ var RevisionView = () => {
 		attachments: [],
 		index: 0
 	});
+	const [fcShareOpen, setFcShareOpen] = (0, import_react.useState)(false);
+	const [fcShareFilteredSnapshot, setFcShareFilteredSnapshot] = (0, import_react.useState)([]);
+	const [mQuizOpen, setMQuizOpen] = (0, import_react.useState)(false);
 	const [aiError, setAiError] = (0, import_react.useState)("");
 	const loadAll = (0, import_react.useCallback)(async () => {
 		try {
@@ -130364,13 +133747,15 @@ var RevisionView = () => {
 		try {
 			let imagePath = null;
 			if (mAttachments.length > 0) {
-				const perFileBudget = mAttachments.length === 1 ? 2e5 : mAttachments.length <= 3 ? Math.floor(28e4 / mAttachments.length) : 0;
+				const imageCount = mAttachments.filter((att) => att.kind === "image").length;
+				const metadataOverhead = mAttachments.length * 220 + 250;
+				const perImageBudget = imageCount > 0 ? Math.floor(Math.max(0, 355e3 - metadataOverhead) / imageCount) : 0;
 				const uploaded = [];
 				for (let i = 0; i < mAttachments.length; i++) {
 					const item = mAttachments[i];
 					const fd = new FormData();
 					fd.append("file", item.file);
-					fd.append("maxInlineChars", String(perFileBudget));
+					fd.append("maxInlineChars", String(item.kind === "image" ? perImageBudget : 0));
 					const up = await apiFetch("/api/upload", {
 						method: "POST",
 						body: fd
@@ -130709,15 +134094,50 @@ var RevisionView = () => {
 						const fcFormTopics = allTopics.filter((tp) => (!fcSubjectId || tp.subjectId === Number(fcSubjectId)) && (!fcChapterId || tp.chapterId === Number(fcChapterId)));
 						const fcFilterChapters = allChapters.filter((c) => !fcFilterSubjectId || c.subjectId === Number(fcFilterSubjectId));
 						const fcFilterTopics = allTopics.filter((tp) => (!fcFilterSubjectId || fcFilterSubjectId === "__unassigned__" || tp.subjectId === Number(fcFilterSubjectId)) && (!fcFilterChapterId || fcFilterChapterId === "__unassigned__" || tp.chapterId === Number(fcFilterChapterId)));
-						const filteredFlashcards = flashcards.filter((fc) => {
-							if (fcFilterSubjectId === "__unassigned__") return !fc.subject_id;
-							if (fcFilterSubjectId && String(fc.subject_id || "") !== fcFilterSubjectId) return false;
-							if (fcFilterChapterId === "__unassigned__") return !fc.chapter_id;
-							if (fcFilterChapterId && String(fc.chapter_id || "") !== fcFilterChapterId) return false;
-							if (fcFilterTopicId === "__unassigned__") return !fc.topic_id;
-							if (fcFilterTopicId && String(fc.topic_id || "") !== fcFilterTopicId) return false;
+						const scopedByFilters = flashcards.filter((fc) => {
+							if (fcFilterSubjectId === "__unassigned__") {
+								if (fc.subject_id) return false;
+							} else if (fcFilterSubjectId && String(fc.subject_id || "") !== fcFilterSubjectId) return false;
+							if (fcFilterChapterId === "__unassigned__") {
+								if (fc.chapter_id) return false;
+							} else if (fcFilterChapterId && String(fc.chapter_id || "") !== fcFilterChapterId) return false;
+							if (fcFilterTopicId === "__unassigned__") {
+								if (fc.topic_id) return false;
+							} else if (fcFilterTopicId && String(fc.topic_id || "") !== fcFilterTopicId) return false;
 							return true;
 						}).sort(sortByStarsDesc);
+						const normalizedQuery = normalizeSearchableStudyText(fcSearchQuery);
+						const queryTerms = normalizedQuery ? normalizedQuery.split(" ").filter(Boolean) : [];
+						const matchMap = /* @__PURE__ */ new Map();
+						const textMatchesQuery = (rawText) => {
+							if (!normalizedQuery) return false;
+							const hay = normalizeSearchableStudyText(rawText);
+							if (!hay) return false;
+							if (hay.includes(normalizedQuery)) return true;
+							return queryTerms.length > 1 && queryTerms.every((term) => hay.includes(term));
+						};
+						const filteredFlashcards = normalizedQuery ? scopedByFilters.filter((fc) => {
+							const inQ = textMatchesQuery(fc.question);
+							const inA = textMatchesQuery(fc.answer);
+							const inMeta = textMatchesQuery([
+								fc.topic_name,
+								fc.chapter_name,
+								fc.subject_name
+							].filter(Boolean).join(" "));
+							let matched = false;
+							if (fcSearchScope === "question") matched = inQ;
+							else if (fcSearchScope === "answer") matched = inA;
+							else {
+								const combined = normalizeSearchableStudyText(`${fc.question}\n${fc.answer}\n${fc.topic_name || ""}`);
+								matched = inQ || inA || inMeta || queryTerms.length > 1 && queryTerms.every((term) => combined.includes(term));
+							}
+							if (matched) matchMap.set(fc.id, {
+								inQuestion: inQ,
+								inAnswer: inA,
+								inMeta
+							});
+							return matched;
+						}) : scopedByFilters;
 						const subjectColorLookup = new Map(subjects.map((s) => [s.id, s.color]));
 						const fcSubjectGroupsMap = /* @__PURE__ */ new Map();
 						for (const fc of filteredFlashcards) {
@@ -131061,109 +134481,178 @@ var RevisionView = () => {
 										});
 									})(),
 									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0",
+										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 space-y-3 min-w-0",
 										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0",
-											children: [
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-													value: fcFilterSubjectId,
-													onChange: (e) => {
-														setFcFilterSubjectId(e.target.value);
-														setFcFilterChapterId("");
-														setFcFilterTopicId("");
-													},
-													className: "w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "",
-															children: isBn ? "সব বিষয়" : "All Subjects"
-														}),
-														subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: String(s.id),
-															children: s.name
-														}, s.id)),
-														flashcards.some((f) => !f.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "__unassigned__",
-															children: isBn ? "সাধারণ / অনির্ধারিত" : "General / Unassigned"
-														})
-													]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-													value: fcFilterChapterId,
-													onChange: (e) => {
-														setFcFilterChapterId(e.target.value);
-														setFcFilterTopicId("");
-													},
-													className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "",
-															children: isBn ? "সব অধ্যায়" : "All Chapters"
-														}),
-														fcFilterChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: String(c.id),
-															children: !fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name
-														}, c.id)),
-														flashcards.some((f) => !f.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "__unassigned__",
-															children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
-														})
-													]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-													value: fcFilterTopicId,
-													onChange: (e) => setFcFilterTopicId(e.target.value),
-													className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
-													children: [
-														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "",
-															children: isBn ? "সব টপিক (ঐচ্ছিক)" : "All Topics (Optional)"
-														}),
-														fcFilterTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: String(tp.id),
-															children: !fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name
-														}, tp.id)),
-														flashcards.some((f) => !f.topic_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-															value: "__unassigned__",
-															children: isBn ? "অনির্ধারিত টপিক" : "Unassigned Topic"
-														})
-													]
-												})
-											]
+											className: "space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2.5 min-w-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0",
+												children: [
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+														value: fcFilterSubjectId,
+														onChange: (e) => {
+															setFcFilterSubjectId(e.target.value);
+															setFcFilterChapterId("");
+															setFcFilterTopicId("");
+														},
+														className: "w-full sm:w-auto sm:max-w-[180px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: isBn ? "সব বিষয়" : "All Subjects"
+															}),
+															subjects.map((s) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: String(s.id),
+																children: s.name
+															}, s.id)),
+															flashcards.some((f) => !f.subject_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "__unassigned__",
+																children: isBn ? "সাধারণ / অনির্ধারিত" : "General / Unassigned"
+															})
+														]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+														value: fcFilterChapterId,
+														onChange: (e) => {
+															setFcFilterChapterId(e.target.value);
+															setFcFilterTopicId("");
+														},
+														className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: isBn ? "সব অধ্যায়" : "All Chapters"
+															}),
+															fcFilterChapters.map((c) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: String(c.id),
+																children: !fcFilterSubjectId ? `${c.subjectName} — ${c.name}` : c.name
+															}, c.id)),
+															flashcards.some((f) => !f.chapter_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "__unassigned__",
+																children: isBn ? "অনির্ধারিত অধ্যায়" : "Unassigned Chapter"
+															})
+														]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+														value: fcFilterTopicId,
+														onChange: (e) => setFcFilterTopicId(e.target.value),
+														className: "w-full sm:w-auto sm:max-w-[190px] min-w-0 min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs truncate",
+														children: [
+															/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "",
+																children: isBn ? "সব টপিক (ঐচ্ছিক)" : "All Topics (Optional)"
+															}),
+															fcFilterTopics.map((tp) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: String(tp.id),
+																children: !fcFilterChapterId ? `${tp.chapterName} — ${tp.name}` : tp.name
+															}, tp.id)),
+															flashcards.some((f) => !f.topic_id) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+																value: "__unassigned__",
+																children: isBn ? "অনির্ধারিত টপিক" : "Unassigned Topic"
+															})
+														]
+													})
+												]
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0",
+												children: [
+													(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														onClick: () => {
+															setFcFilterSubjectId("");
+															setFcFilterChapterId("");
+															setFcFilterTopicId("");
+														},
+														className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1",
+														children: isBn ? "ফিল্টার রিসেট" : "Reset"
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+														className: "text-xs font-mono tabular-nums text-slate-500",
+														children: normalizedQuery ? `${filteredFlashcards.length}/${scopedByFilters.length} ${isBn ? "টি কার্ড" : "cards"}` : `${filteredFlashcards.length} ${isBn ? "টি কার্ড" : "cards"}`
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														onClick: () => {
+															setFcShareFilteredSnapshot(filteredFlashcards);
+															setFcShareOpen(true);
+														},
+														className: "min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Share2, { className: "w-3.5 h-3.5 text-teal-600 dark:text-teal-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "শেয়ার / ইমপোর্ট" : "Share / Import" })]
+													}),
+													/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+														type: "button",
+														disabled: flashcards.length === 0,
+														onClick: openQuickRevisionModal,
+														className: "min-h-[42px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "কুইক রিভিশন" : "Quick Revision" })]
+													})
+												]
+											})]
 										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0",
-											children: [
-												(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-													type: "button",
-													onClick: () => {
-														setFcFilterSubjectId("");
-														setFcFilterChapterId("");
-														setFcFilterTopicId("");
-													},
-													className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1",
-													children: isBn ? "ফিল্টার রিসেট" : "Reset"
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-													className: "text-xs font-mono tabular-nums text-slate-500",
+											className: "pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+												className: "flex flex-col sm:flex-row sm:items-center gap-2 min-w-0",
+												children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+													className: "relative flex-1 min-w-0",
 													children: [
-														filteredFlashcards.length,
-														" ",
-														isBn ? "টি কার্ড" : "cards"
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" }),
+														/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+															type: "text",
+															value: fcSearchQuery,
+															onChange: (e) => setFcSearchQuery(e.target.value),
+															placeholder: isBn ? "প্রশ্ন বা উত্তরের যেকোনো অংশ দিয়ে ফ্ল্যাশকার্ড খুঁজুন..." : "Search flashcards by any word in question or answer...",
+															"aria-label": isBn ? "ফ্ল্যাশকার্ড সার্চ" : "Search flashcards",
+															className: "w-full min-h-[42px] pl-9 pr-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+														}),
+														fcSearchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+															type: "button",
+															onClick: () => setFcSearchQuery(""),
+															"aria-label": isBn ? "সার্চ মুছুন" : "Clear search",
+															className: "absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center cursor-pointer",
+															children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X$1, { className: "w-3.5 h-3.5" })
+														})
 													]
-												}),
-												/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-													type: "button",
-													disabled: flashcards.length === 0,
-													onClick: openQuickRevisionModal,
-													className: "min-h-[42px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
-													children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Zap, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "কুইক রিভিশন" : "Quick Revision" })]
-												})
-											]
+												}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+													className: "flex items-center gap-1 shrink-0 overflow-x-auto",
+													children: [
+														["all", isBn ? "প্রশ্ন ও উত্তর" : "Q & A"],
+														["question", isBn ? "শুধু প্রশ্ন" : "Question"],
+														["answer", isBn ? "শুধু উত্তর" : "Answer"]
+													].map(([scopeVal, label]) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+														type: "button",
+														onClick: () => setFcSearchScope(scopeVal),
+														className: `min-h-[36px] px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap cursor-pointer transition-colors ${fcSearchScope === scopeVal ? "border-teal-600 bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300" : "border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-600 dark:text-slate-300"}`,
+														children: label
+													}, scopeVal))
+												})]
+											}), normalizedQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+												className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400",
+												children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? `${fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId ? "নির্বাচিত ফিল্টারের মধ্যে " : ""}${filteredFlashcards.length}টি ফ্ল্যাশকার্ডে "${fcSearchQuery.trim()}" পাওয়া গেছে` : `Found ${filteredFlashcards.length} card(s) matching "${fcSearchQuery.trim()}"${fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId ? " inside active filters" : ""}` })
+											})]
 										})]
 									}),
-									fcSubjectGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center text-sm text-slate-500",
-										children: t("noData")
+									fcSubjectGroups.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-2.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+											className: "text-sm text-slate-500",
+											children: normalizedQuery ? isBn ? `বর্তমান ফিল্টারের মধ্যে "${fcSearchQuery.trim()}" এর সাথে মিল পাওয়া কোনো ফ্ল্যাশকার্ড নেই।` : `No flashcards matched "${fcSearchQuery.trim()}" within the current filters.` : t("noData")
+										}), normalizedQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "flex flex-wrap justify-center gap-2",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: () => setFcSearchQuery(""),
+												className: "min-h-[34px] px-3 rounded-lg border border-teal-600 text-teal-700 dark:text-teal-300 text-xs font-medium cursor-pointer",
+												children: isBn ? "সার্চ মুছুন" : "Clear Search"
+											}), (fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+												type: "button",
+												onClick: () => {
+													setFcFilterSubjectId("");
+													setFcFilterChapterId("");
+													setFcFilterTopicId("");
+												},
+												className: "min-h-[34px] px-3 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer",
+												children: isBn ? "সব ফিল্টার সরিয়ে খুঁজুন" : "Search Across All Filters"
+											})]
+										})]
 									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 										className: "space-y-4 min-w-0",
 										children: fcSubjectGroups.map((sGroup) => {
@@ -131218,6 +134707,7 @@ var RevisionView = () => {
 																children: sortedItems.map((fc) => {
 																	const flipped = !!flippedCard[fc.id];
 																	const cardStars = Number(fc.stars ?? 0);
+																	const matchInfo = matchMap.get(fc.id);
 																	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																		className: `rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 min-w-0 break-words ${cardStars > 0 ? "border-amber-200 dark:border-amber-900/60 bg-amber-50/30 dark:bg-amber-950/10" : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60"}`,
 																		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -131228,14 +134718,36 @@ var RevisionView = () => {
 																				}));
 																				if (!flipped) await apiFetch(`/api/flashcards/${fc.id}/review`, { method: "PUT" });
 																			},
-																			className: "cursor-pointer min-h-[78px] min-w-0",
-																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-																				className: "text-[11px] font-mono text-slate-400 block leading-snug break-words",
-																				children: [flipped ? isBn ? "উত্তর" : "ANSWER" : isBn ? "প্রশ্ন (ট্যাপ করুন)" : "QUESTION (TAP TO FLIP)", fc.topic_name && ` · ${fc.topic_name}`]
-																			}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-																				className: "text-sm font-medium mt-1.5 leading-relaxed break-words",
-																				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, { text: flipped ? fc.answer : fc.question })
-																			})]
+																			className: "cursor-pointer min-h-[78px] min-w-0 space-y-1.5",
+																			children: [
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																					className: "flex flex-wrap items-center justify-between gap-1.5",
+																					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+																						className: "text-[11px] font-mono text-slate-400 leading-snug break-words",
+																						children: [flipped ? isBn ? "উত্তর" : "ANSWER" : isBn ? "প্রশ্ন (ট্যাপ করুন)" : "QUESTION (TAP TO FLIP)", fc.topic_name && ` · ${fc.topic_name}`]
+																					}), matchInfo && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																						className: "text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200",
+																						children: matchInfo.inQuestion && matchInfo.inAnswer ? isBn ? "প্রশ্ন + উত্তর" : "Q + A" : matchInfo.inAnswer ? isBn ? "উত্তরে মিল" : "In Answer" : matchInfo.inQuestion ? isBn ? "প্রশ্নে মিল" : "In Question" : isBn ? "টপিকে মিল" : "In Topic"
+																					})]
+																				}),
+																				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+																					className: "text-sm font-medium leading-relaxed break-words",
+																					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, {
+																						text: flipped ? fc.answer : fc.question,
+																						highlightQuery: fcSearchQuery
+																					})
+																				}),
+																				!flipped && matchInfo?.inAnswer && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+																					className: "mt-1.5 pt-1.5 border-t border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words",
+																					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+																						className: "text-[10px] font-semibold text-teal-700 dark:text-teal-300 mr-1",
+																						children: isBn ? "উত্তর:" : "Answer:"
+																					}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FormattedStudyText, {
+																						text: fc.answer,
+																						highlightQuery: fcSearchQuery
+																					})]
+																				})
+																			]
 																		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 																			className: "flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 border-t border-slate-200/70 dark:border-slate-800 pt-2",
 																			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -132104,23 +135616,33 @@ var RevisionView = () => {
 										]
 									})]
 								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-									className: "flex items-center justify-between sm:justify-end gap-3 shrink-0",
-									children: [(mFilterSubjectId || mFilterChapterId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-										type: "button",
-										onClick: () => {
-											setMFilterSubjectId("");
-											setMFilterChapterId("");
-										},
-										className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1",
-										children: isBn ? "ফিল্টার রিসেট" : "Reset"
-									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-										className: "text-xs font-mono tabular-nums text-slate-500 ml-auto",
-										children: [
-											filteredMistakes.length,
-											" ",
-											isBn ? "টি ভুল" : "records"
-										]
-									})]
+									className: "flex flex-wrap items-center justify-between sm:justify-end gap-2.5 shrink-0",
+									children: [
+										(mFilterSubjectId || mFilterChapterId) && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+											type: "button",
+											onClick: () => {
+												setMFilterSubjectId("");
+												setMFilterChapterId("");
+											},
+											className: "text-xs text-teal-600 dark:text-teal-400 hover:underline cursor-pointer px-1",
+											children: isBn ? "ফিল্টার রিসেট" : "Reset"
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+											className: "text-xs font-mono tabular-nums text-slate-500",
+											children: [
+												filteredMistakes.length,
+												" ",
+												isBn ? "টি ভুল" : "records"
+											]
+										}),
+										/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+											type: "button",
+											disabled: mistakes.length === 0,
+											onClick: () => setMQuizOpen(true),
+											className: "min-h-[40px] px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleQuestionMark, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "কুইজ মোড" : "Quiz Mode" })]
+										})
+									]
 								})]
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
@@ -132852,6 +136374,37 @@ var RevisionView = () => {
 					})
 				});
 			})(),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FlashcardShareModal, {
+				open: fcShareOpen,
+				onClose: () => setFcShareOpen(false),
+				allCards: flashcards,
+				filteredCards: fcShareFilteredSnapshot,
+				hasActiveFilter: Boolean(fcFilterSubjectId || fcFilterChapterId || fcFilterTopicId || fcSearchQuery.trim()),
+				subjects,
+				chapters: allChapters,
+				topics: allTopics,
+				isBn,
+				onImported: bumpDataVersion,
+				showFeedback: showActionFeedback
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MistakeQuizModal, {
+				open: mQuizOpen,
+				onClose: () => setMQuizOpen(false),
+				mistakes,
+				subjects,
+				chapters: allChapters,
+				initialSubjectId: mFilterSubjectId,
+				initialChapterId: mFilterChapterId,
+				isBn,
+				onOpenViewer: (title, attachments, index) => setViewerState({
+					open: true,
+					title,
+					attachments,
+					index
+				}),
+				onRefresh: bumpDataVersion,
+				showFeedback: showActionFeedback
+			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(MediaViewerModal, {
 				open: viewerState.open,
 				onClose: () => setViewerState((p) => ({
@@ -133260,6 +136813,12 @@ var AnalyticsView = () => {
 						]
 					})
 				]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FocusStreakGoalCard, {
+				stats: data?.focusGoal,
+				isBn,
+				onGoalUpdated: bumpDataVersion,
+				showFeedback: showActionFeedback
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 				className: "grid grid-cols-1 lg:grid-cols-3 gap-5",
@@ -134112,6 +137671,13 @@ var AIAssistantView = () => {
 	});
 };
 // src/views/SettingsView.tsx
+function formatStorageSize(bytes) {
+	if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+	if (bytes < 1024) return `${Math.round(bytes)} B`;
+	if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+	if (bytes < 0x40000000) return `${(bytes / 1048576).toFixed(2)} MB`;
+	return `${(bytes / 0x40000000).toFixed(3)} GB`;
+}
 var PRESET_BLOCKED_APPS = [
 	"YouTube",
 	"Facebook",
@@ -134125,7 +137691,7 @@ var PRESET_BLOCKED_APPS = [
 	"Reddit"
 ];
 var SettingsView = () => {
-	const { user, signOutUser, settings, language, t, updateSettings, bumpDataVersion, notifPermission, requestNotificationPermission, triggerCustomNotification, nativeCaps, refreshNativeCaps, syncNativeAppUsage, showActionFeedback, trashCount } = useApp();
+	const { user, signOutUser, settings, language, t, updateSettings, bumpDataVersion, dataVersion, notifPermission, requestNotificationPermission, triggerCustomNotification, nativeCaps, refreshNativeCaps, syncNativeAppUsage, showActionFeedback, trashCount } = useApp();
 	const isBn = language === "bn";
 	const [notifications, setNotifications] = (0, import_react.useState)([]);
 	const [aiStatus, setAiStatus] = (0, import_react.useState)(null);
@@ -134137,6 +137703,12 @@ var SettingsView = () => {
 	const [syncingNativeUsage, setSyncingNativeUsage] = (0, import_react.useState)(false);
 	const [apiKeyInput, setApiKeyInput] = (0, import_react.useState)(() => getStoredGeminiApiKey());
 	const [showApiKey, setShowApiKey] = (0, import_react.useState)(false);
+	const [storageStats, setStorageStats] = (0, import_react.useState)(null);
+	const [localBlobStats, setLocalBlobStats] = (0, import_react.useState)({
+		count: 0,
+		totalBytes: 0
+	});
+	const [loadingStorage, setLoadingStorage] = (0, import_react.useState)(false);
 	const [customBlockedApp, setCustomBlockedApp] = (0, import_react.useState)("");
 	const blockedApps = (() => {
 		try {
@@ -134146,6 +137718,19 @@ var SettingsView = () => {
 			return [];
 		}
 	})();
+	const loadStorageStats = (0, import_react.useCallback)(async () => {
+		setLoadingStorage(true);
+		try {
+			const [stRes, idbStats] = await Promise.all([safeFetch("/api/storage/stats"), getLocalBlobStats()]);
+			setLocalBlobStats(idbStats);
+			if (stRes?.ok) {
+				const sJson = await safeReadJson(stRes, null);
+				if (sJson) setStorageStats(sJson);
+			}
+		} catch {} finally {
+			setLoadingStorage(false);
+		}
+	}, []);
 	const loadExtra = (0, import_react.useCallback)(async () => {
 		try {
 			const [setRes, aiRes] = await Promise.all([safeFetch("/api/settings"), safeFetch("/api/ai/status")]);
@@ -134162,6 +137747,9 @@ var SettingsView = () => {
 	(0, import_react.useEffect)(() => {
 		loadExtra();
 	}, [loadExtra]);
+	(0, import_react.useEffect)(() => {
+		loadStorageStats();
+	}, [loadStorageStats, dataVersion]);
 	const toggleBlockedApp = (app) => {
 		const exists = blockedApps.some((a) => a.toLowerCase() === app.toLowerCase());
 		const next = exists ? blockedApps.filter((a) => a.toLowerCase() !== app.toLowerCase()) : [...blockedApps, app];
@@ -134315,6 +137903,137 @@ var SettingsView = () => {
 					onClick: signOutUser,
 					className: "min-h-[40px] px-3.5 rounded-xl border border-rose-200 dark:border-rose-900 text-rose-600 dark:text-rose-400 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer",
 					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(LogOut, { className: "w-3.5 h-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "সাইন আউট" : "Sign Out" })]
+				})]
+			}),
+			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+				className: "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4",
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-wrap items-center justify-between gap-2",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "min-w-0",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("h2", {
+							className: "text-base font-semibold flex items-center gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HardDrive, { className: "w-4 h-4 text-teal-600 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "Firebase স্টোরেজ ও খালি জায়গা" : "Firebase Storage & Remaining Space" })]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+							className: "text-xs text-slate-500 mt-0.5",
+							children: isBn ? "Firebase Firestore ফ্রি প্ল্যানে (১ GB / ১,০২৪ MB) আপনার কতটুকু জায়গা ব্যবহার হয়েছে এবং কতটুকু খালি আছে।" : "Live estimate of used and remaining space in your 1 GB (1,024 MB) Firebase Firestore free tier."
+						})]
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+						type: "button",
+						disabled: loadingStorage,
+						onClick: () => void loadStorageStats(),
+						className: "min-h-[36px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RefreshCw, { className: `w-3.5 h-3.5 ${loadingStorage ? "animate-spin" : ""}` }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: isBn ? "রিফ্রেশ" : "Refresh" })]
+					})]
+				}), storageStats ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "grid grid-cols-1 sm:grid-cols-3 gap-3",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/70",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[11px] font-medium text-emerald-700 dark:text-emerald-300",
+									children: isBn ? "খালি জায়গা (বাকি আছে)" : "Remaining Free Space"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-lg font-bold font-mono tabular-nums text-emerald-800 dark:text-emerald-200 mt-0.5",
+									children: formatStorageSize(storageStats.remainingBytes)
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[11px] font-medium text-slate-500",
+									children: isBn ? "ব্যবহৃত Firebase স্টোরেজ" : "Used in Firebase"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5",
+									children: formatStorageSize(storageStats.totalBytes)
+								})]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[11px] font-medium text-slate-500",
+									children: isBn ? "মোট সীমা ও ডকুমেন্ট" : "Free Tier Quota & Docs"
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-lg font-bold font-mono tabular-nums text-slate-900 dark:text-slate-100 mt-0.5",
+									children: ["1 GB ", /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+										className: "text-xs font-normal text-slate-500",
+										children: [
+											"(",
+											storageStats.totalDocs,
+											" docs)"
+										]
+									})]
+								})]
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "space-y-1.5",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex items-center justify-between text-xs",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "text-slate-600 dark:text-slate-300 font-medium",
+								children: isBn ? `ব্যবহার: ${storageStats.usedPercent < .01 ? "< 0.01" : storageStats.usedPercent}%` : `Used: ${storageStats.usedPercent < .01 ? "< 0.01" : storageStats.usedPercent}%`
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+								className: "font-mono tabular-nums text-slate-500",
+								children: [formatStorageSize(storageStats.totalBytes), " / 1,024 MB"]
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("progress", {
+							value: Math.min(100, Math.max(.4, storageStats.usedPercent)),
+							max: 100,
+							className: "w-full h-2.5 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-slate-200 dark:[&::-webkit-progress-bar]:bg-slate-800 [&::-webkit-progress-value]:bg-teal-600 [&::-moz-progress-bar]:bg-teal-600"
+						})]
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+						className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs",
+						children: storageStats.breakdown.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "font-medium text-slate-700 dark:text-slate-200 truncate",
+									children: isBn ? item.labelBn : item.labelEn
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+									className: "text-[11px] text-slate-400 font-mono tabular-nums",
+									children: [
+										item.docs,
+										" ",
+										isBn ? "টি ডকুমেন্ট" : "docs"
+									]
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+								className: "font-mono font-semibold tabular-nums text-teal-700 dark:text-teal-300 shrink-0",
+								children: formatStorageSize(item.bytes)
+							})]
+						}, item.key))
+					}),
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "min-w-0",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "font-medium text-slate-700 dark:text-slate-200",
+								children: isBn ? "এই ডিভাইসের লোকাল মিডিয়া (PDF / বড় ফাইল)" : "This Device Local Media (PDFs / Large Files)"
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+								className: "text-[11px] text-slate-500",
+								children: isBn ? "PDF বা অত্যন্ত বড় ফাইল Firebase-এর জায়গা বাঁচাতে আপনার ডিভাইসের IndexedDB-তে থাকে (রিসাইকেল বিন খালি করলে ডিলিট হওয়া আইটেমের জায়গাও খালি হয়)।" : "PDFs and oversized attachments stay in device IndexedDB to save Firebase space."
+							})]
+						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+							className: "font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-200 shrink-0",
+							children: [
+								formatStorageSize(localBlobStats.totalBytes),
+								" (",
+								localBlobStats.count,
+								" ",
+								isBn ? "টি ফাইল" : "files",
+								")"
+							]
+						})]
+					})
+				] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+					className: "text-xs text-slate-500",
+					children: isBn ? "স্টোরেজ তথ্য লোড হচ্ছে..." : "Loading Firebase storage metrics..."
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {

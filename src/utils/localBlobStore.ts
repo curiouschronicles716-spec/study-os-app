@@ -276,3 +276,25 @@ export async function deleteMediaBlobsFromRaw(raw: string | null | undefined): P
   const list = parseMediaAttachments(raw);
   await Promise.all(list.map((item) => deleteLocalBlobByUri(item.url)));
 }
+
+export async function getLocalBlobStats(): Promise<{ count: number; totalBytes: number }> {
+  try {
+    const db = await openMediaDb();
+    return await new Promise<{ count: number; totalBytes: number }>((resolve) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const list = (req.result as StoredBlobRecord[] | undefined) || [];
+        let totalBytes = 0;
+        for (const item of list) {
+          totalBytes += Number(item.size || item.blob?.size || 0);
+        }
+        resolve({ count: list.length, totalBytes });
+      };
+      req.onerror = () => resolve({ count: 0, totalBytes: 0 });
+    });
+  } catch {
+    return { count: 0, totalBytes: 0 };
+  }
+}
+
