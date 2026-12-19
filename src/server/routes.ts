@@ -23,6 +23,7 @@ import {
   suggestMistakeCategoryWithGemini,
   testAiConnection,
 } from './ai.ts';
+import { parsePeriodRangeKey } from '../utils/periodPlanHelpers.ts';
 
 const ALLOWED_UPLOAD_MIMES = new Set([
   'image/png',
@@ -1150,7 +1151,15 @@ export function createApiRouter() {
   router.get('/plans', (req, res) => {
     const planType = String(req.query.type || 'daily');
     const periodKey = String(req.query.periodKey || new Date().toISOString().slice(0, 10));
-    const plan = db.prepare('SELECT * FROM study_plans WHERE plan_type = ? AND period_key = ?').get(planType, periodKey) as Record<string, unknown> | undefined;
+    const parsedRange = parsePeriodRangeKey(periodKey, planType === 'monthly' ? 'monthly' : 'weekly');
+    let plan = db.prepare('SELECT * FROM study_plans WHERE plan_type = ? AND period_key = ?').get(planType, periodKey) as Record<string, unknown> | undefined;
+    if (!plan && planType === 'monthly' && periodKey.includes('..')) {
+      const monthPrefix = parsedRange.startDate.slice(0, 7);
+      const legacyRange = parsePeriodRangeKey(monthPrefix, 'monthly');
+      if (legacyRange.startDate === parsedRange.startDate && legacyRange.endDate === parsedRange.endDate) {
+        plan = db.prepare('SELECT * FROM study_plans WHERE plan_type = ? AND period_key = ?').get('monthly', monthPrefix) as Record<string, unknown> | undefined;
+      }
+    }
     const versions = plan
       ? db.prepare('SELECT * FROM plan_versions WHERE plan_id = ? ORDER BY version_number DESC').all(plan.id)
       : [];
@@ -1158,10 +1167,7 @@ export function createApiRouter() {
     let tasks: Array<Record<string, unknown>> = [];
     if (planType === 'daily') {
       tasks = computeDailyMetrics(periodKey).tasks;
-    } else if (planType === 'weekly') {
-      const start = new Date(periodKey);
-      const end = new Date(start);
-      end.setDate(end.getDate() + 6);
+    } else if (planType === 'weekly' || planType === 'monthly') {
       tasks = db.prepare(`
         SELECT st.*, s.name as subject_name, s.color as subject_color, t.name as topic_name, e.name as exam_name
         FROM study_tasks st
@@ -1170,15 +1176,28 @@ export function createApiRouter() {
         LEFT JOIN examinations e ON st.examination_id = e.id
         WHERE st.task_date BETWEEN ? AND ?
         ORDER BY st.task_date, st.sort_order, st.start_time
-      `).all(periodKey, end.toISOString().slice(0, 10)) as Array<Record<string, unknown>>;
+      `).all(parsedRange.startDate, parsedRange.endDate) as Array<Record<string, unknown>>;
     }
+
+    const savedPlans =
+      planType === 'weekly' || planType === 'monthly'
+        ? db
+            .prepare("SELECT * FROM study_plans WHERE plan_type = ? AND period_key != 'focus_goal_weekly' ORDER BY updated_at DESC, id DESC")
+            .all(planType)
+        : [];
 
     res.json({
       plan: plan ?? null,
       versions,
       tasks,
+      savedPlans,
       dailyMetrics: planType === 'daily' ? computeDailyMetrics(periodKey) : null,
     });
+  });
+
+  router.delete('/plans/:id', (req, res) => {
+    db.prepare('DELETE FROM study_plans WHERE id = ?').run(Number(req.params.id));
+    res.json({ ok: true });
   });
 
   router.post('/plans/save', (req, res) => {

@@ -6,6 +6,7 @@ import {
   computeSyllabusOverview,
   computeTimelineFeasibility,
 } from './metrics.ts';
+import { parsePeriodGoals, parsePeriodRangeKey } from '../utils/periodPlanHelpers.ts';
 
 const ALLOWED_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
 
@@ -353,25 +354,19 @@ export async function auditPlanWithGemini(
     deterministicData = clientContext;
   } else if (auditType === 'daily') {
     deterministicData = computeDailyMetrics(targetKey);
-  } else if (auditType === 'weekly') {
-    const start = new Date(targetKey);
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
+  } else if (auditType === 'weekly' || auditType === 'monthly') {
+    const parsedRange = parsePeriodRangeKey(targetKey, auditType);
+    const plan = db.prepare('SELECT * FROM study_plans WHERE plan_type = ? AND period_key = ?').get(auditType, targetKey) as Record<string, unknown> | undefined;
     deterministicData = {
-      range: computeRangeMetrics(targetKey, end.toISOString().slice(0, 10)),
+      periodPlan: plan
+        ? {
+            ...plan,
+            goals: parsePeriodGoals(String(plan.goals_json || '[]')),
+          }
+        : null,
+      range: computeRangeMetrics(parsedRange.startDate, parsedRange.endDate),
       upcomingExams: computeTimelineFeasibility().exams,
-    };
-  } else if (auditType === 'monthly') {
-    const start = `${targetKey}-01`;
-    const dt = new Date(`${targetKey}-01`);
-    dt.setMonth(dt.getMonth() + 1);
-    dt.setDate(0);
-    const end = dt.toISOString().slice(0, 10);
-    const plan = db.prepare("SELECT * FROM study_plans WHERE plan_type = 'monthly' AND period_key = ?").get(targetKey);
-    deterministicData = {
-      monthlyPlan: plan ?? null,
-      range: computeRangeMetrics(start, end),
-      timeline: computeTimelineFeasibility(),
+      ...(auditType === 'monthly' ? { timeline: computeTimelineFeasibility() } : {}),
     };
   } else {
     deterministicData = computeTimelineFeasibility();

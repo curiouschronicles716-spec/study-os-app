@@ -22,6 +22,7 @@ import {
   saveFileToLocalStore,
   serializeMediaAttachments,
 } from '../utils/localBlobStore';
+import { parsePeriodGoals, parsePeriodRangeKey } from '../utils/periodPlanHelpers';
 
 const ALLOWED_AI_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'] as const;
 
@@ -1435,28 +1436,34 @@ export class FirestoreStore {
       if (auditType === 'daily') {
         return { clientContext: this.computeDailyMetrics(targetKey) };
       }
-      if (auditType === 'weekly') {
-        const start = new Date(targetKey);
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6);
+      if (auditType === 'weekly' || auditType === 'monthly') {
+        const parsedRange = parsePeriodRangeKey(targetKey, auditType);
+        const rawPlan =
+          this.studyPlans.find((p) => p.planType === auditType && p.periodKey === targetKey) ||
+          (auditType === 'monthly'
+            ? this.studyPlans.find(
+                (p) =>
+                  p.planType === 'monthly' &&
+                  String(p.periodKey || '').length === 7 &&
+                  parsePeriodRangeKey(String(p.periodKey), 'monthly').startDate === parsedRange.startDate &&
+                  parsePeriodRangeKey(String(p.periodKey), 'monthly').endDate === parsedRange.endDate
+              )
+            : undefined);
         return {
           clientContext: {
-            range: this.computeRangeMetrics(targetKey, end.toISOString().slice(0, 10)),
+            periodPlan: rawPlan
+              ? {
+                  planType: rawPlan.planType,
+                  periodKey: rawPlan.periodKey,
+                  title: rawPlan.title,
+                  targetHours: rawPlan.targetHours,
+                  notes: rawPlan.notes,
+                  goals: parsePeriodGoals(rawPlan.goals || []),
+                }
+              : null,
+            range: this.computeRangeMetrics(parsedRange.startDate, parsedRange.endDate),
             upcomingExams: this.computeTimelineFeasibility().exams,
-          },
-        };
-      }
-      if (auditType === 'monthly') {
-        const start = `${targetKey}-01`;
-        const dt = new Date(start);
-        dt.setMonth(dt.getMonth() + 1);
-        dt.setDate(0);
-        const plan = this.studyPlans.find((p) => p.planType === 'monthly' && p.periodKey === targetKey);
-        return {
-          clientContext: {
-            monthlyPlan: plan ?? null,
-            range: this.computeRangeMetrics(start, dt.toISOString().slice(0, 10)),
-            timeline: this.computeTimelineFeasibility(),
+            ...(auditType === 'monthly' ? { timeline: this.computeTimelineFeasibility() } : {}),
           },
         };
       }
@@ -3075,7 +3082,18 @@ export class FirestoreStore {
     if (pathname === '/plans' && method === 'GET') {
       const planType = String(u.searchParams.get('type') || 'daily');
       const periodKey = String(u.searchParams.get('periodKey') || new Date().toISOString().slice(0, 10));
-      const rawPlan = this.studyPlans.find((p) => p.planType === planType && p.periodKey === periodKey);
+      const parsedRange = parsePeriodRangeKey(periodKey, planType === 'monthly' ? 'monthly' : 'weekly');
+      const rawPlan =
+        this.studyPlans.find((p) => p.planType === planType && p.periodKey === periodKey) ||
+        (planType === 'monthly'
+          ? this.studyPlans.find(
+              (p) =>
+                p.planType === 'monthly' &&
+                String(p.periodKey || '').length === 7 &&
+                parsePeriodRangeKey(String(p.periodKey), 'monthly').startDate === parsedRange.startDate &&
+                parsePeriodRangeKey(String(p.periodKey), 'monthly').endDate === parsedRange.endDate
+            )
+          : undefined);
       const versions = rawPlan && Array.isArray(rawPlan.versions)
         ? [...rawPlan.versions].sort((a, b) => Number(b.versionNumber) - Number(a.versionNumber)).map((v, idx) => ({
             id: idx + 1,
@@ -3104,18 +3122,50 @@ export class FirestoreStore {
       if (planType === 'daily') {
         dailyMetrics = this.computeDailyMetrics(periodKey);
         tasks = dailyMetrics.tasks;
-      } else if (planType === 'weekly') {
-        const start = new Date(periodKey);
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6);
-        const endStr = end.toISOString().slice(0, 10);
+      } else if (planType === 'weekly' || planType === 'monthly') {
         tasks = this.studyTasks
-          .filter((t) => String(t.taskDate) >= periodKey && String(t.taskDate) <= endStr)
+          .filter((t) => String(t.taskDate) >= parsedRange.startDate && String(t.taskDate) <= parsedRange.endDate)
           .sort((a, b) => String(a.taskDate).localeCompare(String(b.taskDate)) || Number(a.sortOrder ?? 1) - Number(b.sortOrder ?? 1))
           .map((t) => this.mapTask(t));
       }
 
-      return { status: 200, body: { plan, versions, tasks, dailyMetrics } };
+      const savedPlans =
+        planType === 'weekly' || planType === 'monthly'
+          ? this.studyPlans
+              .filter((p) => p.planType === planType && p.periodKey !== 'focus_goal_weekly')
+              .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || Number(b.id) - Number(a.id))
+              .map((p) => ({
+                id: Number(p.id),
+                plan_type: p.planType,
+                period_key: String(p.periodKey || ''),
+                title: String(p.title || ''),
+                goals_json: JSON.stringify(p.goals || []),
+                target_hours: Number(p.targetHours || 0),
+                notes: String(p.notes || ''),
+                is_confirmed: p.isConfirmed ? 1 : 0,
+                current_version: Number(p.currentVersion || 1),
+                updated_at: String(p.updatedAt || ''),
+              }))
+          : [];
+
+      return { status: 200, body: { plan, versions, tasks, dailyMetrics, savedPlans } };
+    }
+
+    const planDelMatch = pathname.match(/^\/plans\/(\d+)$/);
+    if (planDelMatch && method === 'DELETE') {
+      const id = Number(planDelMatch[1]);
+      const target = this.studyPlans.find((p) => Number(p.id) === id);
+      if (!target) return { status: 404, body: { error: 'Plan not found' } };
+      await this.moveToTrash({
+        itemType: 'studyPlan',
+        sourceCollection: 'studyPlans',
+        originalDoc: target,
+        title: String(target.title || target.periodKey || `Plan #${id}`),
+        subtitle: [target.planType, target.periodKey].filter(Boolean).join(' · '),
+      });
+      this.studyPlans = this.studyPlans.filter((p) => Number(p.id) !== id);
+      await this.removeDoc('studyPlans', id);
+      return { status: 200, body: { ok: true, movedToTrash: true } };
     }
 
     if (pathname === '/plans/save' && method === 'POST') {

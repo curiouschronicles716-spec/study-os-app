@@ -28,6 +28,7 @@ import type {
 import { apiFetch } from '../utils/apiClient';
 import { safeFetch, safeReadJson } from '../utils/safeFetch';
 import { AssistiveInput, AssistiveTextarea } from '../components/AssistiveInput';
+import { PeriodPlannerPanel } from '../components/PeriodPlannerPanel';
 
 interface ExamDetailBundle {
   exam: ExamItem;
@@ -91,12 +92,6 @@ export const PlannerView: React.FC = () => {
   const [taskPriority, setTaskPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
   const [taskSubtasks, setTaskSubtasks] = useState('');
 
-  // Monthly Goal Form
-  const [monthKey, setMonthKey] = useState(new Date().toISOString().slice(0, 7));
-  const [monthGoalText, setMonthGoalText] = useState('');
-  const [monthTargetHours, setMonthTargetHours] = useState(140);
-  const [monthGoals, setMonthGoals] = useState<string[]>([]);
-
   // Timeline / Journey / Phase / Exam Forms
   const [newJourneyName, setNewJourneyName] = useState('');
   const [newJourneyStart, setNewJourneyStart] = useState('2025-07-01');
@@ -130,9 +125,7 @@ export const PlannerView: React.FC = () => {
   const [editTaskSubtasks, setEditTaskSubtasks] = useState('');
   const [editTaskNotes, setEditTaskNotes] = useState('');
 
-  // Edit Monthly Goal / Phase / Exam State
-  const [editingGoalIndex, setEditingGoalIndex] = useState<number | null>(null);
-  const [editingGoalText, setEditingGoalText] = useState('');
+  // Edit Phase / Exam State
   const [editingPhase, setEditingPhase] = useState<AcademicPhaseItem | null>(null);
   const [editPhaseName, setEditPhaseName] = useState('');
   const [editPhaseStart, setEditPhaseStart] = useState('');
@@ -182,29 +175,6 @@ export const PlannerView: React.FC = () => {
           setVersions(d.versions || []);
           setTasks(d.tasks || []);
         }
-      } else if (subTab === 'weekly') {
-        const res = await safeFetch(`/api/plans?type=weekly&periodKey=${selectedDate}`);
-        if (res?.ok) {
-          const d = await res.json();
-          setTasks(d.tasks || []);
-        }
-      } else if (subTab === 'monthly') {
-        const res = await safeFetch(`/api/plans?type=monthly&periodKey=${monthKey}`);
-        if (res?.ok) {
-          const d = await res.json();
-          setPlanMeta(d.plan);
-          setVersions(d.versions || []);
-          if (d.plan) {
-            setMonthTargetHours(d.plan.target_hours || 140);
-            try {
-              setMonthGoals(JSON.parse(d.plan.goals_json || '[]'));
-            } catch {
-              setMonthGoals([]);
-            }
-          } else {
-            setMonthGoals([]);
-          }
-        }
       } else if (subTab === 'recovery') {
         const res = await safeFetch(`/api/recovery/debt?date=${new Date().toISOString().slice(0, 10)}`);
         if (res?.ok) {
@@ -215,7 +185,7 @@ export const PlannerView: React.FC = () => {
     } catch {
       // ignore transient network errors
     }
-  }, [subTab, selectedDate, monthKey]);
+  }, [subTab, selectedDate]);
 
   useEffect(() => {
     loadReferenceData();
@@ -400,26 +370,6 @@ export const PlannerView: React.FC = () => {
     if (res.ok) {
       bumpDataVersion();
       showActionFeedback(isBn ? `দৈনিক প্ল্যান নিশ্চিত করা হয়েছে (${selectedDate})।` : `Daily plan confirmed (${selectedDate}).`);
-    }
-  };
-
-  const saveMonthlyPlan = async (goalsList: string[]) => {
-    const res = await apiFetch('/api/plans/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        plan_type: 'monthly',
-        period_key: monthKey,
-        title: `Monthly Plan ${monthKey}`,
-        goals: goalsList,
-        target_hours: monthTargetHours,
-        is_confirmed: true,
-        change_reason: 'Updated monthly targets',
-      }),
-    });
-    if (res.ok) {
-      bumpDataVersion();
-      showActionFeedback(isBn ? `মাসিক প্ল্যান সংরক্ষিত হয়েছে (${monthKey})।` : `Monthly plan saved (${monthKey}).`);
     }
   };
 
@@ -923,224 +873,23 @@ export const PlannerView: React.FC = () => {
         </div>
       )}
 
-      {/* SUBTAB 2: WEEKLY PLANNER */}
-      {subTab === 'weekly' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">{isBn ? 'সপ্তাহ শুরুর তারিখ:' : 'Week Starting:'}</span>
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-mono tabular-nums"
-              />
-            </div>
-            <button
-              type="button"
-              disabled={auditing}
-              onClick={() => runAudit('weekly', selectedDate)}
-              className="min-h-[44px] px-4 rounded-xl bg-teal-600 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>{auditing ? t('loading') : isBn ? 'সাপ্তাহিক AI অডিট' : 'Audit Weekly Plan'}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 7 }).map((_, idx) => {
-              const dt = new Date(selectedDate);
-              dt.setDate(dt.getDate() + idx);
-              const dayStr = dt.toISOString().slice(0, 10);
-              const dayTasks = tasks.filter((x) => x.task_date === dayStr);
-              return (
-                <div key={dayStr} className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-2">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-                    <div>
-                      <p className="text-xs font-mono tabular-nums text-slate-400">{dayStr}</p>
-                      <h3 className="text-sm font-semibold">
-                        {dt.toLocaleDateString(isBn ? 'bn-BD' : 'en-US', { weekday: 'short' })}
-                      </h3>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedDate(dayStr);
-                        setSubTab('daily');
-                      }}
-                      className="text-xs text-teal-600 dark:text-teal-400 font-medium cursor-pointer"
-                    >
-                      + {t('edit')}
-                    </button>
-                  </div>
-                  {dayTasks.length === 0 ? (
-                    <p className="text-xs text-slate-400 py-3">{t('noData')}</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {dayTasks.map((tk) => (
-                        <div key={tk.id} className="text-xs p-2 rounded-lg bg-slate-50 dark:bg-slate-950 flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className="font-medium leading-snug break-words">{tk.title}</p>
-                            <p className="text-slate-500 font-mono tabular-nums break-words mt-0.5">{tk.subject_name || tk.task_type} · {tk.estimated_minutes}m</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => openTaskEditor(tk)}
-                            title={t('edit')}
-                            className="text-slate-400 hover:text-teal-600 p-1 shrink-0 cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* SUBTAB 3: MONTHLY PLANNER */}
-      {subTab === 'monthly' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-teal-600" />
-                <input
-                  type="month"
-                  value={monthKey}
-                  onChange={(e) => setMonthKey(e.target.value)}
-                  className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-mono tabular-nums"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={auditing}
-                onClick={() => runAudit('monthly', monthKey)}
-                className="min-h-[40px] px-4 rounded-xl bg-teal-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>{auditing ? t('loading') : isBn ? 'মাসিক AI অডিট' : 'Audit Monthly Plan'}</span>
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <AssistiveInput
-                wrapperClassName="flex-1 min-w-[180px]"
-                value={monthGoalText}
-                onValueChange={setMonthGoalText}
-                placeholder={isBn ? 'মাসিক সিলেবাস বা পরীক্ষার লক্ষ্য লিখুন...' : 'Add a monthly academic goal...'}
-                className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (!monthGoalText.trim()) return;
-                  const next = [...monthGoals, monthGoalText.trim()];
-                  setMonthGoals(next);
-                  setMonthGoalText('');
-                  saveMonthlyPlan(next);
-                }}
-                className="min-h-[44px] px-4 rounded-xl bg-slate-900 dark:bg-teal-600 text-white text-sm font-medium cursor-pointer"
-              >
-                {t('add')}
-              </button>
-            </div>
-
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {monthGoals.length === 0 ? (
-                <p className="text-sm text-slate-400 py-4">{t('noData')}</p>
-              ) : (
-                monthGoals.map((g, i) => (
-                  <div key={i} className="py-2.5 flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 text-sm">
-                    {editingGoalIndex === i ? (
-                      <div className="flex-1 flex items-center gap-2 min-w-0">
-                        <AssistiveInput
-                          wrapperClassName="flex-1 min-w-0"
-                          value={editingGoalText}
-                          onValueChange={setEditingGoalText}
-                          className="w-full min-h-[36px] px-2.5 rounded-lg border border-teal-500 bg-slate-50 dark:bg-slate-950 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const val = editingGoalText.trim();
-                            if (!val) return;
-                            const next = monthGoals.map((item, idx) => (idx === i ? val : item));
-                            setMonthGoals(next);
-                            setEditingGoalIndex(null);
-                            saveMonthlyPlan(next);
-                          }}
-                          className="min-h-[34px] px-2.5 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer shrink-0"
-                        >
-                          {t('save')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingGoalIndex(null)}
-                          className="min-h-[34px] px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs cursor-pointer shrink-0"
-                        >
-                          {t('cancel')}
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="flex-1 min-w-0 leading-snug break-words">{g}</span>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingGoalIndex(i);
-                              setEditingGoalText(g);
-                            }}
-                            title={t('edit')}
-                            className="text-slate-400 hover:text-teal-600 cursor-pointer p-1"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = monthGoals.filter((_, idx) => idx !== i);
-                              setMonthGoals(next);
-                              saveMonthlyPlan(next);
-                            }}
-                            className="text-slate-400 hover:text-rose-600 cursor-pointer p-1"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-3 h-fit">
-            <h3 className="text-base font-semibold">{isBn ? 'মাসিক ঘণ্টা লক্ষ্য' : 'Monthly Study Target'}</h3>
-            <label className="block text-xs text-slate-500">
-              {isBn ? 'টার্গেট স্টাডি আওয়ার:' : 'Target Hours:'}
-              <input
-                type="number"
-                value={monthTargetHours}
-                onChange={(e) => setMonthTargetHours(Number(e.target.value))}
-                className="mt-1 w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm font-mono tabular-nums"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={() => saveMonthlyPlan(monthGoals)}
-              className="w-full min-h-[44px] rounded-xl bg-teal-600 text-white text-sm font-medium cursor-pointer"
-            >
-              {t('save')}
-            </button>
-          </div>
-        </div>
+      {/* SUBTAB 2 & 3: WEEKLY & MONTHLY PLANNER */}
+      {(subTab === 'weekly' || subTab === 'monthly') && (
+        <PeriodPlannerPanel
+          planType={subTab}
+          isBn={isBn}
+          subjects={subjects}
+          exams={exams}
+          dataVersion={dataVersion}
+          bumpDataVersion={bumpDataVersion}
+          showActionFeedback={showActionFeedback}
+          auditing={auditing}
+          onRunAudit={(type, periodKey) => runAudit(type, periodKey)}
+          onOpenDailyDate={(dateIso) => {
+            setSelectedDate(dateIso);
+            setSubTab('daily');
+          }}
+        />
       )}
 
       {/* SUBTAB 4: MULTI-YEAR ACADEMIC TIMELINE & EXAMS */}
